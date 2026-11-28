@@ -36,3 +36,8 @@ Rust + egui/eframe desktop and WASM app ("ff-planner", a settlement/layout plann
 - Never read more than 1–2 files in a single step, and never combine multiple files into one `cat` call.
 - For reading code, use the `read` tool (with `offset` and `limit` for files longer than 250 lines) or targeted `rg`/`grep` instead of `cat`.
 - Work strictly incrementally: read 1 file -> make the edits -> move to the next file in the plan. Do not try to load the whole project into context before editing.
+- Do not read the next file (including in a separate step) until the edits to the previously read file have been made and saved.
+
+## Final plan format (for handoff to Build)
+- At the end of planning, always write the ready step-by-step plan to a temporary file `.opencode/current-plan.md` (or `docs/plan-tmp.md`), specifying exact files, structures and signatures for each step.
+- Each plan step must specify strictly 1–2 files to change, so the executor can close the plan one file at a time without rescanning the whole repository.
