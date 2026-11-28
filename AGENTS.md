@@ -26,7 +26,7 @@ Rust + egui/eframe desktop and WASM app ("ff-planner", a settlement/layout plann
 При изменениях CI запускай `actionlint` (workflow-файлы), при изменениях shell-файлов — `shellcheck`.
 
 ## Git workflow
-- Commit yourself as you work — do not wait for owner permission to commit.
+- Commit yourself as you work — do not wait for owner permission to commit. Commit after each logically completed change (file/plan step).
 - Never push without explicit owner permission; pushing is the action that requires owner approval.
 
 ## Planning docs
