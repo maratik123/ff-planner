@@ -31,3 +31,8 @@ Rust + egui/eframe desktop and WASM app ("ff-planner", a settlement/layout plann
 
 ## Planning docs
 - `docs/README.md` — индекс планирования разработки; перед началом работы зачитай этот файл и выбери подзадачу, не трогая чужие фазы.
+
+## File and context handling rules
+- Never read more than 1–2 files in a single step, and never combine multiple files into one `cat` call.
+- For reading code, use the `read` tool (with `offset` and `limit` for files longer than 250 lines) or targeted `rg`/`grep` instead of `cat`.
+- Work strictly incrementally: read 1 file -> make the edits -> move to the next file in the plan. Do not try to load the whole project into context before editing.
