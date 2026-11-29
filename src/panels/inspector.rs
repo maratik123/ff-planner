@@ -86,7 +86,16 @@ impl TemplateApp {
     }
 
     fn issues_panel(&mut self, ui: &mut egui::Ui) {
-        let issues = self.frame_cache().issues();
+        let issues = self.frame_cache().issues().to_vec();
+        let descs: Vec<String> = issues
+            .iter()
+            .map(|i| {
+                self.layout
+                    .get(i.instance_id)
+                    .map(|b| format!("{} at ({}, {})", b.building_identifier, b.pos.x, b.pos.y))
+                    .unwrap_or_else(|| "unknown".to_owned())
+            })
+            .collect();
         if issues.is_empty() {
             ui.label("No issues.");
         } else {
@@ -98,7 +107,7 @@ impl TemplateApp {
             egui::ScrollArea::vertical()
                 .max_height(160.0)
                 .show(ui, |ui| {
-                    for issue in issues {
+                    for (issue, desc) in issues.iter().zip(descs.iter()) {
                         let color = match issue.kind {
                             IssueKind::Overlap => egui::Color32::from_rgb(0xff, 0, 0),
                             _ => egui::Color32::from_rgb(0xff, 0xa5, 0x00),
@@ -106,10 +115,10 @@ impl TemplateApp {
                         ui.colored_label(
                             color,
                             format!(
-                                "{}: {} (instance {:?})",
+                                "{}: {} (instance {})",
                                 issue.kind.label(),
                                 issue.detail,
-                                issue.instance_id
+                                desc
                             ),
                         );
                     }

@@ -66,10 +66,14 @@ fn overlap_issues(layout: &Layout) -> Vec<Issue> {
                 .map(|c| format!("({}, {})", c.x, c.y))
                 .collect::<Vec<_>>()
                 .join(", ");
+            let other_desc = layout
+                .get(other)
+                .map(|b| format!("{} at ({}, {})", b.building_identifier, b.pos.x, b.pos.y))
+                .unwrap_or_else(|| "unknown".to_owned());
             Issue {
                 kind: IssueKind::Overlap,
                 instance_id: id,
-                detail: format!("cells {cell_list} also used by instance {other:?}"),
+                detail: format!("cells {cell_list} also used by {other_desc}"),
             }
         })
         .collect()
