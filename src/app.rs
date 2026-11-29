@@ -1,10 +1,9 @@
 use egui::Vec2;
-use serde::Deserialize;
 
 use crate::canvas::DragState;
 use crate::frame_cache::FrameCache;
 use crate::history::LayoutHistory;
-use crate::placement::Layout;
+use crate::placement::{InstanceId, Layout};
 use crate::selection;
 
 /// Current schema version of the persisted app state.
@@ -15,25 +14,6 @@ fn legacy_schema_version() -> u32 {
     0
 }
 
-/// Deserialize a legacy save's `selected` field: a number, `null`, or (v2) an array.
-fn deserialize_selected<'de, D>(deserializer: D) -> Result<Vec<u64>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Repr {
-        None_,
-        One(u64),
-        Many(Vec<u64>),
-    }
-    Ok(match Repr::deserialize(deserializer)? {
-        Repr::None_ => Vec::new(),
-        Repr::One(id) => vec![id],
-        Repr::Many(ids) => ids,
-    })
-}
-
 /// We derive Deserialize/Serialize so we can persist app state on shutdown.
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(default)]
@@ -42,8 +22,8 @@ pub struct TemplateApp {
     #[serde(default = "legacy_schema_version")]
     pub(crate) schema_version: u32,
     pub(crate) layout: Layout,
-    #[serde(default, deserialize_with = "deserialize_selected")]
-    pub(crate) selected: Vec<u64>,
+    #[serde(default)]
+    pub(crate) selected: Vec<InstanceId>,
     pub(crate) palette_selection: Option<String>,
     pub(crate) pan: Vec2,
     pub(crate) zoom: f32,
@@ -116,7 +96,7 @@ impl TemplateApp {
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         let issue_count = self.frame_cache().issues().len();
         ui.horizontal(|ui| {
-            ui.label(format!("Buildings: {}", self.layout.buildings.len()));
+            ui.label(format!("Buildings: {}", self.layout.len()));
             if !self.selected.is_empty() {
                 ui.separator();
                 ui.label(format!("Selected: {}", self.selected.len()));
@@ -205,13 +185,12 @@ mod tests {
 
     #[test]
     fn old_save_without_schema_version_migrates() {
-        let json = r#"{"layout":{"buildings":[],"next_instance_id":3},"zoom":2.5}"#;
+        let json = r#"{"zoom":2.5}"#;
         let mut app: TemplateApp = serde_json::from_str(json).expect("parse old save");
         assert_eq!(app.schema_version, 0);
         assert!(app.migrate());
         assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
         assert_eq!(app.zoom, 2.5);
-        assert_eq!(app.layout.next_instance_id, 3);
     }
 
     #[test]
@@ -220,25 +199,6 @@ mod tests {
         let mut app: TemplateApp = serde_json::from_str(json).expect("parse save");
         assert!(!app.migrate());
         assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
-    }
-
-    #[test]
-    fn legacy_save_with_single_selected_lifts_to_vec() {
-        let json =
-            r#"{"schema_version":1,"layout":{"buildings":[],"next_instance_id":1},"selected":7}"#;
-        let mut app: TemplateApp = serde_json::from_str(json).expect("parse save");
-        assert_eq!(app.selected, vec![7]);
-        assert!(app.migrate());
-        assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
-        assert!(app.selected.is_empty(), "selection should be empty");
-    }
-
-    #[test]
-    fn legacy_save_with_null_selected_lifts_to_empty() {
-        let json = r#"{"schema_version":1,"layout":{"buildings":[],"next_instance_id":1},"selected":null}"#;
-        let mut app: TemplateApp = serde_json::from_str(json).expect("parse save");
-        assert!(app.selected.is_empty(), "selection should be empty");
-        assert!(app.migrate());
     }
 
     #[test]
@@ -255,7 +215,7 @@ mod tests {
         let storage = MockStorage(Some("not valid ron {{{".to_owned()));
         let app = TemplateApp::load_from_storage(Some(&storage));
         assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
-        assert_eq!(app.layout.buildings.len(), 0);
+        assert_eq!(app.layout.len(), 0);
     }
 
     #[test]

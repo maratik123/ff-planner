@@ -1,6 +1,14 @@
 use serde::{Deserialize, Serialize};
+use slotmap::{SlotMap, new_key_type};
 
 use crate::buildings::{Rect, all};
+
+new_key_type! {
+    /// Unique key for a placed building in a [`Layout`]. Keys are never
+    /// reused within a layout (slot generation bumps on removal), so a stale
+    /// key safely resolves to `None`.
+    pub struct InstanceId;
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub struct TilePos {
@@ -40,7 +48,6 @@ impl Rotation {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PlacedBuilding {
-    pub instance_id: u64,
     pub building_identifier: String,
     pub pos: TilePos,
     pub rotation: Rotation,
@@ -72,7 +79,7 @@ fn candidate_cells(
 /// candidate checks without re-allocating per building.
 pub(crate) struct OccupiedCells<'a> {
     layout: &'a Layout,
-    cache: std::cell::RefCell<std::collections::HashMap<u64, std::rc::Rc<Vec<TilePos>>>>,
+    cache: std::cell::RefCell<std::collections::HashMap<InstanceId, std::rc::Rc<Vec<TilePos>>>>,
 }
 
 impl<'a> OccupiedCells<'a> {
@@ -83,15 +90,16 @@ impl<'a> OccupiedCells<'a> {
         }
     }
 
-    pub(crate) fn occupied_cells(&self, building: &PlacedBuilding) -> std::rc::Rc<Vec<TilePos>> {
-        if let Some(cells) = self.cache.borrow().get(&building.instance_id) {
-            return std::rc::Rc::clone(cells);
+    pub(crate) fn occupied_cells(&self, id: InstanceId) -> Option<std::rc::Rc<Vec<TilePos>>> {
+        if let Some(cells) = self.cache.borrow().get(&id) {
+            return Some(std::rc::Rc::clone(cells));
         }
+        let building = self.layout.get(id)?;
         let cells = std::rc::Rc::new(self.layout.occupied_cells(building));
         self.cache
             .borrow_mut()
-            .insert(building.instance_id, std::rc::Rc::clone(&cells));
-        cells
+            .insert(id, std::rc::Rc::clone(&cells));
+        Some(cells)
     }
 
     pub(crate) fn can_place_ignoring(
@@ -99,29 +107,33 @@ impl<'a> OccupiedCells<'a> {
         building_identifier: &str,
         pos: TilePos,
         rotation: Rotation,
-        ignore: &std::collections::HashSet<u64>,
+        ignore: &std::collections::HashSet<InstanceId>,
     ) -> bool {
         let Some(candidate_cells) = candidate_cells(building_identifier, pos, rotation) else {
             return false;
         };
         let mut occupied: std::collections::HashSet<TilePos> = std::collections::HashSet::new();
-        for b in self
-            .layout
-            .buildings
-            .iter()
-            .filter(|b| !ignore.contains(&b.instance_id))
-        {
-            occupied.extend(self.occupied_cells(b).iter().copied());
+        for (id, _) in self.layout.iter().filter(|(id, _)| !ignore.contains(id)) {
+            if let Some(cells) = self.occupied_cells(id) {
+                occupied.extend(cells.iter().copied());
+            }
         }
         candidate_cells.iter().all(|c| !occupied.contains(c))
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Layout {
-    pub buildings: Vec<PlacedBuilding>,
-    pub next_instance_id: u64,
+    buildings: SlotMap<InstanceId, PlacedBuilding>,
 }
+
+impl PartialEq for Layout {
+    fn eq(&self, other: &Self) -> bool {
+        self.iter().eq(other.iter())
+    }
+}
+
+impl Eq for Layout {}
 
 impl Layout {
     pub fn occupied_cells(&self, building: &PlacedBuilding) -> Vec<TilePos> {
@@ -138,9 +150,10 @@ impl Layout {
         building_identifier: &str,
         pos: TilePos,
         rotation: Rotation,
-        ignore_instance_id: Option<u64>,
+        ignore_instance_id: Option<InstanceId>,
     ) -> bool {
-        let ignore: std::collections::HashSet<u64> = ignore_instance_id.into_iter().collect();
+        let ignore: std::collections::HashSet<InstanceId> =
+            ignore_instance_id.into_iter().collect();
         self.can_place_ignoring(building_identifier, pos, rotation, &ignore)
     }
 
@@ -149,16 +162,15 @@ impl Layout {
         building_identifier: &str,
         pos: TilePos,
         rotation: Rotation,
-        ignore: &std::collections::HashSet<u64>,
+        ignore: &std::collections::HashSet<InstanceId>,
     ) -> bool {
         let Some(candidate_cells) = candidate_cells(building_identifier, pos, rotation) else {
             return false;
         };
         let occupied: std::collections::HashSet<TilePos> = self
-            .buildings
             .iter()
-            .filter(|b| !ignore.contains(&b.instance_id))
-            .flat_map(|b| self.occupied_cells(b))
+            .filter(|(id, _)| !ignore.contains(id))
+            .flat_map(|(_, b)| self.occupied_cells(b))
             .collect();
         candidate_cells.iter().all(|c| !occupied.contains(c))
     }
@@ -168,29 +180,70 @@ impl Layout {
         building_identifier: &str,
         pos: TilePos,
         rotation: Rotation,
-    ) -> Option<u64> {
+    ) -> Option<InstanceId> {
         if !self.can_place(building_identifier, pos, rotation, None) {
             return None;
         }
-        let instance_id = self.next_instance_id;
-        self.next_instance_id += 1;
-        self.buildings.push(PlacedBuilding {
-            instance_id,
+        let id = self.buildings.insert(PlacedBuilding {
             building_identifier: building_identifier.to_owned(),
             pos,
             rotation,
         });
-        Some(instance_id)
+        Some(id)
     }
 
-    pub fn remove(&mut self, instance_id: u64) -> bool {
-        let before = self.buildings.len();
-        self.buildings.retain(|b| b.instance_id != instance_id);
-        self.buildings.len() != before
+    /// Reserve a fresh key without inserting a value. Used by history to
+    /// allocate an id before the command is constructed.
+    pub(crate) fn alloc_id(&mut self) -> InstanceId {
+        let id = self.buildings.insert_with_key(|_| PlacedBuilding {
+            building_identifier: String::new(),
+            pos: TilePos::default(),
+            rotation: Rotation::default(),
+        });
+        self.buildings.detach(id);
+        id
     }
 
-    pub fn get(&self, instance_id: u64) -> Option<&PlacedBuilding> {
-        self.buildings.iter().find(|b| b.instance_id == instance_id)
+    /// Insert a building under a previously allocated id. Used by history replay.
+    pub(crate) fn insert_unchecked(&mut self, id: InstanceId, building: PlacedBuilding) {
+        self.buildings.reattach(id, building);
+    }
+
+    pub fn remove(&mut self, id: InstanceId) -> bool {
+        self.buildings.remove(id).is_some()
+    }
+
+    /// Detach a building without adding it to the freelist. Used by history
+    /// replay so the key can be reattached on redo.
+    pub(crate) fn detach(&mut self, id: InstanceId) -> Option<PlacedBuilding> {
+        self.buildings.detach(id)
+    }
+
+    pub fn get(&self, id: InstanceId) -> Option<&PlacedBuilding> {
+        self.buildings.get(id)
+    }
+
+    /// The only way to change a building's position/rotation. Returns false
+    /// if the id is stale or unknown.
+    pub fn update_pos(&mut self, id: InstanceId, pos: TilePos, rotation: Rotation) -> bool {
+        let Some(b) = self.buildings.get_mut(id) else {
+            return false;
+        };
+        b.pos = pos;
+        b.rotation = rotation;
+        true
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (InstanceId, &PlacedBuilding)> {
+        self.buildings.iter()
+    }
+
+    pub fn len(&self) -> usize {
+        self.buildings.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.buildings.is_empty()
     }
 }
 
@@ -234,7 +287,6 @@ mod tests {
     fn occupied_cells_respects_rotation() {
         let layout = Layout::default();
         let b = PlacedBuilding {
-            instance_id: 0,
             building_identifier: "Academy".to_owned(), // 5x4
             pos: TilePos { x: 1, y: 2 },
             rotation: Rotation::R90, // becomes 4x5
@@ -265,20 +317,6 @@ mod tests {
     }
 
     #[test]
-    fn add_assigns_incrementing_ids() {
-        let mut layout = Layout::default();
-        let a = layout
-            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
-            .expect("add");
-        let b = layout
-            .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
-            .expect("add");
-        assert_eq!(a, 0);
-        assert_eq!(b, 1);
-        assert_eq!(layout.next_instance_id, 2);
-    }
-
-    #[test]
     fn add_fails_when_occupied() {
         let mut layout = Layout::default();
         layout
@@ -289,7 +327,7 @@ mod tests {
                 .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
                 .is_none()
         );
-        assert_eq!(layout.buildings.len(), 1);
+        assert_eq!(layout.len(), 1);
     }
 
     #[test]
@@ -301,6 +339,39 @@ mod tests {
         assert!(layout.remove(id));
         assert!(layout.get(id).is_none());
         assert!(!layout.remove(id));
+    }
+
+    #[test]
+    fn stale_key_returns_none_even_after_slot_reuse() {
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        assert!(layout.remove(id));
+        // Reuse the slot with a new building.
+        let _new = layout
+            .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
+            .expect("add");
+        assert!(layout.get(id).is_none(), "stale key must not resolve");
+    }
+
+    #[test]
+    fn update_pos_changes_coordinates() {
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        assert!(layout.update_pos(id, TilePos { x: 5, y: 5 }, Rotation::R90));
+        let b = layout.get(id).expect("building");
+        assert_eq!(b.pos, TilePos { x: 5, y: 5 });
+        assert_eq!(b.rotation, Rotation::R90);
+        assert!(layout.update_pos(id, TilePos { x: 0, y: 0 }, Rotation::Zero));
+        // Re-add after removal: stale key must not be updated.
+        let id2 = layout
+            .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
+            .expect("add");
+        layout.remove(id2);
+        assert!(!layout.update_pos(id2, TilePos { x: 0, y: 0 }, Rotation::Zero));
     }
 
     #[test]
@@ -324,10 +395,9 @@ mod tests {
         let id = layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
-        let b = layout.get(id).expect("building").clone();
         let cache = OccupiedCells::new(&layout);
-        let first = cache.occupied_cells(&b);
-        let second = cache.occupied_cells(&b);
+        let first = cache.occupied_cells(id).expect("cells");
+        let second = cache.occupied_cells(id).expect("cells");
         assert!(std::rc::Rc::ptr_eq(&first, &second));
     }
 
@@ -348,6 +418,7 @@ mod tests {
             layout.can_place_ignoring("Academy", TilePos { x: 4, y: 0 }, Rotation::Zero, &ignore)
         );
     }
+
     #[test]
     fn occupied_cells_cache_distinguishes_instances() {
         let mut layout = Layout::default();
@@ -357,11 +428,9 @@ mod tests {
         let b = layout
             .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
             .expect("b");
-        let a_b = layout.get(a).expect("a").clone();
-        let b_b = layout.get(b).expect("b").clone();
         let cache = OccupiedCells::new(&layout);
-        let cells_a = cache.occupied_cells(&a_b);
-        let cells_b = cache.occupied_cells(&b_b);
+        let cells_a = cache.occupied_cells(a).expect("a cells");
+        let cells_b = cache.occupied_cells(b).expect("b cells");
         assert_ne!(cells_a, cells_b);
         assert!(!std::rc::Rc::ptr_eq(&cells_a, &cells_b));
     }
@@ -376,7 +445,7 @@ mod tests {
             .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
             .expect("b");
         let cache = OccupiedCells::new(&layout);
-        let ignore: std::collections::HashSet<u64> = std::iter::once(a).collect();
+        let ignore: std::collections::HashSet<InstanceId> = std::iter::once(a).collect();
         // Ignoring a, placing at a's old position is fine.
         assert!(cache.can_place_ignoring(
             "Academy",

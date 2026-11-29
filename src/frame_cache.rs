@@ -21,9 +21,9 @@ pub struct FrameCache {
 fn hash_layout(layout: &Layout) -> u64 {
     use std::collections::hash_map::DefaultHasher;
     let mut hasher = DefaultHasher::new();
-    layout.next_instance_id.hash(&mut hasher);
-    for b in &layout.buildings {
-        b.instance_id.hash(&mut hasher);
+    layout.len().hash(&mut hasher);
+    for (id, b) in layout.iter() {
+        id.hash(&mut hasher);
         b.building_identifier.hash(&mut hasher);
         b.pos.hash(&mut hasher);
         b.rotation.hash(&mut hasher);
@@ -36,7 +36,7 @@ fn compute_stats(layout: &Layout) -> Stats {
         std::collections::HashMap::new();
     let mut total_cells = 0u32;
     let mut total = 0u32;
-    for b in &layout.buildings {
+    for (_, b) in layout.iter() {
         if let Some(def) = all().get(&b.building_identifier) {
             let dims = b.rotation.dimensions(def.grid);
             *by_category.entry(def.category).or_insert(0) += 1;

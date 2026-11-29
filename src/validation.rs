@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::buildings::{Prerequisite, all};
-use crate::placement::{Layout, TilePos};
+use crate::placement::{InstanceId, Layout, TilePos};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IssueKind {
@@ -25,32 +25,32 @@ impl IssueKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issue {
     pub kind: IssueKind,
-    pub instance_id: u64,
+    pub instance_id: InstanceId,
     pub detail: String,
 }
 
 fn overlap_issues(layout: &Layout) -> Vec<Issue> {
     let cache = crate::placement::OccupiedCells::new(layout);
-    let mut seen_cells: HashMap<TilePos, u64> = HashMap::new();
-    let mut overlap_cells: HashMap<(u64, u64), Vec<TilePos>> = HashMap::new();
-    for b in &layout.buildings {
+    let mut seen_cells: HashMap<TilePos, InstanceId> = HashMap::new();
+    let mut overlap_cells: HashMap<(InstanceId, InstanceId), Vec<TilePos>> = HashMap::new();
+    for (id, b) in layout.iter() {
         if !all().contains_key(&b.building_identifier) {
             continue;
         }
-        for cell in cache.occupied_cells(b).iter().copied() {
+        let Some(cells) = cache.occupied_cells(id) else {
+            continue;
+        };
+        for cell in cells.iter().copied() {
             if let Some(other_id) = seen_cells.get(&cell) {
-                if *other_id != b.instance_id {
-                    overlap_cells
-                        .entry((b.instance_id, *other_id))
-                        .or_default()
-                        .push(cell);
+                if *other_id != id {
+                    overlap_cells.entry((id, *other_id)).or_default().push(cell);
                 }
             } else {
-                seen_cells.insert(cell, b.instance_id);
+                seen_cells.insert(cell, id);
             }
         }
     }
-    let mut overlap_pairs: Vec<(u64, u64, Vec<TilePos>)> = overlap_cells
+    let mut overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)> = overlap_cells
         .into_iter()
         .map(|((id, other), mut cells)| {
             cells.sort_by_key(|c| (c.y, c.x));
@@ -69,7 +69,7 @@ fn overlap_issues(layout: &Layout) -> Vec<Issue> {
             Issue {
                 kind: IssueKind::Overlap,
                 instance_id: id,
-                detail: format!("cells {cell_list} also used by instance {other}"),
+                detail: format!("cells {cell_list} also used by instance {other:?}"),
             }
         })
         .collect()
@@ -77,7 +77,7 @@ fn overlap_issues(layout: &Layout) -> Vec<Issue> {
 
 fn prereq_issues(layout: &Layout, identifiers: &HashSet<String>) -> Vec<Issue> {
     let mut issues = Vec::new();
-    for b in &layout.buildings {
+    for (id, b) in layout.iter() {
         let Some(def) = all().get(&b.building_identifier) else {
             continue;
         };
@@ -95,7 +95,7 @@ fn prereq_issues(layout: &Layout, identifiers: &HashSet<String>) -> Vec<Issue> {
             if !prereq.is_satisfied(identifiers) {
                 issues.push(Issue {
                     kind: IssueKind::WithoutPrerequisite,
-                    instance_id: b.instance_id,
+                    instance_id: id,
                     detail: format!("requires {prereq}"),
                 });
             }
@@ -105,18 +105,19 @@ fn prereq_issues(layout: &Layout, identifiers: &HashSet<String>) -> Vec<Issue> {
 }
 
 fn max_issues(layout: &Layout) -> Vec<Issue> {
-    let mut counts: HashMap<&str, Vec<u64>> = HashMap::new();
-    for b in &layout.buildings {
+    let mut counts: HashMap<&str, Vec<InstanceId>> = HashMap::new();
+    for (id, b) in layout.iter() {
         if let Some(def) = all().get(&b.building_identifier)
             && def.enforce_max_allowed
         {
             counts
                 .entry(b.building_identifier.as_str())
                 .or_default()
-                .push(b.instance_id);
+                .push(id);
         }
     }
-    let mut counts_list: Vec<(&str, &Vec<u64>)> = counts.iter().map(|(k, v)| (*k, v)).collect();
+    let mut counts_list: Vec<(&str, &Vec<InstanceId>)> =
+        counts.iter().map(|(k, v)| (*k, v)).collect();
     counts_list.sort_by_key(|(k, _)| *k);
     let mut issues = Vec::new();
     for (identifier, ids) in counts_list {
@@ -129,7 +130,7 @@ fn max_issues(layout: &Layout) -> Vec<Issue> {
         let mut ids = ids.clone();
         ids.sort_by_key(|id| {
             let b = layout.get(*id);
-            b.map(|b| (b.pos.y, b.pos.x, b.instance_id))
+            b.map(|b| (b.pos.y, b.pos.x, *id))
                 .unwrap_or((i32::MAX, i32::MAX, *id))
         });
         for instance_id in ids.into_iter().skip(max as usize) {
@@ -146,16 +147,15 @@ fn max_issues(layout: &Layout) -> Vec<Issue> {
 pub fn validate_layout(layout: &Layout) -> Vec<Issue> {
     let mut issues = Vec::new();
     let identifiers: HashSet<String> = layout
-        .buildings
         .iter()
-        .map(|b| b.building_identifier.clone())
+        .map(|(_, b)| b.building_identifier.clone())
         .collect();
 
-    for b in &layout.buildings {
+    for (id, b) in layout.iter() {
         if !all().contains_key(&b.building_identifier) {
             issues.push(Issue {
                 kind: IssueKind::UnknownBuilding,
-                instance_id: b.instance_id,
+                instance_id: id,
                 detail: b.building_identifier.clone(),
             });
         }
@@ -178,10 +178,23 @@ mod tests {
     use crate::buildings::all;
     use crate::placement::{PlacedBuilding, Rotation};
 
-    fn add(layout: &mut Layout, identifier: &str, x: i32, y: i32) -> u64 {
+    fn add(layout: &mut Layout, identifier: &str, x: i32, y: i32) -> InstanceId {
         layout
             .add(identifier, TilePos { x, y }, Rotation::Zero)
             .expect("add should succeed")
+    }
+
+    fn force_add(layout: &mut Layout, identifier: &str, x: i32, y: i32) -> InstanceId {
+        let id = layout.alloc_id();
+        layout.insert_unchecked(
+            id,
+            PlacedBuilding {
+                building_identifier: identifier.to_owned(),
+                pos: TilePos { x, y },
+                rotation: Rotation::Zero,
+            },
+        );
+        id
     }
 
     #[test]
@@ -194,21 +207,7 @@ mod tests {
     fn overlap_detected() {
         let mut layout = Layout::default();
         add(&mut layout, "Academy", 0, 0);
-        let id = {
-            // Force an overlapping placement bypassing can_place checks.
-            layout.buildings.push(PlacedBuilding {
-                instance_id: layout.next_instance_id,
-                building_identifier: "School".to_owned(),
-                pos: TilePos { x: 1, y: 0 },
-                rotation: Rotation::Zero,
-            });
-            layout.next_instance_id += 1;
-            layout
-                .buildings
-                .last()
-                .expect("pushed building")
-                .instance_id
-        };
+        let id = force_add(&mut layout, "School", 1, 0);
         let issues = layout.validate();
         let overlaps: Vec<_> = issues
             .iter()
@@ -280,13 +279,7 @@ mod tests {
         let mut layout = Layout::default();
         add(&mut layout, "TownCenter", 0, 0);
         // Force a second TownCenter bypassing can_place (occupied cells differ? just force).
-        layout.buildings.push(PlacedBuilding {
-            instance_id: layout.next_instance_id,
-            building_identifier: "TownCenter".to_owned(),
-            pos: TilePos { x: 100, y: 0 },
-            rotation: Rotation::Zero,
-        });
-        layout.next_instance_id += 1;
+        force_add(&mut layout, "TownCenter", 100, 0);
         let issues = layout.validate();
         let over: Vec<_> = issues
             .iter()
@@ -298,13 +291,7 @@ mod tests {
     #[test]
     fn unknown_building_detected() {
         let mut layout = Layout::default();
-        layout.buildings.push(PlacedBuilding {
-            instance_id: 0,
-            building_identifier: "NoSuchBuilding".to_owned(),
-            pos: TilePos { x: 0, y: 0 },
-            rotation: Rotation::Zero,
-        });
-        layout.next_instance_id = 1;
+        force_add(&mut layout, "NoSuchBuilding", 0, 0);
         let issues = layout.validate();
         assert!(issues.iter().any(|i| i.kind == IssueKind::UnknownBuilding));
     }
@@ -313,16 +300,7 @@ mod tests {
     fn overlap_issue_lists_all_colliding_cells() {
         let mut layout = Layout::default();
         add(&mut layout, "Academy", 0, 0);
-        let id = {
-            layout.buildings.push(PlacedBuilding {
-                instance_id: layout.next_instance_id,
-                building_identifier: "School".to_owned(),
-                pos: TilePos { x: 4, y: 0 },
-                rotation: Rotation::Zero,
-            });
-            layout.next_instance_id += 1;
-            layout.buildings.last().expect("pushed").instance_id
-        };
+        let id = force_add(&mut layout, "School", 4, 0);
         let issues = layout.validate();
         let overlaps: Vec<_> = issues
             .iter()
@@ -338,29 +316,11 @@ mod tests {
     fn exceeds_max_flagged_positions_independent_of_creation_order() {
         let mut layout_a = Layout::default();
         add(&mut layout_a, "TownCenter", 0, 0);
-        layout_a.buildings.push(PlacedBuilding {
-            instance_id: layout_a.next_instance_id,
-            building_identifier: "TownCenter".to_owned(),
-            pos: TilePos { x: 100, y: 0 },
-            rotation: Rotation::Zero,
-        });
-        layout_a.next_instance_id += 1;
+        force_add(&mut layout_a, "TownCenter", 100, 0);
 
         let mut layout_b = Layout::default();
-        layout_b.buildings.push(PlacedBuilding {
-            instance_id: 0,
-            building_identifier: "TownCenter".to_owned(),
-            pos: TilePos { x: 100, y: 0 },
-            rotation: Rotation::Zero,
-        });
-        layout_b.next_instance_id = 1;
-        layout_b.buildings.push(PlacedBuilding {
-            instance_id: 1,
-            building_identifier: "TownCenter".to_owned(),
-            pos: TilePos { x: 0, y: 0 },
-            rotation: Rotation::Zero,
-        });
-        layout_b.next_instance_id = 2;
+        force_add(&mut layout_b, "TownCenter", 100, 0);
+        force_add(&mut layout_b, "TownCenter", 0, 0);
 
         let flagged = |l: &Layout| {
             let mut v: Vec<TilePos> = l

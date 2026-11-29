@@ -1,10 +1,10 @@
 use std::collections::HashSet;
 
 use crate::history::Command;
-use crate::placement::Layout;
+use crate::placement::{InstanceId, Layout};
 
 /// Toggle `id` in `selected`. Returns true if the id is now selected.
-pub(crate) fn toggle_selection(selected: &mut Vec<u64>, id: u64) -> bool {
+pub(crate) fn toggle_selection(selected: &mut Vec<InstanceId>, id: InstanceId) -> bool {
     if let Some(pos) = selected.iter().position(|&s| s == id) {
         selected.remove(pos);
         false
@@ -16,18 +16,20 @@ pub(crate) fn toggle_selection(selected: &mut Vec<u64>, id: u64) -> bool {
 
 /// Extend `selected` with the layout-order range between the first selected id
 /// (the anchor) and `id`, inclusive. Used by Shift+click.
-pub(crate) fn extend_selection_range(layout: &Layout, selected: &mut Vec<u64>, id: u64) {
+pub(crate) fn extend_selection_range(
+    layout: &Layout,
+    selected: &mut Vec<InstanceId>,
+    id: InstanceId,
+) {
     let Some(anchor) = selected.first().copied() else {
         if !selected.contains(&id) {
             selected.push(id);
         }
         return;
     };
-    let a = layout
-        .buildings
-        .iter()
-        .position(|b| b.instance_id == anchor);
-    let b = layout.buildings.iter().position(|b| b.instance_id == id);
+    let ids: Vec<InstanceId> = layout.iter().map(|(id, _)| id).collect();
+    let a = ids.iter().position(|&i| i == anchor);
+    let b = ids.iter().position(|&i| i == id);
     let (Some(a), Some(b)) = (a, b) else {
         if !selected.contains(&id) {
             selected.push(id);
@@ -35,26 +37,29 @@ pub(crate) fn extend_selection_range(layout: &Layout, selected: &mut Vec<u64>, i
         return;
     };
     let (lo, hi) = (a.min(b), a.max(b));
-    for building in &layout.buildings[lo..=hi] {
-        if !selected.contains(&building.instance_id) {
-            selected.push(building.instance_id);
+    for &id in ids.iter().take(hi + 1).skip(lo) {
+        if !selected.contains(&id) {
+            selected.push(id);
         }
     }
 }
 
 /// Drop ids that no longer exist in the layout and remove duplicates.
-pub(crate) fn prune_selection(layout: &Layout, selected: &mut Vec<u64>) {
-    let alive: HashSet<u64> = layout.buildings.iter().map(|b| b.instance_id).collect();
+pub(crate) fn prune_selection(layout: &Layout, selected: &mut Vec<InstanceId>) {
+    let alive: HashSet<InstanceId> = layout.iter().map(|(id, _)| id).collect();
     let mut seen = HashSet::new();
     selected.retain(|id| alive.contains(id) && seen.insert(*id));
 }
 
 /// Build a single Batch command deleting every id present in the layout.
-pub(crate) fn batch_delete(layout: &Layout, ids: &[u64]) -> Option<Command> {
+pub(crate) fn batch_delete(layout: &Layout, ids: &[InstanceId]) -> Option<Command> {
     let mut cmds = Vec::new();
     for id in ids {
         if let Some(b) = layout.get(*id) {
-            cmds.push(Command::Remove { placed: b.clone() });
+            cmds.push(Command::Remove {
+                placed: b.clone(),
+                id: *id,
+            });
         }
     }
     if cmds.is_empty() {
@@ -67,8 +72,8 @@ pub(crate) fn batch_delete(layout: &Layout, ids: &[u64]) -> Option<Command> {
 /// Build a single Batch command rotating every selected building 90°.
 /// Returns None if anything fails (missing building or any placement would
 /// overlap another building or another selected building).
-pub(crate) fn batch_rotate(layout: &Layout, ids: &[u64]) -> Option<Command> {
-    let ignore: HashSet<u64> = ids.iter().copied().collect();
+pub(crate) fn batch_rotate(layout: &Layout, ids: &[InstanceId]) -> Option<Command> {
+    let ignore: HashSet<InstanceId> = ids.iter().copied().collect();
     let cache = crate::placement::OccupiedCells::new(layout);
     let mut cmds = Vec::new();
     for id in ids {
@@ -95,7 +100,7 @@ mod tests {
     use super::*;
     use crate::placement::{Layout, Rotation, TilePos};
 
-    fn add_two() -> (Layout, u64, u64) {
+    fn add_two() -> (Layout, InstanceId, InstanceId) {
         let mut layout = Layout::default();
         let a = layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
@@ -108,18 +113,29 @@ mod tests {
 
     #[test]
     fn toggle_adds_and_removes() {
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("a");
         let mut sel = Vec::new();
-        assert!(toggle_selection(&mut sel, 1));
-        assert!(sel.contains(&1));
-        assert!(!toggle_selection(&mut sel, 1));
+        assert!(toggle_selection(&mut sel, id));
+        assert!(sel.contains(&id));
+        assert!(!toggle_selection(&mut sel, id));
         assert!(sel.is_empty(), "selection should be empty");
     }
 
     #[test]
     fn toggle_ignores_nothing_but_toggles() {
-        let mut sel = vec![1];
-        assert!(toggle_selection(&mut sel, 2));
-        assert_eq!(sel, vec![1, 2]);
+        let mut layout = Layout::default();
+        let a = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("a");
+        let b = layout
+            .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
+            .expect("b");
+        let mut sel = vec![a];
+        assert!(toggle_selection(&mut sel, b));
+        assert_eq!(sel, vec![a, b]);
     }
 
     #[test]
@@ -159,24 +175,25 @@ mod tests {
 
     #[test]
     fn extend_range_missing_anchor_pushes_id() {
-        let (layout, _, b) = add_two();
-        let mut sel = vec![999];
+        let (mut layout, _, b) = add_two();
+        let mut sel = vec![layout.alloc_id()];
         extend_selection_range(&layout, &mut sel, b);
         assert!(sel.contains(&b));
     }
 
     #[test]
     fn extend_range_missing_id_pushes_id() {
-        let (layout, a, _) = add_two();
+        let (mut layout, a, _) = add_two();
         let mut sel = vec![a];
-        extend_selection_range(&layout, &mut sel, 999);
-        assert!(sel.contains(&999));
+        let missing = layout.alloc_id();
+        extend_selection_range(&layout, &mut sel, missing);
+        assert!(sel.contains(&missing));
     }
 
     #[test]
     fn prune_removes_stale_and_duplicates() {
-        let (layout, a, _) = add_two();
-        let mut sel = vec![a, a, 999];
+        let (mut layout, a, _) = add_two();
+        let mut sel = vec![a, a, layout.alloc_id()];
         prune_selection(&layout, &mut sel);
         assert_eq!(sel, vec![a]);
     }
@@ -213,22 +230,27 @@ mod tests {
         assert_eq!(l.get(b).expect("b").rotation, Rotation::R90);
     }
 
-    fn manual_layout_with_overlap() -> (Layout, u64) {
+    fn manual_layout_with_overlap() -> (Layout, InstanceId) {
         let mut layout = Layout::default();
-        layout.buildings.push(crate::placement::PlacedBuilding {
-            instance_id: 0,
-            building_identifier: "Academy".to_owned(),
-            pos: TilePos { x: 0, y: 0 },
-            rotation: Rotation::Zero,
-        });
-        layout.buildings.push(crate::placement::PlacedBuilding {
-            instance_id: 1,
-            building_identifier: "Academy".to_owned(),
-            pos: TilePos { x: 2, y: 0 },
-            rotation: Rotation::Zero,
-        });
-        layout.next_instance_id = 2;
-        (layout, 0)
+        let id_a = layout.alloc_id();
+        layout.insert_unchecked(
+            id_a,
+            crate::placement::PlacedBuilding {
+                building_identifier: "Academy".to_owned(),
+                pos: TilePos { x: 0, y: 0 },
+                rotation: Rotation::Zero,
+            },
+        );
+        let id_b = layout.alloc_id();
+        layout.insert_unchecked(
+            id_b,
+            crate::placement::PlacedBuilding {
+                building_identifier: "Academy".to_owned(),
+                pos: TilePos { x: 2, y: 0 },
+                rotation: Rotation::Zero,
+            },
+        );
+        (layout, id_a)
     }
 
     #[test]
@@ -240,14 +262,16 @@ mod tests {
 
     #[test]
     fn batch_rotate_none_for_missing_id() {
-        let (layout, a, _) = add_two();
-        assert!(batch_rotate(&layout, &[a, 999]).is_none());
+        let (mut layout, a, _) = add_two();
+        let missing = layout.alloc_id();
+        assert!(batch_rotate(&layout, &[a, missing]).is_none());
     }
 
     #[test]
     fn batch_delete_ignores_missing_ids() {
-        let (layout, a, _) = add_two();
-        let cmd = batch_delete(&layout, &[a, 999]).expect("batch");
+        let (mut layout, a, _) = add_two();
+        let missing = layout.alloc_id();
+        let cmd = batch_delete(&layout, &[a, missing]).expect("batch");
         match cmd {
             Command::Batch(cmds) => assert_eq!(cmds.len(), 1),
             _ => panic!("expected Batch"),

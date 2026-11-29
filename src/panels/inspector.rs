@@ -17,10 +17,17 @@ impl TemplateApp {
         self.stats_panel(ui);
     }
 
-    fn single_selected_building(&self) -> Option<&crate::placement::PlacedBuilding> {
+    fn single_selected_building(
+        &self,
+    ) -> Option<(
+        crate::placement::InstanceId,
+        &crate::placement::PlacedBuilding,
+    )> {
         let id = *self.selected.last()?;
         let b = self.layout.get(id)?;
-        all().contains_key(&b.building_identifier).then_some(b)
+        all()
+            .contains_key(&b.building_identifier)
+            .then_some((id, b))
     }
 
     fn selected_panel(&mut self, ui: &mut egui::Ui) {
@@ -44,7 +51,8 @@ impl TemplateApp {
                 self.history.exec(cmd, &mut self.layout);
                 self.selected.clear();
             }
-        } else if let Some(b) = self.single_selected_building().cloned() {
+        } else if let Some((id, b)) = self.single_selected_building() {
+            let b = b.clone();
             if let Some(def) = all().get(&b.building_identifier) {
                 let dims = b.rotation.dimensions(def.grid);
                 ui.horizontal(|ui| {
@@ -66,7 +74,7 @@ impl TemplateApp {
                 ui.separator();
                 if ui.button("Remove").clicked() {
                     self.history
-                        .exec(Command::Remove { placed: b }, &mut self.layout);
+                        .exec(Command::Remove { placed: b, id }, &mut self.layout);
                     self.selected.clear();
                 }
             } else {
@@ -98,7 +106,7 @@ impl TemplateApp {
                         ui.colored_label(
                             color,
                             format!(
-                                "{}: {} (instance {})",
+                                "{}: {} (instance {:?})",
                                 issue.kind.label(),
                                 issue.detail,
                                 issue.instance_id
@@ -129,10 +137,9 @@ mod tests {
 
     #[test]
     fn single_selected_building_none_when_missing() {
-        let app = TemplateApp {
-            selected: vec![999],
-            ..Default::default()
-        };
+        let mut app = TemplateApp::default();
+        let missing = app.layout.alloc_id();
+        app.selected = vec![missing];
         assert!(app.single_selected_building().is_none());
     }
 
@@ -159,8 +166,9 @@ mod tests {
             .add("Academy", TilePos { x: 5, y: 5 }, Rotation::Zero)
             .expect("add valid");
         app.selected = vec![first, last];
-        let b = app.single_selected_building().expect("some");
-        assert_eq!(b.instance_id, last);
+        let (id, b) = app.single_selected_building().expect("some");
+        assert_eq!(id, last);
+        assert_eq!(b.building_identifier, "Academy");
     }
 
     #[test]

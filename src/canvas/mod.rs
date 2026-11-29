@@ -6,7 +6,7 @@ use crate::app::TemplateApp;
 use crate::buildings::all;
 use crate::history::Command;
 use crate::panels::category_color;
-use crate::placement::{PlacedBuilding, Rotation, TilePos};
+use crate::placement::{InstanceId, PlacedBuilding, Rotation, TilePos};
 
 pub(crate) use geometry::{DragEntry, DragState};
 
@@ -66,20 +66,21 @@ impl TemplateApp {
     }
 
     fn paint_buildings(&self, painter: &egui::Painter, rect: egui::Rect) {
-        for b in &self.layout.buildings {
+        for (id, b) in self.layout.iter() {
             let Some(def) = all().get(&b.building_identifier) else {
                 continue;
             };
             let dims = b.rotation.dimensions(def.grid);
             let br = self.building_rect(rect, b, dims);
             let mut color = category_color(def.category);
-            let is_dragged = self.drag.as_ref().is_some_and(|d| {
-                d.moved && d.entries.iter().any(|e| e.instance_id == b.instance_id)
-            });
+            let is_dragged = self
+                .drag
+                .as_ref()
+                .is_some_and(|d| d.moved && d.entries.iter().any(|e| e.instance_id == id));
             if is_dragged {
                 color = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0x55);
             }
-            let selected = self.selected.contains(&b.instance_id);
+            let selected = self.selected.contains(&id);
             painter.rect_filled(br, CornerRadius::ZERO, color);
             painter.rect_stroke(
                 br,
@@ -105,7 +106,7 @@ impl TemplateApp {
         }
     }
 
-    fn hit_building(&self, rect: egui::Rect, pos: Pos2) -> Option<u64> {
+    fn hit_building(&self, rect: egui::Rect, pos: Pos2) -> Option<InstanceId> {
         hit_building(&self.layout, rect, self.pan, self.zoom, pos)
     }
 
@@ -187,20 +188,21 @@ impl TemplateApp {
             y: grid.y - grid_dim(def.grid.height) / 2,
         };
         if self.layout.can_place(&sel, place, Rotation::Zero, None) {
+            let id = self.layout.alloc_id();
             let placed = PlacedBuilding {
-                instance_id: self.layout.next_instance_id,
                 building_identifier: sel.clone(),
                 pos: place,
                 rotation: Rotation::Zero,
             };
-            self.selected = vec![placed.instance_id];
-            self.history.exec(Command::Add { placed }, &mut self.layout);
+            self.selected = vec![id];
+            self.history
+                .exec(Command::Add { placed, id }, &mut self.layout);
         } else {
             self.selected.clear();
         }
     }
 
-    fn handle_hit_click(&mut self, modifiers: egui::Modifiers, id: u64) {
+    fn handle_hit_click(&mut self, modifiers: egui::Modifiers, id: InstanceId) {
         if modifiers.command {
             crate::selection::toggle_selection(&mut self.selected, id);
         } else if modifiers.shift {

@@ -2,7 +2,7 @@ use egui::{Pos2, Vec2};
 
 use crate::buildings::{Rect, all};
 use crate::history::Command;
-use crate::placement::{Layout, PlacedBuilding, Rotation, TilePos};
+use crate::placement::{InstanceId, Layout, PlacedBuilding, Rotation, TilePos};
 
 pub(crate) const CELL_PX: f32 = 16.0;
 pub(crate) const DRAG_THRESHOLD_PX: f32 = 5.0;
@@ -66,7 +66,7 @@ pub(crate) fn building_rect(
 
 /// One building captured at the start of a drag.
 pub(crate) struct DragEntry {
-    pub(crate) instance_id: u64,
+    pub(crate) instance_id: InstanceId,
     pub(crate) orig_pos: TilePos,
     pub(crate) orig_rotation: Rotation,
 }
@@ -125,7 +125,7 @@ pub(crate) fn should_apply_drag(drag: &DragState) -> bool {
 /// Whether every entry in a drag would be valid at its target (ignoring all
 /// selected buildings, then checking they don't collide with each other).
 pub(crate) fn valid_drag(layout: &Layout, drag: &DragState) -> bool {
-    let ignore: std::collections::HashSet<u64> =
+    let ignore: std::collections::HashSet<InstanceId> =
         drag.entries.iter().map(|e| e.instance_id).collect();
     let cache = crate::placement::OccupiedCells::new(layout);
     let mut occupied: std::collections::HashSet<TilePos> = std::collections::HashSet::new();
@@ -190,12 +190,14 @@ pub(crate) fn hit_building(
     pan: Vec2,
     zoom: f32,
     pos: Pos2,
-) -> Option<u64> {
-    layout.buildings.iter().rev().find_map(|b| {
+) -> Option<InstanceId> {
+    let mut ids: Vec<(InstanceId, &PlacedBuilding)> = layout.iter().collect();
+    ids.reverse();
+    ids.into_iter().find_map(|(id, b)| {
         let def = all().get(&b.building_identifier)?;
         let dims = b.rotation.dimensions(def.grid);
         let br = building_rect(rect, pan, zoom, b, dims);
-        br.contains(pos).then_some(b.instance_id)
+        br.contains(pos).then_some(id)
     })
 }
 
@@ -203,7 +205,7 @@ pub(crate) fn hit_building(
 mod tests {
     use super::*;
 
-    fn entry(id: u64, x: i32, y: i32) -> DragEntry {
+    fn entry(id: InstanceId, x: i32, y: i32) -> DragEntry {
         DragEntry {
             instance_id: id,
             orig_pos: TilePos { x, y },
@@ -241,7 +243,8 @@ mod tests {
 
     #[test]
     fn should_apply_drag_false_when_not_moved() {
-        let mut d = drag_with(vec![entry(1, 0, 0)]);
+        let mut layout = Layout::default();
+        let mut d = drag_with(vec![entry(layout.alloc_id(), 0, 0)]);
         d.moved = false;
         d.delta = TilePos { x: 5, y: 5 };
         assert!(!should_apply_drag(&d));
@@ -249,20 +252,23 @@ mod tests {
 
     #[test]
     fn should_apply_drag_false_when_unchanged() {
-        let d = drag_with(vec![entry(1, 0, 0)]);
+        let mut layout = Layout::default();
+        let d = drag_with(vec![entry(layout.alloc_id(), 0, 0)]);
         assert!(!should_apply_drag(&d));
     }
 
     #[test]
     fn should_apply_drag_true_on_position_change() {
-        let mut d = drag_with(vec![entry(1, 0, 0)]);
+        let mut layout = Layout::default();
+        let mut d = drag_with(vec![entry(layout.alloc_id(), 0, 0)]);
         d.delta = TilePos { x: 1, y: 0 };
         assert!(should_apply_drag(&d));
     }
 
     #[test]
     fn should_apply_drag_true_on_rotation_change_only() {
-        let mut d = drag_with(vec![entry(1, 0, 0)]);
+        let mut layout = Layout::default();
+        let mut d = drag_with(vec![entry(layout.alloc_id(), 0, 0)]);
         d.rotation_steps = 1;
         assert!(should_apply_drag(&d));
     }
@@ -273,9 +279,7 @@ mod tests {
         layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add valid");
-        let id = layout.next_instance_id;
-        // Reserve id 1 above; add a second building elsewhere.
-        layout
+        let id = layout
             .add("Academy", TilePos { x: 0, y: 5 }, Rotation::Zero)
             .expect("add valid");
         let mut d = drag_with(vec![entry(id, 0, 5)]);
@@ -366,7 +370,11 @@ mod tests {
 
     #[test]
     fn drag_state_current_pos_applies_delta() {
-        let mut d = drag_with(vec![entry(1, 2, 3)]);
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let mut d = drag_with(vec![entry(id, 2, 3)]);
         d.delta = TilePos { x: 1, y: -1 };
         assert_eq!(d.current_pos(&d.entries[0]), TilePos { x: 3, y: 2 });
     }

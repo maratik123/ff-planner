@@ -7,6 +7,7 @@ mod frame_cache;
 pub mod history;
 mod panels;
 pub mod placement;
+pub use placement::InstanceId;
 mod selection;
 pub mod validation;
 pub use app::TemplateApp;
