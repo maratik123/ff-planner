@@ -241,6 +241,10 @@ impl Layout {
     pub fn find_at_point(&self, x: i32, y: i32) -> Vec<InstanceId> {
         self.spatial.find_at_point(x, y)
     }
+
+    pub(crate) fn spatial(&self) -> &SpatialIndex {
+        &self.spatial
+    }
 }
 
 #[cfg(test)]

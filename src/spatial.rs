@@ -175,6 +175,22 @@ impl SpatialIndex {
         ids
     }
 
+    /// Collect distinct candidate slices (id + envelope) whose envelopes
+    /// intersect any of the given AABBs, pushing into `out` (caller clears it).
+    pub(crate) fn collect_candidates(
+        &self,
+        aabbs: &[AABB<[i32; 2]>],
+        out: &mut Vec<(InstanceId, AABB<[i32; 2]>)>,
+    ) {
+        for aabb in aabbs {
+            for slice in self.tree.locate_in_envelope_intersecting(*aabb) {
+                if !out.iter().any(|(id, _)| *id == slice.id) {
+                    out.push((slice.id, slice.envelope));
+                }
+            }
+        }
+    }
+
     pub(crate) fn find_at_point(&self, x: i32, y: i32) -> Vec<InstanceId> {
         let aabb = AABB::from_corners([x, y], [x, y]);
         let mut ids: Vec<InstanceId> = Vec::new();
