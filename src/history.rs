@@ -5,7 +5,7 @@ use crate::placement::{InstanceId, Layout, PlacedBuilding, Rotation, TilePos};
 pub enum Command {
     Add {
         placed: PlacedBuilding,
-        id: InstanceId,
+        id: Option<InstanceId>,
     },
     Remove {
         placed: PlacedBuilding,
@@ -29,9 +29,10 @@ pub enum Command {
 impl Command {
     pub fn apply(&self, layout: &mut Layout) {
         match self {
-            Self::Add { placed, id } => {
+            Self::Add { placed, id: Some(id) } => {
                 layout.insert_unchecked(*id, placed.clone());
             }
+            Self::Add { .. } => {}
             Self::Remove { id, .. } => {
                 layout.detach(*id);
             }
@@ -61,9 +62,10 @@ impl Command {
 
     pub fn revert(&self, layout: &mut Layout) {
         match self {
-            Self::Add { id, .. } => {
+            Self::Add { id: Some(id), .. } => {
                 layout.detach(*id);
             }
+            Self::Add { .. } => {}
             Self::Remove { placed, id } => {
                 layout.insert_unchecked(*id, placed.clone());
             }
@@ -108,10 +110,23 @@ impl LayoutHistory {
         }
     }
 
-    pub fn exec(&mut self, cmd: Command, layout: &mut Layout) {
-        cmd.apply(layout);
-        Self::push_capped(&mut self.undo, cmd);
-        self.redo.clear();
+    pub fn exec(&mut self, mut cmd: Command, layout: &mut Layout) -> Option<InstanceId> {
+        if let Command::Add { placed, id } = &mut cmd {
+            let new_id = layout.add(
+                &placed.building_identifier,
+                placed.pos,
+                placed.rotation,
+            )?;
+            *id = Some(new_id);
+            Self::push_capped(&mut self.undo, cmd);
+            self.redo.clear();
+            Some(new_id)
+        } else {
+            cmd.apply(layout);
+            Self::push_capped(&mut self.undo, cmd);
+            self.redo.clear();
+            None
+        }
     }
 
     pub fn undo(&mut self, layout: &mut Layout) -> bool {
@@ -149,13 +164,13 @@ mod tests {
     fn exec_add_undo_redo() {
         let mut layout = Layout::default();
         let mut h = LayoutHistory::default();
-        let id = layout.alloc_id();
         let placed = PlacedBuilding {
             building_identifier: "Academy".to_owned(),
             pos: TilePos { x: 0, y: 0 },
             rotation: Rotation::Zero,
         };
-        h.exec(Command::Add { placed, id }, &mut layout);
+        h.exec(Command::Add { placed, id: None }, &mut layout);
+        let id = layout.iter().next().expect("one building").0;
         assert_eq!(layout.len(), 1);
         assert!(h.undo(&mut layout));
         assert_eq!(layout.len(), 0);
@@ -171,13 +186,13 @@ mod tests {
     fn add_redo_reuses_original_id() {
         let mut layout = Layout::default();
         let mut h = LayoutHistory::default();
-        let id = layout.alloc_id();
         let placed = PlacedBuilding {
             building_identifier: "Academy".to_owned(),
             pos: TilePos { x: 0, y: 0 },
             rotation: Rotation::Zero,
         };
-        h.exec(Command::Add { placed, id }, &mut layout);
+        h.exec(Command::Add { placed, id: None }, &mut layout);
+        let id = layout.iter().next().expect("one building").0;
         assert!(h.undo(&mut layout));
         assert!(h.redo(&mut layout));
         assert_eq!(layout.get(id).expect("unwrap").pos, TilePos { x: 0, y: 0 });

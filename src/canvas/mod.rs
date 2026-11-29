@@ -188,15 +188,15 @@ impl TemplateApp {
             y: grid.y - grid_dim(def.grid.height) / 2,
         };
         if self.layout.can_place(&sel, place, Rotation::Zero, None) {
-            let id = self.layout.alloc_id();
             let placed = PlacedBuilding {
                 building_identifier: sel.clone(),
                 pos: place,
                 rotation: Rotation::Zero,
             };
-            self.selected = vec![id];
-            self.history
-                .exec(Command::Add { placed, id }, &mut self.layout);
+            let id = self.history.exec(Command::Add { placed, id: None }, &mut self.layout);
+            if let Some(id) = id {
+                self.selected = vec![id];
+            }
         } else {
             self.selected.clear();
         }

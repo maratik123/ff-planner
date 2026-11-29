@@ -192,21 +192,16 @@ impl Layout {
         Some(id)
     }
 
-    /// Reserve a fresh key without inserting a value. Used by history to
-    /// allocate an id before the command is constructed.
-    pub(crate) fn alloc_id(&mut self) -> InstanceId {
-        let id = self.buildings.insert_with_key(|_| PlacedBuilding {
-            building_identifier: String::new(),
-            pos: TilePos::default(),
-            rotation: Rotation::default(),
-        });
-        self.buildings.detach(id);
-        id
-    }
-
     /// Insert a building under a previously allocated id. Used by history replay.
     pub(crate) fn insert_unchecked(&mut self, id: InstanceId, building: PlacedBuilding) {
         self.buildings.reattach(id, building);
+    }
+
+    /// Insert a building without validation. Test-only escape hatch for
+    /// constructing overlapping layouts; not available in production.
+    #[cfg(test)]
+    pub(crate) fn insert_unchecked_for_test(&mut self, building: PlacedBuilding) -> InstanceId {
+        self.buildings.insert(building)
     }
 
     pub fn remove(&mut self, id: InstanceId) -> bool {

@@ -191,14 +191,12 @@ pub(crate) fn hit_building(
     zoom: f32,
     pos: Pos2,
 ) -> Option<InstanceId> {
-    let mut ids: Vec<(InstanceId, &PlacedBuilding)> = layout.iter().collect();
-    ids.reverse();
-    ids.into_iter().find_map(|(id, b)| {
+    layout.iter().filter_map(|(id, b)| {
         let def = all().get(&b.building_identifier)?;
         let dims = b.rotation.dimensions(def.grid);
         let br = building_rect(rect, pan, zoom, b, dims);
         br.contains(pos).then_some(id)
-    })
+    }).last()
 }
 
 #[cfg(test)]
@@ -243,8 +241,8 @@ mod tests {
 
     #[test]
     fn should_apply_drag_false_when_not_moved() {
-        let mut layout = Layout::default();
-        let mut d = drag_with(vec![entry(layout.alloc_id(), 0, 0)]);
+        let id = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
+        let mut d = drag_with(vec![entry(id, 0, 0)]);
         d.moved = false;
         d.delta = TilePos { x: 5, y: 5 };
         assert!(!should_apply_drag(&d));
@@ -252,23 +250,23 @@ mod tests {
 
     #[test]
     fn should_apply_drag_false_when_unchanged() {
-        let mut layout = Layout::default();
-        let d = drag_with(vec![entry(layout.alloc_id(), 0, 0)]);
+        let id = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
+        let d = drag_with(vec![entry(id, 0, 0)]);
         assert!(!should_apply_drag(&d));
     }
 
     #[test]
     fn should_apply_drag_true_on_position_change() {
-        let mut layout = Layout::default();
-        let mut d = drag_with(vec![entry(layout.alloc_id(), 0, 0)]);
+        let id = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
+        let mut d = drag_with(vec![entry(id, 0, 0)]);
         d.delta = TilePos { x: 1, y: 0 };
         assert!(should_apply_drag(&d));
     }
 
     #[test]
     fn should_apply_drag_true_on_rotation_change_only() {
-        let mut layout = Layout::default();
-        let mut d = drag_with(vec![entry(layout.alloc_id(), 0, 0)]);
+        let id = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
+        let mut d = drag_with(vec![entry(id, 0, 0)]);
         d.rotation_steps = 1;
         assert!(should_apply_drag(&d));
     }

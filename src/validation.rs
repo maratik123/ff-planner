@@ -185,16 +185,11 @@ mod tests {
     }
 
     fn force_add(layout: &mut Layout, identifier: &str, x: i32, y: i32) -> InstanceId {
-        let id = layout.alloc_id();
-        layout.insert_unchecked(
-            id,
-            PlacedBuilding {
-                building_identifier: identifier.to_owned(),
-                pos: TilePos { x, y },
-                rotation: Rotation::Zero,
-            },
-        );
-        id
+        layout.insert_unchecked_for_test(PlacedBuilding {
+            building_identifier: identifier.to_owned(),
+            pos: TilePos { x, y },
+            rotation: Rotation::Zero,
+        })
     }
 
     #[test]

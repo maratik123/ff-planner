@@ -138,7 +138,7 @@ mod tests {
     #[test]
     fn single_selected_building_none_when_missing() {
         let mut app = TemplateApp::default();
-        let missing = app.layout.alloc_id();
+        let missing = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
         app.selected = vec![missing];
         assert!(app.single_selected_building().is_none());
     }
