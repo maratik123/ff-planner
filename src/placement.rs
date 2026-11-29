@@ -205,11 +205,6 @@ impl Layout {
         Some(id)
     }
 
-    /// Insert a building under a previously allocated id. Used by history replay.
-    pub(crate) fn insert_unchecked(&mut self, id: InstanceId, building: PlacedBuilding) {
-        self.buildings.reattach(id, building);
-    }
-
     /// Insert a building without validation. Test-only escape hatch for
     /// constructing overlapping layouts; not available in production.
     #[cfg(test)]
@@ -219,12 +214,6 @@ impl Layout {
 
     pub fn remove(&mut self, id: InstanceId) -> bool {
         self.buildings.remove(id).is_some()
-    }
-
-    /// Detach a building without adding it to the freelist. Used by history
-    /// replay so the key can be reattached on redo.
-    pub(crate) fn detach(&mut self, id: InstanceId) -> Option<PlacedBuilding> {
-        self.buildings.detach(id)
     }
 
     pub fn get(&self, id: InstanceId) -> Option<&PlacedBuilding> {

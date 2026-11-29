@@ -27,17 +27,25 @@ pub enum Command {
 }
 
 impl Command {
-    pub fn apply(&self, layout: &mut Layout) {
+    /// Apply the command. Returns the list of `(old_id, new_id)` pairs when
+    /// the command re-created a building under a fresh id (Add on redo), so
+    /// the caller can remap stale ids across the undo/redo stacks.
+    /// Returns `None` if the command failed to apply (e.g. placement invalid).
+    pub(crate) fn apply(&mut self, layout: &mut Layout) -> Option<Vec<(InstanceId, InstanceId)>> {
         match self {
-            Self::Add {
-                placed,
-                id: Some(id),
-            } => {
-                layout.insert_unchecked(*id, placed.clone());
+            Self::Add { placed, id } => {
+                let old = *id;
+                let new_id = layout.add(&placed.building_identifier, placed.pos, placed.rotation)?;
+                *id = Some(new_id);
+                let remaps = match old {
+                    Some(old) if old != new_id => vec![(old, new_id)],
+                    _ => vec![],
+                };
+                Some(remaps)
             }
-            Self::Add { .. } => {}
             Self::Remove { id, .. } => {
-                layout.detach(*id);
+                layout.remove(*id);
+                Some(vec![])
             }
             Self::Move {
                 instance_id,
@@ -46,6 +54,7 @@ impl Command {
                 ..
             } => {
                 layout.update_pos(*instance_id, *to, *to_rotation);
+                Some(vec![])
             }
             Self::Rotate {
                 instance_id, to, ..
@@ -54,23 +63,41 @@ impl Command {
                     let pos = b.pos;
                     layout.update_pos(*instance_id, pos, *to);
                 }
+                Some(vec![])
             }
             Self::Batch(cmds) => {
+                let mut remaps = Vec::new();
                 for c in cmds {
-                    c.apply(layout);
+                    let Some(mut r) = c.apply(layout) else {
+                        return None;
+                    };
+                    remaps.append(&mut r);
                 }
+                Some(remaps)
             }
         }
     }
 
-    pub fn revert(&self, layout: &mut Layout) {
+    /// Revert the command. Returns the list of `(old_id, new_id)` pairs when
+    /// the command re-created a building under a fresh id (Remove on undo).
+    /// Returns `None` if the command failed to revert.
+    fn revert(&mut self, layout: &mut Layout) -> Option<Vec<(InstanceId, InstanceId)>> {
         match self {
             Self::Add { id: Some(id), .. } => {
-                layout.detach(*id);
+                layout.remove(*id);
+                Some(vec![])
             }
-            Self::Add { .. } => {}
+            Self::Add { .. } => Some(vec![]),
             Self::Remove { placed, id } => {
-                layout.insert_unchecked(*id, placed.clone());
+                let old = *id;
+                let new_id = layout.add(&placed.building_identifier, placed.pos, placed.rotation)?;
+                *id = new_id;
+                let remaps = if old == new_id {
+                    vec![]
+                } else {
+                    vec![(old, new_id)]
+                };
+                Some(remaps)
             }
             Self::Move {
                 instance_id,
@@ -79,6 +106,7 @@ impl Command {
                 ..
             } => {
                 layout.update_pos(*instance_id, *from, *from_rotation);
+                Some(vec![])
             }
             Self::Rotate {
                 instance_id, from, ..
@@ -87,11 +115,49 @@ impl Command {
                     let pos = b.pos;
                     layout.update_pos(*instance_id, pos, *from);
                 }
+                Some(vec![])
             }
             Self::Batch(cmds) => {
-                for c in cmds.iter().rev() {
-                    c.revert(layout);
+                let mut remaps = Vec::new();
+                for c in cmds.iter_mut().rev() {
+                    let Some(mut r) = c.revert(layout) else {
+                        return None;
+                    };
+                    remaps.append(&mut r);
                 }
+                Some(remaps)
+            }
+        }
+    }
+}
+
+/// Remap `old` to `new` inside a command (recursively for batches).
+fn remap_id(cmd: &mut Command, old: InstanceId, new: InstanceId) {
+    match cmd {
+        Command::Add { id: Some(i), .. } => {
+            if *i == old {
+                *i = new;
+            }
+        }
+        Command::Add { .. } => {}
+        Command::Remove { id, .. } => {
+            if *id == old {
+                *id = new;
+            }
+        }
+        Command::Move { instance_id, .. } => {
+            if *instance_id == old {
+                *instance_id = new;
+            }
+        }
+        Command::Rotate { instance_id, .. } => {
+            if *instance_id == old {
+                *instance_id = new;
+            }
+        }
+        Command::Batch(cmds) => {
+            for c in cmds {
+                remap_id(c, old, new);
             }
         }
     }
@@ -113,6 +179,15 @@ impl LayoutHistory {
         }
     }
 
+    fn remap_stacks(&mut self, old: InstanceId, new: InstanceId) {
+        for cmd in self.undo.iter_mut() {
+            remap_id(cmd, old, new);
+        }
+        for cmd in self.redo.iter_mut() {
+            remap_id(cmd, old, new);
+        }
+    }
+
     pub fn exec(&mut self, mut cmd: Command, layout: &mut Layout) -> Option<InstanceId> {
         if let Command::Add { placed, id } = &mut cmd {
             let new_id = layout.add(&placed.building_identifier, placed.pos, placed.rotation)?;
@@ -121,7 +196,9 @@ impl LayoutHistory {
             self.redo.clear();
             Some(new_id)
         } else {
-            cmd.apply(layout);
+            if cmd.apply(layout).is_none() {
+                return None;
+            }
             Self::push_capped(&mut self.undo, cmd);
             self.redo.clear();
             None
@@ -129,19 +206,29 @@ impl LayoutHistory {
     }
 
     pub fn undo(&mut self, layout: &mut Layout) -> bool {
-        let Some(cmd) = self.undo.pop_back() else {
+        let Some(mut cmd) = self.undo.pop_back() else {
             return false;
         };
-        cmd.revert(layout);
+        let Some(remaps) = cmd.revert(layout) else {
+            return false;
+        };
+        for (old, new) in remaps {
+            self.remap_stacks(old, new);
+        }
         Self::push_capped(&mut self.redo, cmd);
         true
     }
 
     pub fn redo(&mut self, layout: &mut Layout) -> bool {
-        let Some(cmd) = self.redo.pop_back() else {
+        let Some(mut cmd) = self.redo.pop_back() else {
             return false;
         };
-        cmd.apply(layout);
+        let Some(remaps) = cmd.apply(layout) else {
+            return false;
+        };
+        for (old, new) in remaps {
+            self.remap_stacks(old, new);
+        }
         Self::push_capped(&mut self.undo, cmd);
         true
     }
@@ -169,20 +256,19 @@ mod tests {
             rotation: Rotation::Zero,
         };
         h.exec(Command::Add { placed, id: None }, &mut layout);
-        let id = layout.iter().next().expect("one building").0;
         assert_eq!(layout.len(), 1);
         assert!(h.undo(&mut layout));
         assert_eq!(layout.len(), 0);
         assert!(h.redo(&mut layout));
         assert_eq!(layout.len(), 1);
         assert_eq!(
-            layout.get(id).expect("unwrap").building_identifier,
+            layout.iter().next().expect("one building").1.building_identifier,
             "Academy"
         );
     }
 
     #[test]
-    fn add_redo_reuses_original_id() {
+    fn add_redo_may_return_new_id() {
         let mut layout = Layout::default();
         let mut h = LayoutHistory::default();
         let placed = PlacedBuilding {
@@ -191,10 +277,13 @@ mod tests {
             rotation: Rotation::Zero,
         };
         h.exec(Command::Add { placed, id: None }, &mut layout);
-        let id = layout.iter().next().expect("one building").0;
         assert!(h.undo(&mut layout));
         assert!(h.redo(&mut layout));
-        assert_eq!(layout.get(id).expect("unwrap").pos, TilePos { x: 0, y: 0 });
+        assert_eq!(layout.len(), 1);
+        assert_eq!(
+            layout.iter().next().expect("one building").1.building_identifier,
+            "Academy"
+        );
     }
 
     #[test]
@@ -215,7 +304,10 @@ mod tests {
         assert_eq!(layout.len(), 0);
         assert!(h.undo(&mut layout));
         assert_eq!(layout.len(), 1);
-        assert_eq!(layout.get(id).expect("unwrap"), &placed);
+        assert_eq!(
+            layout.iter().next().expect("one building").1,
+            &placed
+        );
         assert!(h.redo(&mut layout));
         assert_eq!(layout.len(), 0);
     }
@@ -231,12 +323,49 @@ mod tests {
         h.exec(Command::Remove { placed, id }, &mut layout);
         assert!(layout.get(id).is_none());
         assert!(h.undo(&mut layout));
-        assert_eq!(
-            layout.get(id).expect("unwrap").building_identifier,
-            "Academy"
-        );
+        assert_eq!(layout.len(), 1);
         assert!(h.redo(&mut layout));
         assert!(layout.get(id).is_none());
+    }
+
+    #[test]
+    fn undo_remove_remaps_stale_ids_across_stacks() {
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        let placed = layout.get(id).cloned().expect("unwrap");
+        let mut h = LayoutHistory::default();
+        h.exec(
+            Command::Remove {
+                placed: placed.clone(),
+                id,
+            },
+            &mut layout,
+        );
+        assert!(h.undo(&mut layout));
+        assert_eq!(layout.len(), 1);
+        let new_id = layout.iter().next().expect("one building").0;
+        // A subsequent Move should find the re-created building.
+        h.exec(
+            Command::Move {
+                instance_id: new_id,
+                from: TilePos { x: 0, y: 0 },
+                to: TilePos { x: 5, y: 5 },
+                from_rotation: Rotation::Zero,
+                to_rotation: Rotation::Zero,
+            },
+            &mut layout,
+        );
+        assert_eq!(
+            layout.get(new_id).expect("building").pos,
+            TilePos { x: 5, y: 5 }
+        );
+        assert!(h.undo(&mut layout));
+        assert_eq!(
+            layout.get(new_id).expect("building").pos,
+            TilePos { x: 0, y: 0 }
+        );
     }
 
     #[test]

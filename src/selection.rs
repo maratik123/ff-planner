@@ -229,7 +229,7 @@ mod tests {
         let b = layout
             .add("Academy", TilePos { x: 10, y: 10 }, Rotation::Zero)
             .expect("b");
-        let cmd = batch_rotate(&layout, &[a, b]).expect("batch");
+        let mut cmd = batch_rotate(&layout, &[a, b]).expect("batch");
         let mut l = layout.clone();
         cmd.apply(&mut l);
         assert_eq!(l.get(a).expect("a").rotation, Rotation::R90);
