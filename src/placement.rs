@@ -129,7 +129,20 @@ pub struct Layout {
 
 impl PartialEq for Layout {
     fn eq(&self, other: &Self) -> bool {
-        self.iter().eq(other.iter())
+        fn key(b: &PlacedBuilding) -> (String, i32, i32, u8) {
+            let rot = match b.rotation {
+                Rotation::Zero => 0,
+                Rotation::R90 => 1,
+                Rotation::R180 => 2,
+                Rotation::R270 => 3,
+            };
+            (b.building_identifier.clone(), b.pos.x, b.pos.y, rot)
+        }
+        let mut a: Vec<_> = self.buildings.values().map(key).collect();
+        let mut b: Vec<_> = other.buildings.values().map(key).collect();
+        a.sort();
+        b.sort();
+        a == b
     }
 }
 
@@ -455,6 +468,23 @@ mod tests {
             Rotation::Zero,
             &std::collections::HashSet::new()
         ));
+    }
+
+    #[test]
+    fn layout_eq_ignores_internal_key_versions() {
+        let mut a = Layout::default();
+        let id = a
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        a.remove(id);
+        a.add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("re-add");
+
+        let mut b = Layout::default();
+        b.add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+
+        assert_eq!(a, b);
     }
 
     #[test]
