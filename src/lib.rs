@@ -9,5 +9,6 @@ mod panels;
 pub mod placement;
 pub use placement::InstanceId;
 mod selection;
+pub mod spatial;
 pub mod validation;
 pub use app::TemplateApp;
