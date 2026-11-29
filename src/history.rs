@@ -29,7 +29,10 @@ pub enum Command {
 impl Command {
     pub fn apply(&self, layout: &mut Layout) {
         match self {
-            Self::Add { placed, id: Some(id) } => {
+            Self::Add {
+                placed,
+                id: Some(id),
+            } => {
                 layout.insert_unchecked(*id, placed.clone());
             }
             Self::Add { .. } => {}
@@ -112,11 +115,7 @@ impl LayoutHistory {
 
     pub fn exec(&mut self, mut cmd: Command, layout: &mut Layout) -> Option<InstanceId> {
         if let Command::Add { placed, id } = &mut cmd {
-            let new_id = layout.add(
-                &placed.building_identifier,
-                placed.pos,
-                placed.rotation,
-            )?;
+            let new_id = layout.add(&placed.building_identifier, placed.pos, placed.rotation)?;
             *id = Some(new_id);
             Self::push_capped(&mut self.undo, cmd);
             self.redo.clear();

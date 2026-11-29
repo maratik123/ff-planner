@@ -14,6 +14,25 @@ fn legacy_schema_version() -> u32 {
     0
 }
 
+/// Legacy saves stored `selected` as `null` or a single number; lift both to a Vec.
+fn deserialize_selected<'de, D>(deserializer: D) -> Result<Vec<InstanceId>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Repr {
+        Null,
+        Single(u64),
+        List(Vec<InstanceId>),
+    }
+    match serde::Deserialize::deserialize(deserializer)? {
+        Repr::Null => Ok(Vec::new()),
+        Repr::Single(raw) => Ok(vec![slotmap::KeyData::from_ffi(raw).into()]),
+        Repr::List(ids) => Ok(ids),
+    }
+}
+
 /// We derive Deserialize/Serialize so we can persist app state on shutdown.
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(default)]
@@ -22,7 +41,7 @@ pub struct TemplateApp {
     #[serde(default = "legacy_schema_version")]
     pub(crate) schema_version: u32,
     pub(crate) layout: Layout,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_selected")]
     pub(crate) selected: Vec<InstanceId>,
     pub(crate) palette_selection: Option<String>,
     pub(crate) pan: Vec2,
@@ -267,6 +286,24 @@ mod tests {
                 .any(|m| m.contains("Failed to decode saved app state")),
             "expected a warning about the corrupt save, got: {logged:?}"
         );
+    }
+
+    #[test]
+    fn legacy_save_with_single_selected_lifts_to_vec() {
+        let json = r#"{"schema_version":1,"selected":5}"#;
+        let mut app: TemplateApp = serde_json::from_str(json).expect("parse old save");
+        assert_eq!(app.selected.len(), 1);
+        app.migrate();
+        assert_eq!(app.selected.len(), 0);
+    }
+
+    #[test]
+    fn legacy_save_with_null_selected_lifts_to_empty() {
+        let json = r#"{"schema_version":1,"selected":null}"#;
+        let mut app: TemplateApp = serde_json::from_str(json).expect("parse old save");
+        assert!(app.selected.is_empty());
+        app.migrate();
+        assert!(app.selected.is_empty());
     }
 
     #[test]

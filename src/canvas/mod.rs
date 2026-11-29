@@ -193,7 +193,9 @@ impl TemplateApp {
                 pos: place,
                 rotation: Rotation::Zero,
             };
-            let id = self.history.exec(Command::Add { placed, id: None }, &mut self.layout);
+            let id = self
+                .history
+                .exec(Command::Add { placed, id: None }, &mut self.layout);
             if let Some(id) = id {
                 self.selected = vec![id];
             }

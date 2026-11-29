@@ -191,12 +191,15 @@ pub(crate) fn hit_building(
     zoom: f32,
     pos: Pos2,
 ) -> Option<InstanceId> {
-    layout.iter().filter_map(|(id, b)| {
-        let def = all().get(&b.building_identifier)?;
-        let dims = b.rotation.dimensions(def.grid);
-        let br = building_rect(rect, pan, zoom, b, dims);
-        br.contains(pos).then_some(id)
-    }).last()
+    layout
+        .iter()
+        .filter_map(|(id, b)| {
+            let def = all().get(&b.building_identifier)?;
+            let dims = b.rotation.dimensions(def.grid);
+            let br = building_rect(rect, pan, zoom, b, dims);
+            br.contains(pos).then_some(id)
+        })
+        .last()
 }
 
 #[cfg(test)]
