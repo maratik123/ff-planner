@@ -20,3 +20,6 @@ tools/building-dump/test/obj/
 
 # Jetbrains IDE
 .idea
+
+# Temp dir
+/tmp/
