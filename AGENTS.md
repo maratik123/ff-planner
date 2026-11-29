@@ -30,7 +30,9 @@ Rust + egui/eframe desktop and WASM app ("ff-planner", a settlement/layout plann
 - Never push without explicit owner permission; pushing is the action that requires owner approval.
 
 ## Planning docs
-- `docs/README.md` — индекс планирования разработки; перед началом работы зачитай этот файл и выбери подзадачу, не трогая чужие фазы.
+- `docs/README.md` — index of the development plan; read it before starting work and pick a subtask, without touching other phases.
+- After completing a subtask: mark its `[x]` checkbox in the parent doc (e.g. `docs/1.5-...md`) and set `Статус: done` in the subtask doc (e.g. `docs/1.5.2-...md`).
+- Do not check the parent task's checkbox (e.g. 1.5) until all its subtasks are done; update `docs/README.md` only when the whole task/phase is closed.
 
 ## File and context handling rules
 - Never read more than 1–2 files in a single step, and never combine multiple files into one `cat` call.
