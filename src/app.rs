@@ -1,48 +1,127 @@
+use std::collections::HashMap;
+
 use egui::Vec2;
 
 use crate::canvas::DragState;
 use crate::frame_cache::FrameCache;
 use crate::history::LayoutHistory;
-use crate::placement::{InstanceId, Layout};
+use crate::placement::{InstanceId, Layout, PlacedBuilding, Rotation, TilePos};
 use crate::selection;
 use crate::selection::Selection;
 
 /// Current schema version of the persisted app state.
-pub(crate) const CURRENT_SCHEMA_VERSION: u32 = 2;
+pub(crate) const CURRENT_SCHEMA_VERSION: u32 = 3;
 
-/// Saves written before versioning existed deserialize as this; `migrate` lifts them.
-fn legacy_schema_version() -> u32 {
-    0
+/// Old (v2) layout: `Vec<PlacedBuilding>` with a plain `u64` counter per building.
+#[derive(serde::Deserialize)]
+struct RawOldLayout {
+    buildings: Vec<RawOldPlacedBuilding>,
 }
 
-/// Legacy saves stored `selected` as `null` or a single number; lift both to a Selection.
-fn deserialize_selected<'de, D>(deserializer: D) -> Result<Selection, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    #[derive(serde::Deserialize)]
-    #[serde(untagged)]
-    enum Repr {
-        Null,
-        Single(u64),
-        List(Vec<InstanceId>),
-    }
-    match serde::Deserialize::deserialize(deserializer)? {
-        Repr::Null => Ok(Selection::new()),
-        Repr::Single(raw) => Ok(Selection::from([slotmap::KeyData::from_ffi(raw).into()])),
-        Repr::List(ids) => Ok(ids.as_slice().into()),
-    }
+#[derive(serde::Deserialize)]
+struct RawOldPlacedBuilding {
+    instance_id: u64,
+    building_identifier: String,
+    pos: TilePos,
+    rotation: Rotation,
 }
 
-/// We derive Deserialize/Serialize so we can persist app state on shutdown.
-#[derive(serde::Deserialize, serde::Serialize)]
+/// New format deserializes straight into `Layout`; the old format goes through
+/// a raw intermediate type so migration can remap `u64` ids to `InstanceId`.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum RawLayout {
+    New(Layout),
+    Old(RawOldLayout),
+}
+
+/// Old saves stored `selected` as `null`, a single `u64`, or a list of `u64`.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum RawSelection {
+    Null,
+    Single(u64),
+    List(Vec<u64>),
+    New(Selection),
+}
+
+#[derive(serde::Deserialize)]
 #[serde(default)]
+struct RawApp {
+    schema_version: u32,
+    layout: RawLayout,
+    selected: RawSelection,
+    palette_selection: Option<String>,
+    pan: Vec2,
+    zoom: f32,
+}
+
+impl Default for RawApp {
+    fn default() -> Self {
+        Self {
+            schema_version: 0,
+            layout: RawLayout::New(Layout::default()),
+            selected: RawSelection::Null,
+            palette_selection: None,
+            pan: Vec2::ZERO,
+            zoom: 1.0,
+        }
+    }
+}
+
+impl RawApp {
+    fn into_app(self) -> TemplateApp {
+        let mut remap: HashMap<u64, InstanceId> = HashMap::new();
+        let layout = match self.layout {
+            RawLayout::New(layout) => layout,
+            RawLayout::Old(old) => {
+                let mut layout = Layout::default();
+                for b in old.buildings {
+                    let id = layout.insert_unchecked(PlacedBuilding {
+                        building_identifier: b.building_identifier,
+                        pos: b.pos,
+                        rotation: b.rotation,
+                    });
+                    remap.insert(b.instance_id, id);
+                }
+                layout
+            }
+        };
+        let selected = match self.selected {
+            RawSelection::Null => Selection::new(),
+            RawSelection::Single(raw) => remap
+                .get(&raw)
+                .map(|&id| Selection::from([id]))
+                .unwrap_or_default(),
+            RawSelection::List(raws) => raws
+                .into_iter()
+                .filter_map(|raw| remap.get(&raw).copied())
+                .collect(),
+            RawSelection::New(ids) => ids,
+        };
+        TemplateApp {
+            schema_version: self.schema_version,
+            layout,
+            selected,
+            palette_selection: self.palette_selection,
+            pan: self.pan,
+            zoom: self.zoom,
+            history: LayoutHistory::default(),
+            drag: None,
+            frame_cache: FrameCache::default(),
+        }
+    }
+}
+
+/// We derive Serialize so we can persist app state on shutdown.
+///
+/// Deserialize is custom: new saves deserialize straight into `TemplateApp`,
+/// old saves go through the raw intermediate type so migration can remap old `u64` ids.
+#[derive(serde::Serialize)]
 pub struct TemplateApp {
     /// 0 for saves written before versioning existed; `migrate` lifts it.
-    #[serde(default = "legacy_schema_version")]
     pub(crate) schema_version: u32,
     pub(crate) layout: Layout,
-    #[serde(default, deserialize_with = "deserialize_selected")]
     pub(crate) selected: Selection,
     pub(crate) palette_selection: Option<String>,
     pub(crate) pan: Vec2,
@@ -53,6 +132,16 @@ pub struct TemplateApp {
     pub(crate) drag: Option<DragState>,
     #[serde(skip)]
     pub(crate) frame_cache: FrameCache,
+}
+
+impl<'de> serde::Deserialize<'de> for TemplateApp {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = RawApp::deserialize(deserializer)?;
+        Ok(raw.into_app())
+    }
 }
 
 impl Default for TemplateApp {
@@ -162,8 +251,8 @@ impl TemplateApp {
         if self.schema_version >= CURRENT_SCHEMA_VERSION {
             return false;
         }
-        // v1 -> v2: `selected` was Option<u64>; the custom deserializer turned
-        // it into a Vec (empty, one-element, or already a list). Nothing else to lift.
+        // v2 -> v3: layout/selected were already converted by the custom
+        // deserializer; just drop stale ids and bump the version.
         selection::prune_selection(&self.layout, &mut self.selected);
         self.schema_version = CURRENT_SCHEMA_VERSION;
         true
@@ -215,7 +304,7 @@ mod tests {
 
     #[test]
     fn current_version_is_not_migrated() {
-        let json = r#"{"schema_version":2,"zoom":1.5}"#;
+        let json = r#"{"schema_version":3,"zoom":1.5}"#;
         let mut app: TemplateApp = serde_json::from_str(json).expect("parse save");
         assert!(!app.migrate());
         assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
@@ -290,21 +379,70 @@ mod tests {
     }
 
     #[test]
-    fn legacy_save_with_single_selected_lifts_to_vec() {
-        let json = r#"{"schema_version":1,"selected":5}"#;
+    fn old_v2_save_migrates_buildings_and_single_selected() {
+        let json = r#"{"schema_version":2,"layout":{"buildings":[
+            {"instance_id":0,"building_identifier":"Academy","pos":{"x":0,"y":0},"rotation":"Zero"},
+            {"instance_id":1,"building_identifier":"Academy","pos":{"x":10,"y":0},"rotation":"R90"}
+        ],"next_instance_id":2},"selected":1}"#;
         let mut app: TemplateApp = serde_json::from_str(json).expect("parse old save");
+        assert_eq!(app.layout.len(), 2);
         assert_eq!(app.selected.len(), 1);
+        let selected_id = app.selected[0];
+        let selected_building = app.layout.get(selected_id).expect("selected building");
+        assert_eq!(selected_building.pos, TilePos { x: 10, y: 0 });
+        assert_eq!(selected_building.rotation, Rotation::R90);
+        assert!(app.migrate());
+        assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(app.selected.len(), 1);
+    }
+
+    #[test]
+    fn old_v2_save_migrates_list_selected() {
+        let json = r#"{"schema_version":2,"layout":{"buildings":[
+            {"instance_id":0,"building_identifier":"Academy","pos":{"x":0,"y":0},"rotation":"Zero"},
+            {"instance_id":1,"building_identifier":"Academy","pos":{"x":10,"y":0},"rotation":"Zero"}
+        ],"next_instance_id":2},"selected":[0,1]}"#;
+        let mut app: TemplateApp = serde_json::from_str(json).expect("parse old save");
+        assert_eq!(app.selected.len(), 2);
+        app.migrate();
+        assert_eq!(app.selected.len(), 2);
+    }
+
+    #[test]
+    fn old_v2_save_with_null_selected_migrates_to_empty() {
+        let json = r#"{"schema_version":2,"layout":{"buildings":[
+            {"instance_id":0,"building_identifier":"Academy","pos":{"x":0,"y":0},"rotation":"Zero"}
+        ],"next_instance_id":1},"selected":null}"#;
+        let mut app: TemplateApp = serde_json::from_str(json).expect("parse old save");
+        assert_eq!(app.selected.len(), 0);
         app.migrate();
         assert_eq!(app.selected.len(), 0);
     }
 
     #[test]
-    fn legacy_save_with_null_selected_lifts_to_empty() {
-        let json = r#"{"schema_version":1,"selected":null}"#;
+    fn old_v2_save_drops_unknown_selected_ids() {
+        let json = r#"{"schema_version":2,"layout":{"buildings":[
+            {"instance_id":0,"building_identifier":"Academy","pos":{"x":0,"y":0},"rotation":"Zero"}
+        ],"next_instance_id":1},"selected":5}"#;
         let mut app: TemplateApp = serde_json::from_str(json).expect("parse old save");
         assert_eq!(app.selected.len(), 0);
         app.migrate();
         assert_eq!(app.selected.len(), 0);
+    }
+
+    #[test]
+    fn new_format_roundtrip() {
+        let mut app = TemplateApp::default();
+        let id = app
+            .layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        app.selected = Selection::from([id]);
+        let json = serde_json::to_string(&app).expect("serialize");
+        let back: TemplateApp = serde_json::from_str(&json).expect("parse");
+        assert_eq!(back.layout, app.layout);
+        assert_eq!(back.selected, app.selected);
+        assert_eq!(back.schema_version, CURRENT_SCHEMA_VERSION);
     }
 
     #[test]

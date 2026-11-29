@@ -205,10 +205,9 @@ impl Layout {
         Some(id)
     }
 
-    /// Insert a building without validation. Test-only escape hatch for
-    /// constructing overlapping layouts; not available in production.
-    #[cfg(test)]
-    pub(crate) fn insert_unchecked_for_test(&mut self, building: PlacedBuilding) -> InstanceId {
+    /// Insert a building without validation. Used by migration (old saves
+    /// may contain buildings that no longer validate) and by tests.
+    pub(crate) fn insert_unchecked(&mut self, building: PlacedBuilding) -> InstanceId {
         self.buildings.insert(building)
     }
 
