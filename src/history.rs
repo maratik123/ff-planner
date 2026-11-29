@@ -288,6 +288,47 @@ mod tests {
     }
 
     #[test]
+    fn redo_add_with_new_id_then_move_rotate_remove() {
+        let mut layout = Layout::default();
+        let mut h = LayoutHistory::default();
+        let placed = PlacedBuilding {
+            building_identifier: "Academy".to_owned(),
+            pos: TilePos { x: 0, y: 0 },
+            rotation: Rotation::Zero,
+        };
+        h.exec(Command::Add { placed, id: None }, &mut layout);
+        assert!(h.undo(&mut layout));
+        assert!(h.redo(&mut layout));
+        let new_id = layout.iter().next().expect("one building").0;
+        h.exec(
+            Command::Move {
+                instance_id: new_id,
+                from: TilePos { x: 0, y: 0 },
+                to: TilePos { x: 2, y: 2 },
+                from_rotation: Rotation::Zero,
+                to_rotation: Rotation::Zero,
+            },
+            &mut layout,
+        );
+        assert_eq!(
+            layout.get(new_id).expect("moved").pos,
+            TilePos { x: 2, y: 2 }
+        );
+        h.exec(
+            Command::Rotate {
+                instance_id: new_id,
+                from: Rotation::Zero,
+                to: Rotation::R90,
+            },
+            &mut layout,
+        );
+        assert_eq!(layout.get(new_id).expect("rotated").rotation, Rotation::R90);
+        let placed = layout.get(new_id).cloned().expect("placed");
+        h.exec(Command::Remove { placed, id: new_id }, &mut layout);
+        assert_eq!(layout.len(), 0);
+    }
+
+    #[test]
     fn undo_remove_restores_building() {
         let mut layout = Layout::default();
         let id = layout
