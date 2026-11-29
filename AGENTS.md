@@ -39,5 +39,5 @@ Rust + egui/eframe desktop and WASM app ("ff-planner", a settlement/layout plann
 - Do not read the next file (including in a separate step) until the edits to the previously read file have been made and saved.
 
 ## Final plan format (for handoff to Build)
-- At the end of planning, always write the ready step-by-step plan to a temporary file `.opencode/current-plan.md` (or `docs/plan-tmp.md`), specifying exact files, structures and signatures for each step.
+- At the end of planning, always write the ready step-by-step plan to a file in a specified directory from system prompt, specifying exact files, structures and signatures for each step.
 - Each plan step must specify strictly 1–2 files to change, so the executor can close the plan one file at a time without rescanning the whole repository.
