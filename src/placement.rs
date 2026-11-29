@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use slotmap::{SlotMap, new_key_type};
 
 use crate::buildings::{Rect, all};
+use crate::spatial::{SpatialIndex, torus_cells};
 
 new_key_type! {
     /// Unique key for a placed building in a [`Layout`]. Keys are never
@@ -125,6 +126,8 @@ impl<'a> OccupiedCells<'a> {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Layout {
     buildings: SlotMap<InstanceId, PlacedBuilding>,
+    #[serde(skip)]
+    spatial: SpatialIndex,
 }
 
 impl PartialEq for Layout {
@@ -197,22 +200,30 @@ impl Layout {
         if !self.can_place(building_identifier, pos, rotation, None) {
             return None;
         }
-        let id = self.buildings.insert(PlacedBuilding {
+        let building = PlacedBuilding {
             building_identifier: building_identifier.to_owned(),
             pos,
             rotation,
-        });
+        };
+        let id = self.buildings.insert(building.clone());
+        self.spatial.insert(id, &building);
         Some(id)
     }
 
     /// Insert a building without validation. Used by migration (old saves
     /// may contain buildings that no longer validate) and by tests.
-    pub(crate) fn insert_unchecked(&mut self, building: PlacedBuilding) -> InstanceId {
-        self.buildings.insert(building)
+    pub(crate) fn insert_unchecked(&mut self, building: &PlacedBuilding) -> InstanceId {
+        let id = self.buildings.insert(building.clone());
+        self.spatial.insert(id, building);
+        id
     }
 
     pub fn remove(&mut self, id: InstanceId) -> bool {
-        self.buildings.remove(id).is_some()
+        let removed = self.buildings.remove(id).is_some();
+        if removed {
+            self.spatial.remove(id);
+        }
+        removed
     }
 
     pub fn get(&self, id: InstanceId) -> Option<&PlacedBuilding> {
@@ -227,6 +238,8 @@ impl Layout {
         };
         b.pos = pos;
         b.rotation = rotation;
+        let new = b.clone();
+        self.spatial.update(id, &new);
         true
     }
 
@@ -240,6 +253,39 @@ impl Layout {
 
     pub fn is_empty(&self) -> bool {
         self.buildings.is_empty()
+    }
+
+    /// Rebuild the auxiliary spatial index from the buildings. Called after
+    /// deserialization (the index is not serialized).
+    pub fn rebuild_spatial(&mut self) {
+        self.spatial = SpatialIndex::from_buildings(self.iter());
+    }
+
+    pub fn has_collision(&self, pos: TilePos, dims: Rect) -> bool {
+        self.spatial.has_collision(pos, dims)
+    }
+
+    pub fn get_collisions(&self, pos: TilePos, dims: Rect) -> Vec<(InstanceId, Vec<TilePos>)> {
+        let candidate_cells = torus_cells(pos, dims);
+        self.spatial
+            .get_collisions(pos, dims)
+            .into_iter()
+            .filter_map(|id| {
+                let building = self.get(id)?;
+                let def = all().get(&building.building_identifier)?;
+                let occupied = torus_cells(building.pos, building.rotation.dimensions(def.grid));
+                let overlap: Vec<TilePos> = candidate_cells
+                    .iter()
+                    .copied()
+                    .filter(|c| occupied.contains(c))
+                    .collect();
+                Some((id, overlap))
+            })
+            .collect()
+    }
+
+    pub fn find_at_point(&self, x: i32, y: i32) -> Vec<InstanceId> {
+        self.spatial.find_at_point(x, y)
     }
 }
 
@@ -484,5 +530,95 @@ mod tests {
         let json = serde_json::to_string(&layout).expect("serialize");
         let back: Layout = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(layout, back);
+    }
+}
+
+#[cfg(test)]
+mod spatial_integration_tests {
+    use super::*;
+
+    #[test]
+    fn add_syncs_spatial_index() {
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        assert!(layout.find_at_point(0, 0).contains(&id));
+        assert!(layout.find_at_point(4, 3).contains(&id));
+        assert!(!layout.find_at_point(5, 0).contains(&id));
+    }
+
+    #[test]
+    fn remove_syncs_spatial_index() {
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        assert!(layout.remove(id));
+        assert_eq!(layout.find_at_point(0, 0), [] as [InstanceId; 0]);
+    }
+
+    #[test]
+    fn update_pos_syncs_spatial_index() {
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        assert!(layout.update_pos(id, TilePos { x: 50, y: 50 }, Rotation::Zero));
+        assert!(!layout.find_at_point(0, 0).contains(&id));
+        assert!(layout.find_at_point(50, 50).contains(&id));
+    }
+
+    #[test]
+    fn insert_unchecked_syncs_spatial_index() {
+        let mut layout = Layout::default();
+        let id = layout.insert_unchecked(&PlacedBuilding {
+            building_identifier: "Academy".to_owned(),
+            pos: TilePos { x: 0, y: 0 },
+            rotation: Rotation::Zero,
+        });
+        assert!(layout.find_at_point(0, 0).contains(&id));
+    }
+
+    #[test]
+    fn has_collision_via_layout() {
+        let mut layout = Layout::default();
+        layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        assert!(layout.has_collision(
+            TilePos { x: 4, y: 0 },
+            Rect {
+                width: 2,
+                height: 2
+            }
+        ));
+        assert!(!layout.has_collision(
+            TilePos { x: 5, y: 0 },
+            Rect {
+                width: 2,
+                height: 2
+            }
+        ));
+    }
+
+    #[test]
+    fn persistence_roundtrip_rebuilds_index() {
+        let mut layout = Layout::default();
+        layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        let json = serde_json::to_string(&layout).expect("serialize");
+        let mut back: Layout = serde_json::from_str(&json).expect("deserialize");
+        // Index is not serialized; it must be rebuilt after load.
+        back.rebuild_spatial();
+        assert_eq!(back.find_at_point(0, 0).len(), 1);
+        assert!(back.has_collision(
+            TilePos { x: 4, y: 0 },
+            Rect {
+                width: 2,
+                height: 2
+            }
+        ));
     }
 }

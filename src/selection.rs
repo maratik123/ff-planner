@@ -239,12 +239,12 @@ mod tests {
 
     fn manual_layout_with_overlap() -> (Layout, InstanceId) {
         let mut layout = Layout::default();
-        let id_a = layout.insert_unchecked(crate::placement::PlacedBuilding {
+        let id_a = layout.insert_unchecked(&crate::placement::PlacedBuilding {
             building_identifier: "Academy".to_owned(),
             pos: TilePos { x: 0, y: 0 },
             rotation: Rotation::Zero,
         });
-        layout.insert_unchecked(crate::placement::PlacedBuilding {
+        layout.insert_unchecked(&crate::placement::PlacedBuilding {
             building_identifier: "Academy".to_owned(),
             pos: TilePos { x: 2, y: 0 },
             rotation: Rotation::Zero,
