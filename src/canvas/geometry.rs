@@ -1,6 +1,7 @@
 use egui::{Pos2, Vec2};
 
-use crate::buildings::{Rect, all};
+use crate::buildings::Rect;
+use crate::drag_session::DragSession;
 use crate::history::Command;
 use crate::placement::{InstanceId, Layout, PlacedBuilding, Rotation, TilePos};
 
@@ -78,6 +79,7 @@ pub(crate) struct DragState {
     pub(crate) delta: TilePos,
     pub(crate) rotation_steps: u8,
     pub(crate) moved: bool,
+    pub(crate) session: Option<DragSession>,
 }
 
 impl DragState {
@@ -89,11 +91,10 @@ impl DragState {
         r
     }
 
-    pub(crate) fn current_pos(&self, entry: &DragEntry) -> TilePos {
-        TilePos {
-            x: entry.orig_pos.x + self.delta.x,
-            y: entry.orig_pos.y + self.delta.y,
-        }
+    /// Target (pos, dims) for an entry via the cached session, if present.
+    pub(crate) fn target_pos_for(&self, entry: &DragEntry) -> Option<(TilePos, Rect)> {
+        let session = self.session.as_ref()?;
+        session.target_pos_for(entry.instance_id, self.rotation_steps, self.delta)
     }
 }
 
@@ -124,47 +125,26 @@ pub(crate) fn should_apply_drag(drag: &DragState) -> bool {
 
 /// Whether every entry in a drag would be valid at its target (ignoring all
 /// selected buildings, then checking they don't collide with each other).
-pub(crate) fn valid_drag(layout: &Layout, drag: &DragState) -> bool {
-    let ignore: std::collections::HashSet<InstanceId> =
-        drag.entries.iter().map(|e| e.instance_id).collect();
-    let mut occupied: std::collections::HashSet<TilePos> = std::collections::HashSet::new();
-    for e in &drag.entries {
-        let Some(b) = layout.get(e.instance_id) else {
-            return false;
-        };
-        let pos = drag.current_pos(e);
-        let rotation = drag.current_rotation(e);
-        if !layout.can_place_ignoring(&b.building_identifier, pos, rotation, &ignore) {
-            return false;
-        }
-        let dims = rotation.dimensions(all()[&b.building_identifier].grid);
-        for dy in 0..dims.height {
-            for dx in 0..dims.width {
-                let c = TilePos {
-                    x: pos.x + dx.cast_signed(),
-                    y: pos.y + dy.cast_signed(),
-                };
-                if !occupied.insert(c) {
-                    return false;
-                }
-            }
-        }
-    }
-    true
+pub(crate) fn valid_drag(layout: &Layout, drag: &mut DragState) -> bool {
+    let Some(session) = drag.session.as_mut() else {
+        return false;
+    };
+    session.batch_move_preview(layout, drag.delta, drag.rotation_steps)
 }
 
 /// The undoable command for a finished drag, or `None` if the drop should be cancelled.
-pub(crate) fn pending_move(layout: &Layout, drag: &DragState) -> Option<Command> {
+pub(crate) fn pending_move(layout: &Layout, drag: &mut DragState) -> Option<Command> {
     if !should_apply_drag(drag) {
         return None;
     }
     if !valid_drag(layout, drag) {
         return None;
     }
+    let session = drag.session.as_ref()?;
     let mut cmds = Vec::new();
     for e in &drag.entries {
         layout.get(e.instance_id)?;
-        let to = drag.current_pos(e);
+        let (to, _) = session.target_pos_for(e.instance_id, drag.rotation_steps, drag.delta)?;
         let to_rot = drag.current_rotation(e);
         if to != e.orig_pos || to_rot != e.orig_rotation {
             cmds.push(Command::Move {
@@ -216,13 +196,16 @@ mod tests {
         }
     }
 
-    fn drag_with(entries: Vec<DragEntry>) -> DragState {
+    fn drag_with(layout: &Layout, entries: Vec<DragEntry>) -> DragState {
+        let ids: Vec<InstanceId> = entries.iter().map(|e| e.instance_id).collect();
+        let session = DragSession::new(layout, &ids);
         DragState {
             start_pointer: Pos2::ZERO,
             entries,
             delta: TilePos { x: 0, y: 0 },
             rotation_steps: 0,
             moved: true,
+            session,
         }
     }
 
@@ -247,7 +230,7 @@ mod tests {
     #[test]
     fn should_apply_drag_false_when_not_moved() {
         let id = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
-        let mut d = drag_with(vec![entry(id, 0, 0)]);
+        let mut d = drag_with(&Layout::default(), vec![entry(id, 0, 0)]);
         d.moved = false;
         d.delta = TilePos { x: 5, y: 5 };
         assert!(!should_apply_drag(&d));
@@ -256,14 +239,14 @@ mod tests {
     #[test]
     fn should_apply_drag_false_when_unchanged() {
         let id = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
-        let d = drag_with(vec![entry(id, 0, 0)]);
+        let d = drag_with(&Layout::default(), vec![entry(id, 0, 0)]);
         assert!(!should_apply_drag(&d));
     }
 
     #[test]
     fn should_apply_drag_true_on_position_change() {
         let id = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
-        let mut d = drag_with(vec![entry(id, 0, 0)]);
+        let mut d = drag_with(&Layout::default(), vec![entry(id, 0, 0)]);
         d.delta = TilePos { x: 1, y: 0 };
         assert!(should_apply_drag(&d));
     }
@@ -271,7 +254,7 @@ mod tests {
     #[test]
     fn should_apply_drag_true_on_rotation_change_only() {
         let id = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
-        let mut d = drag_with(vec![entry(id, 0, 0)]);
+        let mut d = drag_with(&Layout::default(), vec![entry(id, 0, 0)]);
         d.rotation_steps = 1;
         assert!(should_apply_drag(&d));
     }
@@ -285,9 +268,9 @@ mod tests {
         let id = layout
             .add("Academy", TilePos { x: 0, y: 5 }, Rotation::Zero)
             .expect("add valid");
-        let mut d = drag_with(vec![entry(id, 0, 5)]);
+        let mut d = drag_with(&layout, vec![entry(id, 0, 5)]);
         d.delta = TilePos { x: 2, y: -3 }; // lands inside first building
-        assert!(pending_move(&layout, &d).is_none());
+        assert!(pending_move(&layout, &mut d).is_none());
     }
 
     #[test]
@@ -296,8 +279,8 @@ mod tests {
         let id = layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add valid");
-        let d = drag_with(vec![entry(id, 0, 0)]);
-        assert!(pending_move(&layout, &d).is_none());
+        let mut d = drag_with(&layout, vec![entry(id, 0, 0)]);
+        assert!(pending_move(&layout, &mut d).is_none());
     }
 
     #[test]
@@ -309,9 +292,9 @@ mod tests {
         let b = layout
             .add("Academy", TilePos { x: 0, y: 5 }, Rotation::Zero)
             .expect("add valid");
-        let mut d = drag_with(vec![entry(a, 0, 0), entry(b, 0, 5)]);
+        let mut d = drag_with(&layout, vec![entry(a, 0, 0), entry(b, 0, 5)]);
         d.delta = TilePos { x: 5, y: 0 };
-        let cmd = pending_move(&layout, &d).expect("cmd");
+        let cmd = pending_move(&layout, &mut d).expect("cmd");
         match cmd {
             Command::Batch(cmds) => {
                 assert_eq!(cmds.len(), 2);
@@ -331,10 +314,10 @@ mod tests {
         let b = layout
             .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
             .expect("add valid");
-        let mut d = drag_with(vec![entry(a, 0, 0), entry(b, 10, 0)]);
+        let mut d = drag_with(&layout, vec![entry(a, 0, 0), entry(b, 10, 0)]);
         d.delta = TilePos { x: 0, y: 0 };
         d.rotation_steps = 0;
-        assert!(valid_drag(&layout, &d));
+        assert!(valid_drag(&layout, &mut d));
     }
 
     #[test]
@@ -377,8 +360,9 @@ mod tests {
         let id = layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add valid");
-        let mut d = drag_with(vec![entry(id, 2, 3)]);
+        let mut d = drag_with(&layout, vec![entry(id, 0, 0)]);
         d.delta = TilePos { x: 1, y: -1 };
-        assert_eq!(d.current_pos(&d.entries[0]), TilePos { x: 3, y: 2 });
+        let (pos, _) = d.target_pos_for(&d.entries[0]).expect("target");
+        assert_eq!(pos, TilePos { x: 1, y: -1 });
     }
 }

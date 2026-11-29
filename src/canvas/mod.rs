@@ -12,8 +12,8 @@ use crate::selection::Selection;
 pub(crate) use geometry::{DragEntry, DragState};
 
 use geometry::{
-    DRAG_THRESHOLD_PX, building_rect, cell_size, drag_delta, grid_dim, grid_to_screen,
-    hit_building, next_rotation_steps, origin, pending_move, screen_to_grid, valid_drag,
+    DRAG_THRESHOLD_PX, building_rect, cell_size, drag_delta, grid_dim, hit_building,
+    next_rotation_steps, origin, pending_move, screen_to_grid, valid_drag,
 };
 
 impl TemplateApp {
@@ -23,10 +23,6 @@ impl TemplateApp {
 
     fn origin(&self, rect: egui::Rect) -> Pos2 {
         origin(rect, self.pan)
-    }
-
-    fn grid_to_screen(&self, rect: egui::Rect, pos: TilePos) -> Pos2 {
-        grid_to_screen(rect, self.pan, self.zoom, pos)
     }
 
     fn screen_to_grid(&self, rect: egui::Rect, screen: Pos2) -> TilePos {
@@ -111,8 +107,13 @@ impl TemplateApp {
         hit_building(&self.layout, rect, self.pan, self.zoom, pos)
     }
 
-    fn paint_ghost(&self, painter: &egui::Painter, rect: egui::Rect) {
-        let Some(drag) = &self.drag else { return };
+    fn paint_ghost(&mut self, painter: &egui::Painter, rect: egui::Rect) {
+        let cell = self.cell_size();
+        let pan = self.pan;
+        let zoom = self.zoom;
+        let Some(drag) = self.drag.as_mut() else {
+            return;
+        };
         if !drag.moved {
             return;
         }
@@ -128,22 +129,13 @@ impl TemplateApp {
             Color32::from_rgb(0xe0, 0x40, 0x40)
         };
         for e in &drag.entries {
-            let Some(b) = self.layout.get(e.instance_id) else {
+            let Some((pos, dims)) = drag.target_pos_for(e) else {
                 continue;
             };
-            let Some(def) = all().get(&b.building_identifier) else {
-                continue;
-            };
-            let rotation = drag.current_rotation(e);
-            let dims = rotation.dimensions(def.grid);
-            let pos = drag.current_pos(e);
-            let p = self.grid_to_screen(rect, pos);
+            let p = geometry::grid_to_screen(rect, pan, zoom, pos);
             let br = egui::Rect::from_min_size(
                 p,
-                vec2(
-                    dims.width as f32 * self.cell_size(),
-                    dims.height as f32 * self.cell_size(),
-                ),
+                vec2(dims.width as f32 * cell, dims.height as f32 * cell),
             );
             painter.rect_filled(br, CornerRadius::ZERO, color);
             painter.rect_stroke(
@@ -257,12 +249,15 @@ impl TemplateApp {
         if entries.is_empty() {
             return;
         }
+        let ids: Vec<InstanceId> = entries.iter().map(|e| e.instance_id).collect();
+        let session = crate::drag_session::DragSession::new(&self.layout, &ids);
         self.drag = Some(DragState {
             start_pointer: pointer,
             entries,
             delta: TilePos { x: 0, y: 0 },
             rotation_steps: 0,
             moved: false,
+            session,
         });
     }
 
@@ -281,8 +276,10 @@ impl TemplateApp {
     }
 
     fn finish_drag(&mut self) {
-        let Some(drag) = self.drag.take() else { return };
-        let Some(cmd) = pending_move(&self.layout, &drag) else {
+        let Some(mut drag) = self.drag.take() else {
+            return;
+        };
+        let Some(cmd) = pending_move(&self.layout, &mut drag) else {
             return;
         };
         self.history.exec(cmd, &mut self.layout);

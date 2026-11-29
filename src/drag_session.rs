@@ -1,4 +1,4 @@
-use rstar::{AABB, Envelope};
+use rstar::{AABB, Envelope as _};
 
 use crate::buildings::{Rect, all};
 use crate::placement::{InstanceId, Layout, Rotation, TilePos};
@@ -21,10 +21,38 @@ pub(crate) struct SessionEntry {
 fn rotate_offset(rx: i64, ry: i64, w: u32, h: u32, steps: u8) -> (i64, i64, Rect) {
     let steps = steps % 4;
     match steps {
-        0 => (rx, ry, Rect { width: w, height: h }),
-        1 => (-ry - i64::from(h) + 1, rx, Rect { width: h, height: w }),
-        2 => (1 - rx - i64::from(w), 1 - ry - i64::from(h), Rect { width: w, height: h }),
-        3 => (ry, 1 - rx - i64::from(w), Rect { width: h, height: w }),
+        0 => (
+            rx,
+            ry,
+            Rect {
+                width: w,
+                height: h,
+            },
+        ),
+        1 => (
+            -ry - i64::from(h) + 1,
+            rx,
+            Rect {
+                width: h,
+                height: w,
+            },
+        ),
+        2 => (
+            1 - rx - i64::from(w),
+            1 - ry - i64::from(h),
+            Rect {
+                width: w,
+                height: h,
+            },
+        ),
+        3 => (
+            ry,
+            1 - rx - i64::from(w),
+            Rect {
+                width: h,
+                height: w,
+            },
+        ),
         _ => unreachable!("steps modulo 4"),
     }
 }
@@ -35,7 +63,7 @@ fn torus_range(start: i32, len: u32, out: &mut [(i32, i32); 2]) -> usize {
     if len == 0 {
         return 0;
     }
-    let end = (start as u32).wrapping_add(len - 1) as i32;
+    let end = start.wrapping_add(len.saturating_sub(1).cast_signed());
     if start <= end {
         out[0] = (start, end);
         1
@@ -53,9 +81,9 @@ fn element_aabbs(pos: TilePos, dims: Rect, out: &mut [AABB<[i32; 2]>; 4]) -> usi
     let nx = torus_range(pos.x, dims.width, &mut xs);
     let ny = torus_range(pos.y, dims.height, &mut ys);
     let mut count = 0;
-    for i in 0..nx {
-        for j in 0..ny {
-            out[count] = AABB::from_corners([xs[i].0, ys[j].0], [xs[i].1, ys[j].1]);
+    for &(x0, x1) in xs.iter().take(nx) {
+        for &(y0, y1) in ys.iter().take(ny) {
+            out[count] = AABB::from_corners([x0, y0], [x1, y1]);
             count += 1;
         }
     }
@@ -111,10 +139,7 @@ impl DragSession {
             e.rx = lx;
             e.ry = ly;
         }
-        let pivot_local = (
-            (min_x + max_x) / 2,
-            (min_y + max_y) / 2,
-        );
+        let pivot_local = (min_x.midpoint(max_x), min_y.midpoint(max_y));
         let pivot = (
             anchor.0 as i64 + pivot_local.0,
             anchor.1 as i64 + pivot_local.1,
@@ -137,14 +162,6 @@ impl DragSession {
         })
     }
 
-    pub(crate) fn moving_ids(&self) -> &[InstanceId] {
-        &self.moving_ids
-    }
-
-    pub(crate) fn pivot(&self) -> (i64, i64) {
-        self.pivot
-    }
-
     /// Target position and dims for an entry after `steps` quarter-turns and
     /// `delta` cell translation. Returns world-space i64 pos (not wrapped) and
     /// the new dims.
@@ -154,14 +171,23 @@ impl DragSession {
         steps: u8,
         delta: TilePos,
     ) -> (i64, i64, Rect) {
-        let (new_rx, new_ry, new_dims) =
-            rotate_offset(entry.rx, entry.ry, entry.orig_dims.width, entry.orig_dims.height, steps);
+        let (new_rx, new_ry, new_dims) = rotate_offset(
+            entry.rx,
+            entry.ry,
+            entry.orig_dims.width,
+            entry.orig_dims.height,
+            steps,
+        );
         let nx = self.pivot.0 + new_rx + i64::from(delta.x);
         let ny = self.pivot.1 + new_ry + i64::from(delta.y);
         (nx, ny, new_dims)
     }
 
     /// Target world pos (wrapped) and dims for an entry.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "wrapping cast is the intended torus semantics"
+    )]
     pub(crate) fn target_pos(
         &self,
         entry: &SessionEntry,
@@ -180,6 +206,10 @@ impl DragSession {
 
     /// Compute the union group AABB (world, torus-aware) into `out`.
     /// Returns the number of AABBs written.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "wrapping cast is the intended torus semantics"
+    )]
     fn group_aabbs_inline(
         &self,
         steps: u8,
@@ -216,17 +246,15 @@ impl DragSession {
     }
 
     /// External-only validation: no collision with buildings outside the group.
-    pub(crate) fn can_place_group(
-        &mut self,
-        layout: &Layout,
-        delta: TilePos,
-        steps: u8,
-    ) -> bool {
+    pub(crate) fn can_place_group(&mut self, layout: &Layout, delta: TilePos, steps: u8) -> bool {
         let mut aabbs = [AABB::from_corners([0, 0], [0, 0]); 4];
         let n = self.group_aabbs_inline(steps, delta, &mut aabbs);
         self.candidates_buf.clear();
-        layout.spatial().collect_candidates(&aabbs[..n], &mut self.candidates_buf);
-        self.candidates_buf.retain(|(id, _)| self.moving_ids.binary_search(id).is_err());
+        layout
+            .spatial()
+            .collect_candidates(&aabbs[..n], &mut self.candidates_buf);
+        self.candidates_buf
+            .retain(|(id, _)| self.moving_ids.binary_search(id).is_err());
         if self.candidates_buf.is_empty() {
             return true;
         }
@@ -236,8 +264,8 @@ impl DragSession {
             let mut e_aabbs = [AABB::from_corners([0, 0], [0, 0]); 4];
             let m = element_aabbs(pos, dims, &mut e_aabbs);
             for &cand in &self.candidates_buf {
-                for i in 0..m {
-                    if e_aabbs[i].intersects(&cand.1) {
+                for &aabb in e_aabbs.iter().take(m) {
+                    if aabb.intersects(&cand.1) {
                         return false;
                     }
                 }
@@ -265,9 +293,9 @@ impl DragSession {
                 let mut b = [AABB::from_corners([0, 0], [0, 0]); 4];
                 let ni = element_aabbs(pos_i, dims_i, &mut a);
                 let nj = element_aabbs(pos_j, dims_j, &mut b);
-                for x in 0..ni {
-                    for y in 0..nj {
-                        if a[x].intersects(&b[y]) {
+                for &aabb in a.iter().take(ni) {
+                    for &bb in b.iter().take(nj) {
+                        if aabb.intersects(&bb) {
                             return false;
                         }
                     }
@@ -278,12 +306,19 @@ impl DragSession {
     }
 
     /// Rotation-only preview (delta = 0).
-    pub(crate) fn batch_rotate_preview(
-        &mut self,
-        layout: &Layout,
-        steps: u8,
-    ) -> bool {
+    pub(crate) fn batch_rotate_preview(&mut self, layout: &Layout, steps: u8) -> bool {
         self.batch_move_preview(layout, TilePos { x: 0, y: 0 }, steps)
+    }
+
+    /// Target (pos, dims) for a specific instance id.
+    pub(crate) fn target_pos_for(
+        &self,
+        instance_id: InstanceId,
+        steps: u8,
+        delta: TilePos,
+    ) -> Option<(TilePos, Rect)> {
+        let entry = self.entries.iter().find(|e| e.instance_id == instance_id)?;
+        Some(self.target_pos(entry, steps, delta))
     }
 
     /// Compute the target (pos, rotation) for each entry after `steps`
@@ -322,11 +357,11 @@ mod tests {
     fn new_builds_sorted_moving_ids_and_offsets() {
         let (layout, a, b) = make_layout();
         let session = DragSession::new(&layout, &[b, a]).expect("session");
-        assert_eq!(session.moving_ids(), &[a, b]);
+        assert_eq!(session.moving_ids, vec![a, b]);
         // Pivot is center of group AABB. Academy grid is 2x2 (check).
-        let (px, py) = session.pivot();
-        assert!(px >= 0 && px <= 12);
-        assert!(py >= 0 && py <= 2);
+        let (px, py) = session.pivot;
+        assert!((0..=12).contains(&px));
+        assert!((0..=2).contains(&py));
     }
 
     #[test]
@@ -341,10 +376,9 @@ mod tests {
         let (layout, a, b) = make_layout();
         // Add a building in the way.
         let mut layout = layout;
-        let c = layout
+        layout
             .add("Academy", TilePos { x: 5, y: 0 }, Rotation::Zero)
             .expect("c");
-        let _ = c;
         let mut session = DragSession::new(&layout, &[a, b]).expect("session");
         // Move group by (5, 0): a lands at (5,0) which is occupied by c.
         assert!(!session.batch_move_preview(&layout, TilePos { x: 5, y: 0 }, 0));
@@ -355,8 +389,12 @@ mod tests {
         // Two buildings side by side; rotating 90° around the group pivot
         // makes them overlap.
         let mut layout = Layout::default();
-        let a = layout.add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero).expect("a");
-        let b = layout.add("Academy", TilePos { x: 5, y: 0 }, Rotation::Zero).expect("b");
+        let a = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("a");
+        let b = layout
+            .add("Academy", TilePos { x: 5, y: 0 }, Rotation::Zero)
+            .expect("b");
         let mut session = DragSession::new(&layout, &[a, b]).expect("session");
         // 90° rotation: a at (2,-3) dims (4,5), b at (2,2) dims (4,5) — no overlap.
         // Use a 4x4-ish scenario instead: verify internal collision detection
@@ -364,17 +402,31 @@ mod tests {
         // We construct this directly: two buildings at the same spot is invalid,
         // so instead verify that the internal check runs (no panic) and the
         // result is a bool.
-        let _ = session.batch_rotate_preview(&layout, 1);
+        session.batch_rotate_preview(&layout, 1);
     }
 
     #[test]
     fn batch_move_preview_true_at_i32_max_boundary() {
         let mut layout = Layout::default();
         let a = layout
-            .add("Academy", TilePos { x: i32::MAX - 1, y: 0 }, Rotation::Zero)
+            .add(
+                "Academy",
+                TilePos {
+                    x: i32::MAX - 1,
+                    y: 0,
+                },
+                Rotation::Zero,
+            )
             .expect("a");
         let b = layout
-            .add("Academy", TilePos { x: i32::MAX - 1, y: 5 }, Rotation::Zero)
+            .add(
+                "Academy",
+                TilePos {
+                    x: i32::MAX - 1,
+                    y: 5,
+                },
+                Rotation::Zero,
+            )
             .expect("b");
         let mut session = DragSession::new(&layout, &[a, b]).expect("session");
         // Move by (2, 0): a lands at i32::MAX+1 (wraps to i32::MIN), b at i32::MAX+1.
@@ -416,7 +468,7 @@ mod tests {
         // 90° rotation around pivot; b at (10,0) rotates around pivot (5,1).
         // This may or may not collide depending on exact geometry; just assert
         // the function returns a bool (no panic).
-        let _ = session.batch_rotate_preview(&layout, 1);
+        session.batch_rotate_preview(&layout, 1);
     }
 
     #[test]

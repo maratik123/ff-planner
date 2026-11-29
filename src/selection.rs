@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use tinyvec::TinyVec;
 
+use crate::drag_session::DragSession;
 use crate::history::Command;
 use crate::placement::{InstanceId, Layout};
 
@@ -75,23 +76,28 @@ pub(crate) fn batch_delete(layout: &Layout, ids: &Selection) -> Option<Command> 
     }
 }
 
-/// Build a single Batch command rotating every selected building 90°.
-/// Returns None if anything fails (missing building or any placement would
-/// overlap another building or another selected building).
+/// Build a single Batch command rotating every selected building 90° around
+/// the group pivot. Returns None if anything fails (missing building or any
+/// placement would overlap another building or another selected building).
 pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> {
-    let ignore: HashSet<InstanceId> = ids.iter().copied().collect();
+    let id_vec: Vec<InstanceId> = ids.iter().copied().collect();
+    let mut session = DragSession::new(layout, &id_vec)?;
+    if !session.batch_rotate_preview(layout, 1) {
+        return None;
+    }
+    let targets = session.rotate_targets(1);
     let mut cmds = Vec::new();
-    for id in ids {
-        let b = layout.get(*id)?;
-        let new = b.rotation.next();
-        if !layout.can_place_ignoring(&b.building_identifier, b.pos, new, &ignore) {
-            return None;
+    for (id, pos, rotation) in targets {
+        let b = layout.get(id)?;
+        if pos != b.pos || rotation != b.rotation {
+            cmds.push(Command::Move {
+                instance_id: id,
+                from: b.pos,
+                to: pos,
+                from_rotation: b.rotation,
+                to_rotation: rotation,
+            });
         }
-        cmds.push(Command::Rotate {
-            instance_id: *id,
-            from: b.rotation,
-            to: new,
-        });
     }
     if cmds.is_empty() {
         None
