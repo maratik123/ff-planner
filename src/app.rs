@@ -301,9 +301,9 @@ mod tests {
     fn legacy_save_with_null_selected_lifts_to_empty() {
         let json = r#"{"schema_version":1,"selected":null}"#;
         let mut app: TemplateApp = serde_json::from_str(json).expect("parse old save");
-        assert!(app.selected.is_empty());
+        assert_eq!(app.selected.len(), 0);
         app.migrate();
-        assert!(app.selected.is_empty());
+        assert_eq!(app.selected.len(), 0);
     }
 
     #[test]

@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn extend_range_missing_anchor_pushes_id() {
-        let (mut layout, _, b) = add_two();
+        let (layout, _, b) = add_two();
         let mut sel = vec![slotmap::KeyData::from_ffi(0xFFFF_FFFE).into()];
         extend_selection_range(&layout, &mut sel, b);
         assert!(sel.contains(&b));
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn extend_range_missing_id_pushes_id() {
-        let (mut layout, a, _) = add_two();
+        let (layout, a, _) = add_two();
         let mut sel = vec![a];
         let missing = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
         extend_selection_range(&layout, &mut sel, missing);
@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn prune_removes_stale_and_duplicates() {
-        let (mut layout, a, _) = add_two();
+        let (layout, a, _) = add_two();
         let mut sel = vec![a, a, slotmap::KeyData::from_ffi(0xFFFF_FFFE).into()];
         prune_selection(&layout, &mut sel);
         assert_eq!(sel, vec![a]);
@@ -243,12 +243,11 @@ mod tests {
             pos: TilePos { x: 0, y: 0 },
             rotation: Rotation::Zero,
         });
-        let id_b = layout.insert_unchecked_for_test(crate::placement::PlacedBuilding {
+        layout.insert_unchecked_for_test(crate::placement::PlacedBuilding {
             building_identifier: "Academy".to_owned(),
             pos: TilePos { x: 2, y: 0 },
             rotation: Rotation::Zero,
         });
-        let _ = id_b;
         (layout, id_a)
     }
 
@@ -261,14 +260,14 @@ mod tests {
 
     #[test]
     fn batch_rotate_none_for_missing_id() {
-        let (mut layout, a, _) = add_two();
+        let (layout, a, _) = add_two();
         let missing = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
         assert!(batch_rotate(&layout, &[a, missing]).is_none());
     }
 
     #[test]
     fn batch_delete_ignores_missing_ids() {
-        let (mut layout, a, _) = add_two();
+        let (layout, a, _) = add_two();
         let missing = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
         let cmd = batch_delete(&layout, &[a, missing]).expect("batch");
         match cmd {
