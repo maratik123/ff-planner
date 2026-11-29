@@ -5,6 +5,7 @@ use crate::frame_cache::FrameCache;
 use crate::history::LayoutHistory;
 use crate::placement::{InstanceId, Layout};
 use crate::selection;
+use crate::selection::Selection;
 
 /// Current schema version of the persisted app state.
 pub(crate) const CURRENT_SCHEMA_VERSION: u32 = 2;
@@ -14,8 +15,8 @@ fn legacy_schema_version() -> u32 {
     0
 }
 
-/// Legacy saves stored `selected` as `null` or a single number; lift both to a Vec.
-fn deserialize_selected<'de, D>(deserializer: D) -> Result<Vec<InstanceId>, D::Error>
+/// Legacy saves stored `selected` as `null` or a single number; lift both to a Selection.
+fn deserialize_selected<'de, D>(deserializer: D) -> Result<Selection, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -27,9 +28,9 @@ where
         List(Vec<InstanceId>),
     }
     match serde::Deserialize::deserialize(deserializer)? {
-        Repr::Null => Ok(Vec::new()),
-        Repr::Single(raw) => Ok(vec![slotmap::KeyData::from_ffi(raw).into()]),
-        Repr::List(ids) => Ok(ids),
+        Repr::Null => Ok(Selection::new()),
+        Repr::Single(raw) => Ok(Selection::from([slotmap::KeyData::from_ffi(raw).into()])),
+        Repr::List(ids) => Ok(ids.as_slice().into()),
     }
 }
 
@@ -42,7 +43,7 @@ pub struct TemplateApp {
     pub(crate) schema_version: u32,
     pub(crate) layout: Layout,
     #[serde(default, deserialize_with = "deserialize_selected")]
-    pub(crate) selected: Vec<InstanceId>,
+    pub(crate) selected: Selection,
     pub(crate) palette_selection: Option<String>,
     pub(crate) pan: Vec2,
     pub(crate) zoom: f32,
@@ -59,7 +60,7 @@ impl Default for TemplateApp {
         Self {
             schema_version: CURRENT_SCHEMA_VERSION,
             layout: Layout::default(),
-            selected: Vec::new(),
+            selected: Selection::new(),
             palette_selection: None,
             pan: Vec2::ZERO,
             zoom: 1.0,

@@ -35,7 +35,8 @@ impl Command {
         match self {
             Self::Add { placed, id } => {
                 let old = *id;
-                let new_id = layout.add(&placed.building_identifier, placed.pos, placed.rotation)?;
+                let new_id =
+                    layout.add(&placed.building_identifier, placed.pos, placed.rotation)?;
                 *id = Some(new_id);
                 let remaps = match old {
                     Some(old) if old != new_id => vec![(old, new_id)],
@@ -68,9 +69,7 @@ impl Command {
             Self::Batch(cmds) => {
                 let mut remaps = Vec::new();
                 for c in cmds {
-                    let Some(mut r) = c.apply(layout) else {
-                        return None;
-                    };
+                    let mut r = c.apply(layout)?;
                     remaps.append(&mut r);
                 }
                 Some(remaps)
@@ -90,7 +89,8 @@ impl Command {
             Self::Add { .. } => Some(vec![]),
             Self::Remove { placed, id } => {
                 let old = *id;
-                let new_id = layout.add(&placed.building_identifier, placed.pos, placed.rotation)?;
+                let new_id =
+                    layout.add(&placed.building_identifier, placed.pos, placed.rotation)?;
                 *id = new_id;
                 let remaps = if old == new_id {
                     vec![]
@@ -120,9 +120,7 @@ impl Command {
             Self::Batch(cmds) => {
                 let mut remaps = Vec::new();
                 for c in cmds.iter_mut().rev() {
-                    let Some(mut r) = c.revert(layout) else {
-                        return None;
-                    };
+                    let mut r = c.revert(layout)?;
                     remaps.append(&mut r);
                 }
                 Some(remaps)
@@ -145,12 +143,7 @@ fn remap_id(cmd: &mut Command, old: InstanceId, new: InstanceId) {
                 *id = new;
             }
         }
-        Command::Move { instance_id, .. } => {
-            if *instance_id == old {
-                *instance_id = new;
-            }
-        }
-        Command::Rotate { instance_id, .. } => {
+        Command::Move { instance_id, .. } | Command::Rotate { instance_id, .. } => {
             if *instance_id == old {
                 *instance_id = new;
             }
@@ -180,10 +173,10 @@ impl LayoutHistory {
     }
 
     fn remap_stacks(&mut self, old: InstanceId, new: InstanceId) {
-        for cmd in self.undo.iter_mut() {
+        for cmd in &mut self.undo {
             remap_id(cmd, old, new);
         }
-        for cmd in self.redo.iter_mut() {
+        for cmd in &mut self.redo {
             remap_id(cmd, old, new);
         }
     }
@@ -196,9 +189,7 @@ impl LayoutHistory {
             self.redo.clear();
             Some(new_id)
         } else {
-            if cmd.apply(layout).is_none() {
-                return None;
-            }
+            cmd.apply(layout)?;
             Self::push_capped(&mut self.undo, cmd);
             self.redo.clear();
             None
@@ -262,7 +253,12 @@ mod tests {
         assert!(h.redo(&mut layout));
         assert_eq!(layout.len(), 1);
         assert_eq!(
-            layout.iter().next().expect("one building").1.building_identifier,
+            layout
+                .iter()
+                .next()
+                .expect("one building")
+                .1
+                .building_identifier,
             "Academy"
         );
     }
@@ -281,7 +277,12 @@ mod tests {
         assert!(h.redo(&mut layout));
         assert_eq!(layout.len(), 1);
         assert_eq!(
-            layout.iter().next().expect("one building").1.building_identifier,
+            layout
+                .iter()
+                .next()
+                .expect("one building")
+                .1
+                .building_identifier,
             "Academy"
         );
     }
@@ -304,10 +305,7 @@ mod tests {
         assert_eq!(layout.len(), 0);
         assert!(h.undo(&mut layout));
         assert_eq!(layout.len(), 1);
-        assert_eq!(
-            layout.iter().next().expect("one building").1,
-            &placed
-        );
+        assert_eq!(layout.iter().next().expect("one building").1, &placed);
         assert!(h.redo(&mut layout));
         assert_eq!(layout.len(), 0);
     }

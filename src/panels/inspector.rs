@@ -87,15 +87,6 @@ impl TemplateApp {
 
     fn issues_panel(&mut self, ui: &mut egui::Ui) {
         let issues = self.frame_cache().issues().to_vec();
-        let descs: Vec<String> = issues
-            .iter()
-            .map(|i| {
-                self.layout
-                    .get(i.instance_id)
-                    .map(|b| format!("{} at ({}, {})", b.building_identifier, b.pos.x, b.pos.y))
-                    .unwrap_or_else(|| "unknown".to_owned())
-            })
-            .collect();
         if issues.is_empty() {
             ui.label("No issues.");
         } else {
@@ -107,7 +98,14 @@ impl TemplateApp {
             egui::ScrollArea::vertical()
                 .max_height(160.0)
                 .show(ui, |ui| {
-                    for (issue, desc) in issues.iter().zip(descs.iter()) {
+                    for issue in &issues {
+                        let desc = self
+                            .layout
+                            .get(issue.instance_id)
+                            .map(|b| {
+                                format!("{} at ({}, {})", b.building_identifier, b.pos.x, b.pos.y)
+                            })
+                            .unwrap_or_else(|| "unknown".to_owned());
                         let color = match issue.kind {
                             IssueKind::Overlap => egui::Color32::from_rgb(0xff, 0, 0),
                             _ => egui::Color32::from_rgb(0xff, 0xa5, 0x00),
@@ -143,12 +141,13 @@ impl TemplateApp {
 mod tests {
     use super::*;
     use crate::placement::{Rotation, TilePos};
+    use crate::selection::Selection;
 
     #[test]
     fn single_selected_building_none_when_missing() {
         let mut app = TemplateApp::default();
         let missing = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
-        app.selected = vec![missing];
+        app.selected = Selection::from([missing].as_slice());
         assert!(app.single_selected_building().is_none());
     }
 
@@ -159,7 +158,7 @@ mod tests {
             .layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add valid");
-        app.selected = vec![id]; // selection set after layout mutation
+        app.selected = Selection::from([id].as_slice()); // selection set after layout mutation
         assert!(app.single_selected_building().is_some());
     }
 
@@ -174,7 +173,7 @@ mod tests {
             .layout
             .add("Academy", TilePos { x: 5, y: 5 }, Rotation::Zero)
             .expect("add valid");
-        app.selected = vec![first, last];
+        app.selected = Selection::from([first, last].as_slice());
         let (id, b) = app.single_selected_building().expect("some");
         assert_eq!(id, last);
         assert_eq!(b.building_identifier, "Academy");

@@ -7,6 +7,7 @@ use crate::buildings::all;
 use crate::history::Command;
 use crate::panels::category_color;
 use crate::placement::{InstanceId, PlacedBuilding, Rotation, TilePos};
+use crate::selection::Selection;
 
 pub(crate) use geometry::{DragEntry, DragState};
 
@@ -197,7 +198,7 @@ impl TemplateApp {
                 .history
                 .exec(Command::Add { placed, id: None }, &mut self.layout);
             if let Some(id) = id {
-                self.selected = vec![id];
+                self.selected = Selection::from([id]);
             }
         } else {
             self.selected.clear();
@@ -210,7 +211,7 @@ impl TemplateApp {
         } else if modifiers.shift {
             crate::selection::extend_selection_range(&self.layout, &mut self.selected, id);
         } else {
-            self.selected = vec![id];
+            self.selected = Selection::from([id]);
         }
         self.palette_selection = None;
     }
@@ -240,7 +241,7 @@ impl TemplateApp {
             return;
         };
         if !self.selected.contains(&id) {
-            self.selected = vec![id];
+            self.selected = Selection::from([id]);
         }
         let entries: Vec<DragEntry> = self
             .selected
