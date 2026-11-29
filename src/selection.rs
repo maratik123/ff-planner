@@ -80,12 +80,11 @@ pub(crate) fn batch_delete(layout: &Layout, ids: &Selection) -> Option<Command> 
 /// overlap another building or another selected building).
 pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> {
     let ignore: HashSet<InstanceId> = ids.iter().copied().collect();
-    let cache = crate::placement::OccupiedCells::new(layout);
     let mut cmds = Vec::new();
     for id in ids {
         let b = layout.get(*id)?;
         let new = b.rotation.next();
-        if !cache.can_place_ignoring(&b.building_identifier, b.pos, new, &ignore) {
+        if !layout.can_place_ignoring(&b.building_identifier, b.pos, new, &ignore) {
             return None;
         }
         cmds.push(Command::Rotate {

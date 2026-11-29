@@ -30,16 +30,63 @@ pub struct Issue {
 }
 
 fn overlap_issues(layout: &Layout) -> Vec<Issue> {
-    let cache = crate::placement::OccupiedCells::new(layout);
+    let order: HashMap<InstanceId, usize> = layout
+        .iter()
+        .enumerate()
+        .map(|(i, (id, _))| (id, i))
+        .collect();
+    let mut overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)> = Vec::new();
+    for (id, b) in layout.iter() {
+        let Some(def) = all().get(&b.building_identifier) else {
+            continue;
+        };
+        let dims = b.rotation.dimensions(def.grid);
+        if dims.width == 0 || dims.height == 0 {
+            continue;
+        }
+        for (other_id, cells) in layout.get_collisions(b.pos, dims) {
+            // Report each pair once, from the later-processed side.
+            if order.get(&id).copied().unwrap_or(usize::MAX)
+                <= order.get(&other_id).copied().unwrap_or(usize::MAX)
+            {
+                continue;
+            }
+            let mut cells = cells;
+            cells.sort_by_key(|c| (c.y, c.x));
+            overlap_pairs.push((id, other_id, cells));
+        }
+    }
+    overlap_pairs.sort_by_key(|(id, other, _)| (*id, *other));
+    overlap_pairs
+        .into_iter()
+        .map(|(id, other, cells)| {
+            let cell_list = cells
+                .iter()
+                .map(|c| format!("({}, {})", c.x, c.y))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let other_desc = layout
+                .get(other)
+                .map(|b| format!("{} at ({}, {})", b.building_identifier, b.pos.x, b.pos.y))
+                .unwrap_or_else(|| "unknown".to_owned());
+            Issue {
+                kind: IssueKind::Overlap,
+                instance_id: id,
+                detail: format!("cells {cell_list} also used by {other_desc}"),
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+fn overlap_issues_reference(layout: &Layout) -> Vec<Issue> {
     let mut seen_cells: HashMap<TilePos, InstanceId> = HashMap::new();
     let mut overlap_cells: HashMap<(InstanceId, InstanceId), Vec<TilePos>> = HashMap::new();
     for (id, b) in layout.iter() {
         if !all().contains_key(&b.building_identifier) {
             continue;
         }
-        let Some(cells) = cache.occupied_cells(id) else {
-            continue;
-        };
+        let cells = layout.occupied_cells(b);
         for cell in cells.iter().copied() {
             if let Some(other_id) = seen_cells.get(&cell) {
                 if *other_id != id {
@@ -333,6 +380,42 @@ mod tests {
         };
         assert_eq!(flagged(&layout_a), flagged(&layout_b));
         assert_eq!(flagged(&layout_a), vec![TilePos { x: 100, y: 0 }]);
+    }
+
+    #[test]
+    fn overlap_issues_match_reference_on_simple_overlap() {
+        let mut layout = Layout::default();
+        add(&mut layout, "Academy", 0, 0);
+        force_add(&mut layout, "School", 1, 0);
+        add(&mut layout, "Barn", 50, 50);
+        let new = overlap_issues(&layout);
+        let reference = overlap_issues_reference(&layout);
+        assert_eq!(new, reference);
+    }
+
+    #[test]
+    fn overlap_issues_reports_all_pairs_with_shared_cell() {
+        // Three buildings overlapping the same cell: the reference (first-claimant)
+        // algorithm misses the (third, second) pair; the index-based one reports it.
+        let mut layout = Layout::default();
+        force_add(&mut layout, "Academy", 0, 0);
+        force_add(&mut layout, "School", 1, 0);
+        force_add(&mut layout, "Barn", 2, 0);
+        let new = overlap_issues(&layout);
+        let reference = overlap_issues_reference(&layout);
+        assert!(new.len() > reference.len());
+        // Every reported pair in `new` must be a genuine pair of overlapping buildings.
+        for issue in &new {
+            let id = issue.instance_id;
+            let b = layout.get(id).expect("building");
+            let def = all().get(&b.building_identifier).expect("def");
+            let dims = b.rotation.dimensions(def.grid);
+            let collisions = layout.get_collisions(b.pos, dims);
+            assert!(collisions.iter().any(|(other, _)| {
+                let other_b = layout.get(*other).expect("other");
+                issue.detail.contains(&other_b.building_identifier)
+            }));
+        }
     }
 
     #[test]

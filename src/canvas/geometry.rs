@@ -127,7 +127,6 @@ pub(crate) fn should_apply_drag(drag: &DragState) -> bool {
 pub(crate) fn valid_drag(layout: &Layout, drag: &DragState) -> bool {
     let ignore: std::collections::HashSet<InstanceId> =
         drag.entries.iter().map(|e| e.instance_id).collect();
-    let cache = crate::placement::OccupiedCells::new(layout);
     let mut occupied: std::collections::HashSet<TilePos> = std::collections::HashSet::new();
     for e in &drag.entries {
         let Some(b) = layout.get(e.instance_id) else {
@@ -135,7 +134,7 @@ pub(crate) fn valid_drag(layout: &Layout, drag: &DragState) -> bool {
         };
         let pos = drag.current_pos(e);
         let rotation = drag.current_rotation(e);
-        if !cache.can_place_ignoring(&b.building_identifier, pos, rotation, &ignore) {
+        if !layout.can_place_ignoring(&b.building_identifier, pos, rotation, &ignore) {
             return false;
         }
         let dims = rotation.dimensions(all()[&b.building_identifier].grid);
@@ -191,15 +190,18 @@ pub(crate) fn hit_building(
     zoom: f32,
     pos: Pos2,
 ) -> Option<InstanceId> {
-    layout
-        .iter()
-        .filter_map(|(id, b)| {
-            let def = all().get(&b.building_identifier)?;
-            let dims = b.rotation.dimensions(def.grid);
-            let br = building_rect(rect, pan, zoom, b, dims);
-            br.contains(pos).then_some(id)
-        })
-        .last()
+    let grid = screen_to_grid(rect, pan, zoom, pos);
+    let ids = layout.find_at_point(grid.x, grid.y);
+    if ids.is_empty() {
+        return None;
+    }
+    // Preserve topmost (last-in-layout-order) semantics.
+    let mut order: std::collections::HashMap<InstanceId, usize> = std::collections::HashMap::new();
+    for (i, (id, _)) in layout.iter().enumerate() {
+        order.insert(id, i);
+    }
+    ids.into_iter()
+        .max_by_key(|id| order.get(id).copied().unwrap_or(usize::MAX))
 }
 
 #[cfg(test)]

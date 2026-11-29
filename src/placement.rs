@@ -76,53 +76,6 @@ fn candidate_cells(
     Some(cells)
 }
 
-/// Per-call memoized view of a layout's occupied cells; reused across many
-/// candidate checks without re-allocating per building.
-pub(crate) struct OccupiedCells<'a> {
-    layout: &'a Layout,
-    cache: std::cell::RefCell<std::collections::HashMap<InstanceId, std::rc::Rc<Vec<TilePos>>>>,
-}
-
-impl<'a> OccupiedCells<'a> {
-    pub(crate) fn new(layout: &'a Layout) -> Self {
-        Self {
-            layout,
-            cache: std::cell::RefCell::new(std::collections::HashMap::new()),
-        }
-    }
-
-    pub(crate) fn occupied_cells(&self, id: InstanceId) -> Option<std::rc::Rc<Vec<TilePos>>> {
-        if let Some(cells) = self.cache.borrow().get(&id) {
-            return Some(std::rc::Rc::clone(cells));
-        }
-        let building = self.layout.get(id)?;
-        let cells = std::rc::Rc::new(self.layout.occupied_cells(building));
-        self.cache
-            .borrow_mut()
-            .insert(id, std::rc::Rc::clone(&cells));
-        Some(cells)
-    }
-
-    pub(crate) fn can_place_ignoring(
-        &self,
-        building_identifier: &str,
-        pos: TilePos,
-        rotation: Rotation,
-        ignore: &std::collections::HashSet<InstanceId>,
-    ) -> bool {
-        let Some(candidate_cells) = candidate_cells(building_identifier, pos, rotation) else {
-            return false;
-        };
-        let mut occupied: std::collections::HashSet<TilePos> = std::collections::HashSet::new();
-        for (id, _) in self.layout.iter().filter(|(id, _)| !ignore.contains(id)) {
-            if let Some(cells) = self.occupied_cells(id) {
-                occupied.extend(cells.iter().copied());
-            }
-        }
-        candidate_cells.iter().all(|c| !occupied.contains(c))
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Layout {
     buildings: SlotMap<InstanceId, PlacedBuilding>,
@@ -180,15 +133,16 @@ impl Layout {
         rotation: Rotation,
         ignore: &std::collections::HashSet<InstanceId>,
     ) -> bool {
-        let Some(candidate_cells) = candidate_cells(building_identifier, pos, rotation) else {
+        let Some(def) = all().get(building_identifier) else {
             return false;
         };
-        let occupied: std::collections::HashSet<TilePos> = self
+        let dims = rotation.dimensions(def.grid);
+        if dims.width == 0 || dims.height == 0 {
+            return false;
+        }
+        self.get_collisions(pos, dims)
             .iter()
-            .filter(|(id, _)| !ignore.contains(id))
-            .flat_map(|(_, b)| self.occupied_cells(b))
-            .collect();
-        candidate_cells.iter().all(|c| !occupied.contains(c))
+            .all(|(id, _)| ignore.contains(id))
     }
 
     pub fn add(
@@ -429,79 +383,6 @@ mod tests {
         assert!(
             candidate_cells("NoSuchBuilding", TilePos { x: 0, y: 0 }, Rotation::Zero).is_none()
         );
-    }
-
-    #[test]
-    fn occupied_cells_cache_reuses_cells() {
-        let mut layout = Layout::default();
-        let id = layout
-            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
-            .expect("add");
-        let cache = OccupiedCells::new(&layout);
-        let first = cache.occupied_cells(id).expect("cells");
-        let second = cache.occupied_cells(id).expect("cells");
-        assert!(std::rc::Rc::ptr_eq(&first, &second));
-    }
-
-    #[test]
-    fn occupied_cells_cache_matches_layout_can_place_ignoring() {
-        let mut layout = Layout::default();
-        layout
-            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
-            .expect("add");
-        let cache = OccupiedCells::new(&layout);
-        let ignore = std::collections::HashSet::new();
-        assert_eq!(
-            cache.can_place_ignoring("Academy", TilePos { x: 5, y: 0 }, Rotation::Zero, &ignore),
-            layout.can_place_ignoring("Academy", TilePos { x: 5, y: 0 }, Rotation::Zero, &ignore)
-        );
-        assert_eq!(
-            cache.can_place_ignoring("Academy", TilePos { x: 4, y: 0 }, Rotation::Zero, &ignore),
-            layout.can_place_ignoring("Academy", TilePos { x: 4, y: 0 }, Rotation::Zero, &ignore)
-        );
-    }
-
-    #[test]
-    fn occupied_cells_cache_distinguishes_instances() {
-        let mut layout = Layout::default();
-        let a = layout
-            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
-            .expect("a");
-        let b = layout
-            .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
-            .expect("b");
-        let cache = OccupiedCells::new(&layout);
-        let cells_a = cache.occupied_cells(a).expect("a cells");
-        let cells_b = cache.occupied_cells(b).expect("b cells");
-        assert_ne!(cells_a, cells_b);
-        assert!(!std::rc::Rc::ptr_eq(&cells_a, &cells_b));
-    }
-
-    #[test]
-    fn occupied_cells_cache_can_place_ignoring_with_ignore_set() {
-        let mut layout = Layout::default();
-        let a = layout
-            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
-            .expect("a");
-        let _b = layout
-            .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
-            .expect("b");
-        let cache = OccupiedCells::new(&layout);
-        let ignore: std::collections::HashSet<InstanceId> = std::iter::once(a).collect();
-        // Ignoring a, placing at a's old position is fine.
-        assert!(cache.can_place_ignoring(
-            "Academy",
-            TilePos { x: 0, y: 0 },
-            Rotation::Zero,
-            &ignore
-        ));
-        // Without ignoring a, it is occupied.
-        assert!(!cache.can_place_ignoring(
-            "Academy",
-            TilePos { x: 0, y: 0 },
-            Rotation::Zero,
-            &std::collections::HashSet::new()
-        ));
     }
 
     #[test]
