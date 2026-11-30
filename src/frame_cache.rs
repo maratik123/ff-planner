@@ -18,9 +18,18 @@ pub struct FrameCache {
     stats: Stats,
 }
 
+/// Cache key for a layout. This is not a correctness check: a u64 hash can
+/// collide, in which case the cache would serve stale results. That is
+/// acceptable here because the cache is only a performance hint — any change
+/// to the layout that matters (added/removed/moved buildings) changes the
+/// hash with overwhelming probability, and a collision would only make the
+/// cache stale, never incorrect-by-design. A salt and the full content
+/// (order, ids, positions, rotations) are hashed to make accidental
+/// collisions unlikely.
 fn hash_layout(layout: &Layout) -> u64 {
     use std::collections::hash_map::DefaultHasher;
     let mut hasher = DefaultHasher::new();
+    0x9e37_79b9_7f4a_7c15u64.hash(&mut hasher); // salt
     layout.len().hash(&mut hasher);
     for (id, b) in layout.iter() {
         id.hash(&mut hasher);
@@ -117,6 +126,26 @@ mod tests {
         cache.ensure(&layout);
         assert_eq!(cache.stats().total, 2);
         assert_ne!(cache.stats(), &before);
+    }
+
+    #[test]
+    fn hash_distinguishes_different_layouts() {
+        let mut a = layout_with_academy();
+        let mut b = layout_with_academy();
+        assert_eq!(hash_layout(&a), hash_layout(&b));
+        a.add("School", TilePos { x: 10, y: 10 }, Rotation::Zero)
+            .expect("add valid");
+        assert_ne!(hash_layout(&a), hash_layout(&b));
+        b.add("School", TilePos { x: 10, y: 10 }, Rotation::Zero)
+            .expect("add valid");
+        assert_eq!(hash_layout(&a), hash_layout(&b));
+        // Same content, different insertion order: conservative (different hash).
+        let mut c = Layout::default();
+        c.add("School", TilePos { x: 10, y: 10 }, Rotation::Zero)
+            .expect("add valid");
+        c.add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        assert_ne!(hash_layout(&a), hash_layout(&c));
     }
 
     #[test]
