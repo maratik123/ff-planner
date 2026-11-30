@@ -18,11 +18,6 @@ pub enum Command {
         from_rotation: Rotation,
         to_rotation: Rotation,
     },
-    Rotate {
-        instance_id: InstanceId,
-        from: Rotation,
-        to: Rotation,
-    },
     Batch(Vec<Self>),
 }
 
@@ -55,15 +50,6 @@ impl Command {
                 ..
             } => {
                 layout.update_pos(*instance_id, *to, *to_rotation);
-                Some(vec![])
-            }
-            Self::Rotate {
-                instance_id, to, ..
-            } => {
-                if let Some(b) = layout.get(*instance_id) {
-                    let pos = b.pos;
-                    layout.update_pos(*instance_id, pos, *to);
-                }
                 Some(vec![])
             }
             Self::Batch(cmds) => {
@@ -108,15 +94,6 @@ impl Command {
                 layout.update_pos(*instance_id, *from, *from_rotation);
                 Some(vec![])
             }
-            Self::Rotate {
-                instance_id, from, ..
-            } => {
-                if let Some(b) = layout.get(*instance_id) {
-                    let pos = b.pos;
-                    layout.update_pos(*instance_id, pos, *from);
-                }
-                Some(vec![])
-            }
             Self::Batch(cmds) => {
                 let mut remaps = Vec::new();
                 for c in cmds.iter_mut().rev() {
@@ -143,7 +120,7 @@ fn remap_id(cmd: &mut Command, old: InstanceId, new: InstanceId) {
                 *id = new;
             }
         }
-        Command::Move { instance_id, .. } | Command::Rotate { instance_id, .. } => {
+        Command::Move { instance_id, .. } => {
             if *instance_id == old {
                 *instance_id = new;
             }
@@ -230,10 +207,12 @@ impl LayoutHistory {
         Some(remaps)
     }
 
+    #[cfg(test)]
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
 
+    #[cfg(test)]
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }
@@ -321,10 +300,12 @@ mod tests {
             TilePos { x: 2, y: 2 }
         );
         h.exec(
-            Command::Rotate {
+            Command::Move {
                 instance_id: new_id,
-                from: Rotation::Zero,
-                to: Rotation::R90,
+                from: TilePos { x: 2, y: 2 },
+                to: TilePos { x: 2, y: 2 },
+                from_rotation: Rotation::Zero,
+                to_rotation: Rotation::R90,
             },
             &mut layout,
         );
@@ -421,10 +402,12 @@ mod tests {
             .expect("unwrap");
         let mut h = LayoutHistory::default();
         h.exec(
-            Command::Rotate {
+            Command::Move {
                 instance_id: id,
-                from: Rotation::Zero,
-                to: Rotation::R90,
+                from: TilePos { x: 0, y: 0 },
+                to: TilePos { x: 0, y: 0 },
+                from_rotation: Rotation::Zero,
+                to_rotation: Rotation::R90,
             },
             &mut layout,
         );
@@ -497,20 +480,24 @@ mod tests {
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("unwrap");
         h.exec(
-            Command::Rotate {
+            Command::Move {
                 instance_id: id,
-                from: Rotation::Zero,
-                to: Rotation::R90,
+                from: TilePos { x: 0, y: 0 },
+                to: TilePos { x: 0, y: 0 },
+                from_rotation: Rotation::Zero,
+                to_rotation: Rotation::R90,
             },
             &mut layout,
         );
         assert!(h.undo(&mut layout).is_some());
         assert!(h.can_redo());
         h.exec(
-            Command::Rotate {
+            Command::Move {
                 instance_id: id,
-                from: Rotation::Zero,
-                to: Rotation::R180,
+                from: TilePos { x: 0, y: 0 },
+                to: TilePos { x: 0, y: 0 },
+                from_rotation: Rotation::Zero,
+                to_rotation: Rotation::R180,
             },
             &mut layout,
         );
@@ -536,10 +523,12 @@ mod tests {
                 Rotation::Zero
             };
             h.exec(
-                Command::Rotate {
+                Command::Move {
                     instance_id: id,
-                    from,
-                    to,
+                    from: TilePos { x: 0, y: 0 },
+                    to: TilePos { x: 0, y: 0 },
+                    from_rotation: from,
+                    to_rotation: to,
                 },
                 &mut layout,
             );
@@ -570,10 +559,12 @@ mod tests {
                 Rotation::Zero
             };
             h.exec(
-                Command::Rotate {
+                Command::Move {
                     instance_id: id,
-                    from,
-                    to,
+                    from: TilePos { x: 0, y: 0 },
+                    to: TilePos { x: 0, y: 0 },
+                    from_rotation: from,
+                    to_rotation: to,
                 },
                 &mut layout,
             );
@@ -607,15 +598,19 @@ mod tests {
         let mut h = LayoutHistory::default();
         h.exec(
             Command::Batch(vec![
-                Command::Rotate {
+                Command::Move {
                     instance_id: id_a,
-                    from: Rotation::Zero,
-                    to: Rotation::R90,
+                    from: TilePos { x: 0, y: 0 },
+                    to: TilePos { x: 0, y: 0 },
+                    from_rotation: Rotation::Zero,
+                    to_rotation: Rotation::R90,
                 },
-                Command::Rotate {
+                Command::Move {
                     instance_id: id_b,
-                    from: Rotation::Zero,
-                    to: Rotation::R90,
+                    from: TilePos { x: 10, y: 0 },
+                    to: TilePos { x: 10, y: 0 },
+                    from_rotation: Rotation::Zero,
+                    to_rotation: Rotation::R90,
                 },
             ]),
             &mut layout,

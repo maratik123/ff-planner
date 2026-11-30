@@ -54,6 +54,7 @@ pub struct PlacedBuilding {
     pub rotation: Rotation,
 }
 
+#[cfg(test)]
 fn candidate_cells(
     building_identifier: &str,
     pos: TilePos,
@@ -125,13 +126,13 @@ impl PartialEq for Layout {
 impl Eq for Layout {}
 
 impl Layout {
-    pub fn occupied_cells(&self, building: &PlacedBuilding) -> Vec<TilePos> {
+    #[cfg(test)]
+    pub fn occupied_cells(&self, building: &PlacedBuilding) -> Option<Vec<TilePos>> {
         candidate_cells(
             &building.building_identifier,
             building.pos,
             building.rotation,
         )
-        .unwrap_or_default()
     }
 
     pub fn can_place(
@@ -225,6 +226,7 @@ impl Layout {
         self.buildings.len()
     }
 
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.buildings.is_empty()
     }
@@ -235,6 +237,7 @@ impl Layout {
         self.spatial = SpatialIndex::from_buildings(self.iter());
     }
 
+    #[cfg(test)]
     pub fn has_collision(&self, pos: TilePos, dims: Rect) -> bool {
         self.spatial.has_collision(pos, dims)
     }
@@ -314,10 +317,21 @@ mod tests {
             pos: TilePos { x: 1, y: 2 },
             rotation: Rotation::R90, // becomes 4x5
         };
-        let cells = layout.occupied_cells(&b);
+        let cells = layout.occupied_cells(&b).expect("cells");
         assert_eq!(cells.len(), 20);
         assert!(cells.contains(&TilePos { x: 4, y: 6 }));
         assert!(cells.contains(&TilePos { x: 1, y: 6 }));
+    }
+
+    #[test]
+    fn occupied_cells_unknown_identifier_returns_none() {
+        let layout = Layout::default();
+        let b = PlacedBuilding {
+            building_identifier: "NoSuchBuilding".to_owned(),
+            pos: TilePos { x: 0, y: 0 },
+            rotation: Rotation::Zero,
+        };
+        assert!(layout.occupied_cells(&b).is_none());
     }
 
     #[test]

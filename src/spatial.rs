@@ -32,7 +32,7 @@ fn axis_segments(start: i32, len: u32) -> Vec<(i32, i32)> {
     }
 }
 
-pub fn to_i32_torus_aabbs(pos: TilePos, dims: Rect) -> Vec<AABB<[i32; 2]>> {
+pub(crate) fn to_i32_torus_aabbs(pos: TilePos, dims: Rect) -> Vec<AABB<[i32; 2]>> {
     let xs = axis_segments(pos.x, dims.width);
     let ys = axis_segments(pos.y, dims.height);
     if xs.is_empty() || ys.is_empty() {
@@ -126,6 +126,7 @@ impl SpatialIndex {
         self.insert(id, new);
     }
 
+    #[cfg(test)]
     pub(crate) fn has_collision(&self, pos: TilePos, dims: Rect) -> bool {
         !self.get_collisions(pos, dims).is_empty()
     }

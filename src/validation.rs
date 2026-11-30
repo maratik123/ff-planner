@@ -84,7 +84,9 @@ fn overlap_issues_reference(layout: &Layout) -> Vec<Issue> {
         if !all().contains_key(&b.building_identifier) {
             continue;
         }
-        let cells = layout.occupied_cells(b);
+        let Some(cells) = layout.occupied_cells(b) else {
+            continue;
+        };
         for cell in cells.iter().copied() {
             if let Some(other_id) = seen_cells.get(&cell) {
                 if *other_id != id {

@@ -1,15 +1,14 @@
 #![warn(clippy::all, rust_2018_idioms)]
 
 mod app;
-pub mod buildings;
+pub(crate) mod buildings;
 mod canvas;
 mod drag_session;
 mod frame_cache;
-pub mod history;
+pub(crate) mod history;
 mod panels;
-pub mod placement;
-pub use placement::InstanceId;
+pub(crate) mod placement;
 mod selection;
-pub mod spatial;
-pub mod validation;
+pub(crate) mod spatial;
+pub(crate) mod validation;
 pub use app::TemplateApp;
