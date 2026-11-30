@@ -175,8 +175,9 @@ impl SpatialIndex {
         ids
     }
 
-    /// Collect distinct candidate slices (id + envelope) whose envelopes
-    /// intersect any of the given AABBs, pushing into `out` (caller clears it).
+    /// Collect all candidate slices (id + envelope) whose envelopes intersect
+    /// any of the given AABBs, pushing into `out` (caller clears it). A wrapped
+    /// candidate may appear multiple times (once per slice).
     pub(crate) fn collect_candidates(
         &self,
         aabbs: &[AABB<[i32; 2]>],
@@ -184,7 +185,10 @@ impl SpatialIndex {
     ) {
         for aabb in aabbs {
             for slice in self.tree.locate_in_envelope_intersecting(*aabb) {
-                if !out.iter().any(|(id, _)| *id == slice.id) {
+                if !out
+                    .iter()
+                    .any(|(id, env)| *id == slice.id && *env == slice.envelope)
+                {
                     out.push((slice.id, slice.envelope));
                 }
             }
@@ -211,6 +215,7 @@ impl SpatialIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::placement::{Layout, Rotation};
 
     fn aabb_x_range(a: &AABB<[i32; 2]>) -> (i32, i32) {
         (a.lower()[0], a.upper()[0])
@@ -218,6 +223,29 @@ mod tests {
 
     fn aabb_y_range(a: &AABB<[i32; 2]>) -> (i32, i32) {
         (a.lower()[1], a.upper()[1])
+    }
+
+    #[test]
+    fn collect_candidates_returns_all_slices_for_wrapped_candidate() {
+        let mut layout = Layout::default();
+        let _id = layout
+            .add(
+                "Academy",
+                TilePos {
+                    x: i32::MAX - 1,
+                    y: 0,
+                },
+                Rotation::Zero,
+            )
+            .expect("a");
+        let spatial = layout.spatial();
+        let aabbs = [
+            AABB::from_corners([i32::MAX - 1, 0], [i32::MAX, 3]),
+            AABB::from_corners([i32::MIN, 0], [i32::MIN + 3, 3]),
+        ];
+        let mut out = Vec::new();
+        spatial.collect_candidates(&aabbs, &mut out);
+        assert_eq!(out.len(), 2);
     }
 
     #[test]

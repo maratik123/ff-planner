@@ -85,6 +85,10 @@ fn element_aabbs(pos: TilePos, dims: Rect, out: &mut [AABB<[i32; 2]>; 4]) -> usi
     count
 }
 
+fn dims_valid(dims: Rect) -> bool {
+    dims.width > 0 && dims.height > 0
+}
+
 /// A rigid-body drag/rotation session for a group of buildings.
 ///
 /// The group rotates around the center of its bounding AABB (the pivot).
@@ -108,6 +112,9 @@ impl DragSession {
             let b = layout.get(id)?;
             let def = all().get(&b.building_identifier)?;
             let orig_dims = b.rotation.dimensions(def.grid);
+            if !dims_valid(orig_dims) {
+                return None;
+            }
             entries.push(SessionEntry {
                 instance_id: id,
                 orig_pos: b.pos,
@@ -173,6 +180,10 @@ impl DragSession {
             entry.orig_dims.height,
             steps,
         );
+        // The half-cell correction is keyed on the absolute target rotation
+        // (not the step count): it reflects the parity of the new dims, which
+        // is a function of the final rotation. Verified against the
+        // four_rotations_* tests (orig_rotation == Zero and R90).
         let target_rot = (rotation_index(entry.orig_rotation) + steps) % 4;
         let (nx, ny) = match target_rot {
             1 | 2 => (
@@ -556,6 +567,60 @@ mod tests {
         assert_eq!(bb.pos, orig_b);
         assert_eq!(ba.rotation, Rotation::Zero);
         assert_eq!(bb.rotation, Rotation::Zero);
+    }
+
+    #[test]
+    fn new_rejects_zero_dim_entry() {
+        assert!(!dims_valid(Rect {
+            width: 0,
+            height: 3
+        }));
+        assert!(!dims_valid(Rect {
+            width: 3,
+            height: 0
+        }));
+        assert!(dims_valid(Rect {
+            width: 3,
+            height: 4
+        }));
+    }
+
+    #[test]
+    fn four_rotations_nonzero_orig_rotation() {
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Storehouse", TilePos { x: 0, y: 0 }, Rotation::R90)
+            .expect("a");
+        let orig_pos = TilePos { x: 0, y: 0 };
+        let orig_rotation = Rotation::R90;
+        for _ in 0..4 {
+            rotate_once(&mut layout, &[id]);
+        }
+        let b = layout.get(id).expect("b");
+        assert_eq!(b.pos, orig_pos);
+        assert_eq!(b.rotation, orig_rotation);
+    }
+
+    #[test]
+    fn can_place_group_detects_collision_on_wrapped_tail() {
+        let mut layout = Layout::default();
+        let _candidate = layout
+            .add(
+                "Academy",
+                TilePos {
+                    x: i32::MAX - 1,
+                    y: 0,
+                },
+                Rotation::Zero,
+            )
+            .expect("candidate");
+        let group = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("group");
+        let mut session = DragSession::new(&layout, &[group]).expect("session");
+        // Move the group to i32::MIN: its AABB overlaps the candidate's
+        // wrapped tail slice (i32::MIN..=i32::MIN+3).
+        assert!(!session.can_place_group(&layout, TilePos { x: i32::MIN, y: 0 }, 0));
     }
 
     #[test]

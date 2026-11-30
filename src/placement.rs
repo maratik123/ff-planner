@@ -68,8 +68,8 @@ fn candidate_cells(
     for dy in 0..dims.height {
         for dx in 0..dims.width {
             cells.push(TilePos {
-                x: pos.x + dx.cast_signed(),
-                y: pos.y + dy.cast_signed(),
+                x: pos.x.wrapping_add(dx.cast_signed()),
+                y: pos.y.wrapping_add(dy.cast_signed()),
             });
         }
     }
@@ -380,6 +380,22 @@ mod tests {
             candidate_cells("Academy", TilePos { x: 1, y: 2 }, Rotation::R90).expect("cells");
         assert_eq!(cells.len(), 20);
         assert!(cells.contains(&TilePos { x: 4, y: 6 }));
+    }
+
+    #[test]
+    fn candidate_cells_wraps_near_i32_max() {
+        let cells = candidate_cells(
+            "Academy",
+            TilePos {
+                x: i32::MAX - 2,
+                y: 0,
+            },
+            Rotation::Zero,
+        )
+        .expect("cells");
+        assert_eq!(cells.len(), 20);
+        assert_eq!(cells[0].x, i32::MAX - 2);
+        assert_eq!(cells[4].x, i32::MIN + 1);
     }
 
     #[test]
