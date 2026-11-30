@@ -4,57 +4,52 @@ use crate::buildings::{Rect, all};
 use crate::placement::{InstanceId, Layout, Rotation, TilePos};
 
 /// One element of a drag/rotation session, with its local offset from the
-/// group pivot. `rx`/`ry` are i64 and contiguous (no torus wrapping).
+/// group pivot. `rx2`/`ry2` are doubled-cell i64 offsets (half-cell units),
+/// contiguous (no torus wrapping).
 #[derive(Debug, Clone)]
 pub(crate) struct SessionEntry {
     pub(crate) instance_id: InstanceId,
     pub(crate) orig_pos: TilePos,
     pub(crate) orig_rotation: Rotation,
     pub(crate) orig_dims: Rect,
-    pub(crate) rx: i64,
-    pub(crate) ry: i64,
+    pub(crate) rx2: i64,
+    pub(crate) ry2: i64,
+}
+
+fn rotation_index(r: Rotation) -> u8 {
+    match r {
+        Rotation::Zero => 0,
+        Rotation::R90 => 1,
+        Rotation::R180 => 2,
+        Rotation::R270 => 3,
+    }
 }
 
 /// Rotate a local offset by `steps` quarter-turns (CW, screen coords y-down).
-/// `w`/`h` are the current dims before rotation. Returns the new offset and
-/// the new dims.
-fn rotate_offset(rx: i64, ry: i64, w: u32, h: u32, steps: u8) -> (i64, i64, Rect) {
+/// `rx2`/`ry2` are doubled-cell i64 offsets of the top-left corner from the
+/// group pivot. `w`/`h` are the current dims before rotation. Returns the new
+/// doubled-cell top-left offset and the new dims.
+fn rotate_offset(rx2: i64, ry2: i64, w: u32, h: u32, steps: u8) -> (i64, i64, Rect) {
     let steps = steps % 4;
-    match steps {
-        0 => (
-            rx,
-            ry,
-            Rect {
-                width: w,
-                height: h,
-            },
-        ),
-        1 => (
-            -ry - i64::from(h) + 1,
-            rx,
-            Rect {
-                width: h,
-                height: w,
-            },
-        ),
-        2 => (
-            1 - rx - i64::from(w),
-            1 - ry - i64::from(h),
-            Rect {
-                width: w,
-                height: h,
-            },
-        ),
-        3 => (
-            ry,
-            1 - rx - i64::from(w),
-            Rect {
-                width: h,
-                height: w,
-            },
-        ),
+    let cx = rx2 + i64::from(w) - 1;
+    let cy = ry2 + i64::from(h) - 1;
+    let (rcx, rcy, new_w, new_h) = match steps {
+        0 => (cx, cy, w, h),
+        1 => (-cy, cx, h, w),
+        2 => (-cx, -cy, w, h),
+        3 => (cy, -cx, h, w),
         _ => unreachable!("steps modulo 4"),
-    }
+    };
+    let new_rx2 = rcx - i64::from(new_w) + 1;
+    let new_ry2 = rcy - i64::from(new_h) + 1;
+    (
+        new_rx2,
+        new_ry2,
+        Rect {
+            width: new_w,
+            height: new_h,
+        },
+    )
 }
 
 /// Compute the torus segments for one axis into `out` (max 2 segments).
@@ -118,8 +113,8 @@ impl DragSession {
                 orig_pos: b.pos,
                 orig_rotation: b.rotation,
                 orig_dims,
-                rx: 0,
-                ry: 0,
+                rx2: 0,
+                ry2: 0,
             });
         }
         let anchor = (entries[0].orig_pos.x, entries[0].orig_pos.y);
@@ -136,18 +131,18 @@ impl DragSession {
             min_y = min_y.min(ly);
             max_x = max_x.max(lx + i64::from(e.orig_dims.width) - 1);
             max_y = max_y.max(ly + i64::from(e.orig_dims.height) - 1);
-            e.rx = lx;
-            e.ry = ly;
+            e.rx2 = 2 * lx;
+            e.ry2 = 2 * ly;
         }
-        let pivot_local = (min_x.midpoint(max_x), min_y.midpoint(max_y));
+        let pivot_local2 = (min_x + max_x, min_y + max_y);
         let pivot = (
-            anchor.0 as i64 + pivot_local.0,
-            anchor.1 as i64 + pivot_local.1,
+            2 * i64::from(anchor.0) + pivot_local2.0,
+            2 * i64::from(anchor.1) + pivot_local2.1,
         );
 
         for e in &mut entries {
-            e.rx -= pivot_local.0;
-            e.ry -= pivot_local.1;
+            e.rx2 -= pivot_local2.0;
+            e.ry2 -= pivot_local2.1;
         }
 
         let mut moving_ids: Vec<InstanceId> = entries.iter().map(|e| e.instance_id).collect();
@@ -171,15 +166,24 @@ impl DragSession {
         steps: u8,
         delta: TilePos,
     ) -> (i64, i64, Rect) {
-        let (new_rx, new_ry, new_dims) = rotate_offset(
-            entry.rx,
-            entry.ry,
+        let (new_rx2, new_ry2, new_dims) = rotate_offset(
+            entry.rx2,
+            entry.ry2,
             entry.orig_dims.width,
             entry.orig_dims.height,
             steps,
         );
-        let nx = self.pivot.0 + new_rx + i64::from(delta.x);
-        let ny = self.pivot.1 + new_ry + i64::from(delta.y);
+        let target_rot = (rotation_index(entry.orig_rotation) + steps) % 4;
+        let (nx, ny) = match target_rot {
+            1 | 2 => (
+                (self.pivot.0 + new_rx2).div_euclid(2) + i64::from(delta.x),
+                (self.pivot.1 + new_ry2).div_euclid(2) + i64::from(delta.y),
+            ),
+            _ => (
+                (self.pivot.0 + new_rx2 + 1).div_euclid(2) + i64::from(delta.x),
+                (self.pivot.1 + new_ry2 + 1).div_euclid(2) + i64::from(delta.y),
+            ),
+        };
         (nx, ny, new_dims)
     }
 
@@ -358,10 +362,11 @@ mod tests {
         let (layout, a, b) = make_layout();
         let session = DragSession::new(&layout, &[b, a]).expect("session");
         assert_eq!(session.moving_ids, vec![a, b]);
-        // Pivot is center of group AABB. Academy grid is 2x2 (check).
+        // Pivot is center of group AABB (doubled coords). Academy is 5x4:
+        // group AABB spans x 0..=14, y 0..=3, so pivot = (0+14, 0+3) = (14, 3).
         let (px, py) = session.pivot;
-        assert!((0..=12).contains(&px));
-        assert!((0..=2).contains(&py));
+        assert_eq!(px, 14);
+        assert_eq!(py, 3);
     }
 
     #[test]
@@ -488,5 +493,94 @@ mod tests {
         let (layout, a, b) = make_layout();
         let mut session = DragSession::new(&layout, &[a, b]).expect("session");
         assert!(session.can_place_group(&layout, TilePos { x: 0, y: 0 }, 0));
+    }
+
+    fn rotate_once(layout: &mut Layout, ids: &[InstanceId]) {
+        let session = DragSession::new(layout, ids).expect("session");
+        let targets = session.rotate_targets(1);
+        for (id, pos, rotation) in targets {
+            layout.update_pos(id, pos, rotation);
+        }
+    }
+
+    #[test]
+    fn four_rotations_single_half_integer_axis() {
+        // Storehouse is 4x3 (one half-integer axis).
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Storehouse", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("a");
+        let orig_pos = TilePos { x: 0, y: 0 };
+        for _ in 0..4 {
+            rotate_once(&mut layout, &[id]);
+        }
+        let b = layout.get(id).expect("b");
+        assert_eq!(b.pos, orig_pos);
+        assert_eq!(b.rotation, Rotation::Zero);
+    }
+
+    #[test]
+    fn four_rotations_both_half_integer_axes() {
+        // Brewery is 4x4 (both axes half-integer).
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Brewery", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("a");
+        let orig_pos = TilePos { x: 0, y: 0 };
+        for _ in 0..4 {
+            rotate_once(&mut layout, &[id]);
+        }
+        let b = layout.get(id).expect("b");
+        assert_eq!(b.pos, orig_pos);
+        assert_eq!(b.rotation, Rotation::Zero);
+    }
+
+    #[test]
+    fn four_rotations_group_drift() {
+        // Two Storehouses side by side; group AABB has half-integer center.
+        let mut layout = Layout::default();
+        let a = layout
+            .add("Storehouse", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("a");
+        let b = layout
+            .add("Academy", TilePos { x: 5, y: 0 }, Rotation::Zero)
+            .expect("b");
+        let orig_a = TilePos { x: 0, y: 0 };
+        let orig_b = TilePos { x: 5, y: 0 };
+        for _ in 0..4 {
+            rotate_once(&mut layout, &[a, b]);
+        }
+        let ba = layout.get(a).expect("a");
+        let bb = layout.get(b).expect("b");
+        assert_eq!(ba.pos, orig_a);
+        assert_eq!(bb.pos, orig_b);
+        assert_eq!(ba.rotation, Rotation::Zero);
+        assert_eq!(bb.rotation, Rotation::Zero);
+    }
+
+    #[test]
+    fn four_rotations_across_torus_seam() {
+        // Storehouse 4x3 at x = i32::MAX - 1: crosses the i32::MAX -> i32::MIN seam.
+        let mut layout = Layout::default();
+        let id = layout
+            .add(
+                "Storehouse",
+                TilePos {
+                    x: i32::MAX - 1,
+                    y: 0,
+                },
+                Rotation::Zero,
+            )
+            .expect("a");
+        let orig_pos = TilePos {
+            x: i32::MAX - 1,
+            y: 0,
+        };
+        for _ in 0..4 {
+            rotate_once(&mut layout, &[id]);
+        }
+        let b = layout.get(id).expect("b");
+        assert_eq!(b.pos, orig_pos);
+        assert_eq!(b.rotation, Rotation::Zero);
     }
 }
