@@ -334,36 +334,8 @@ mod tests {
 
     #[test]
     fn corrupted_save_logs_warning() {
-        use log::{Level, Metadata, Record};
-        use std::sync::{Mutex, OnceLock};
-
-        struct CaptureLogger;
-        static CAPTURE_LOGGER: CaptureLogger = CaptureLogger;
-        static MESSAGES: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
-        impl log::Log for CaptureLogger {
-            fn enabled(&self, _metadata: &Metadata<'_>) -> bool {
-                true
-            }
-            fn log(&self, record: &Record<'_>) {
-                if record.level() <= Level::Warn {
-                    MESSAGES
-                        .get()
-                        .expect("messages initialized")
-                        .lock()
-                        .expect("messages lock")
-                        .push(record.args().to_string());
-                }
-            }
-            fn flush(&self) {}
-        }
-
-        let messages = MESSAGES.get_or_init(|| Mutex::new(Vec::new()));
+        let messages = crate::test_logging::capture();
         messages.lock().expect("messages lock").clear();
-        // Another test may have already installed this logger; that's fine.
-        if log::set_logger(&CAPTURE_LOGGER).is_err() {
-            // already installed by another test — fine
-        }
-        log::set_max_level(log::LevelFilter::Warn);
 
         struct MockStorage(Option<String>);
         impl eframe::Storage for MockStorage {

@@ -10,5 +10,7 @@ mod panels;
 pub(crate) mod placement;
 mod selection;
 pub(crate) mod spatial;
+#[cfg(test)]
+pub(crate) mod test_logging;
 pub(crate) mod validation;
 pub use app::TemplateApp;
