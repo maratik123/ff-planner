@@ -183,8 +183,9 @@ impl DragSession {
         );
         // The half-cell correction is keyed on the absolute target rotation
         // (not the step count): it reflects the parity of the new dims, which
-        // is a function of the final rotation. Verified against the
-        // four_rotations_* tests (orig_rotation == Zero and R90).
+        // is a function of the final rotation. Verified by the
+        // four_rotations_property_all_dims_and_orig_rotations test (all 4
+        // rotations x orig_rotation {Zero, R90} x a range of dims pairs).
         let target_rot = (rotation_index(entry.orig_rotation) + steps) % 4;
         let (nx, ny) = match target_rot {
             1 | 2 => (
@@ -648,6 +649,113 @@ mod tests {
         let b = layout.get(id).expect("b");
         assert_eq!(b.pos, orig_pos);
         assert_eq!(b.rotation, Rotation::Zero);
+    }
+
+    fn fabricated_session(
+        id: InstanceId,
+        w: u32,
+        h: u32,
+        rot: Rotation,
+        pos: TilePos,
+    ) -> DragSession {
+        let pivot = (
+            2 * i64::from(pos.x) + i64::from(w) - 1,
+            2 * i64::from(pos.y) + i64::from(h) - 1,
+        );
+        let entry = SessionEntry {
+            instance_id: id,
+            orig_pos: pos,
+            orig_rotation: rot,
+            orig_dims: Rect {
+                width: w,
+                height: h,
+            },
+            rx2: -(i64::from(w) - 1),
+            ry2: -(i64::from(h) - 1),
+        };
+        DragSession {
+            moving_ids: vec![id],
+            anchor: (pos.x, pos.y),
+            pivot,
+            entries: vec![entry],
+            candidates_buf: Vec::new(),
+        }
+    }
+
+    #[test]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "test geometry is small; wrapping cast is fine"
+    )]
+    fn four_rotations_property_all_dims_and_orig_rotations() {
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("a");
+        let dims_pairs = [
+            (1u32, 1u32),
+            (2, 3),
+            (3, 3),
+            (4, 3),
+            (4, 4),
+            (5, 2),
+            (1, 4),
+            (3, 5),
+            (5, 5),
+        ];
+        let orig_rots = [Rotation::Zero, Rotation::R90];
+        for &(w, h) in &dims_pairs {
+            for &orig_rot in &orig_rots {
+                let mut cur_w = w;
+                let mut cur_h = h;
+                let mut cur_rot = orig_rot;
+                let mut cur_pos = TilePos { x: 0, y: 0 };
+                for _ in 0..4 {
+                    let session = fabricated_session(id, cur_w, cur_h, cur_rot, cur_pos);
+                    let entry = &session.entries[0];
+                    let (nx, ny, new_dims) = session.target_i64(entry, 1, TilePos { x: 0, y: 0 });
+                    cur_pos = TilePos {
+                        x: nx as i32,
+                        y: ny as i32,
+                    };
+                    cur_w = new_dims.width;
+                    cur_h = new_dims.height;
+                    cur_rot = cur_rot.next();
+                }
+                assert_eq!(
+                    cur_pos,
+                    TilePos { x: 0, y: 0 },
+                    "dims {w}x{h} rot {orig_rot:?}"
+                );
+                assert_eq!(cur_rot, orig_rot, "dims {w}x{h} rot {orig_rot:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn four_rotations_group_property() {
+        // Two real buildings with different dims and a half-integer group center.
+        let offsets = [(0i32, 0i32, 5i32, 0i32), (0i32, 0i32, 5i32, 4i32)];
+        for &(ax, ay, bx, by) in &offsets {
+            let mut layout = Layout::default();
+            let a = layout
+                .add("Storehouse", TilePos { x: ax, y: ay }, Rotation::Zero)
+                .expect("a");
+            let b = layout
+                .add("Academy", TilePos { x: bx, y: by }, Rotation::Zero)
+                .expect("b");
+            let orig_a = TilePos { x: ax, y: ay };
+            let orig_b = TilePos { x: bx, y: by };
+            for _ in 0..4 {
+                rotate_once(&mut layout, &[a, b]);
+            }
+            let ba = layout.get(a).expect("a");
+            let bb = layout.get(b).expect("b");
+            assert_eq!(ba.pos, orig_a, "offsets {ax},{ay} {bx},{by}");
+            assert_eq!(bb.pos, orig_b, "offsets {ax},{ay} {bx},{by}");
+            assert_eq!(ba.rotation, Rotation::Zero);
+            assert_eq!(bb.rotation, Rotation::Zero);
+        }
     }
 }
 

@@ -148,6 +148,11 @@ impl SpatialIndex {
     /// Collect all candidate slices (id + envelope) whose envelopes intersect
     /// any of the given AABBs, pushing into `out` (caller clears it). A wrapped
     /// candidate may appear multiple times (once per slice).
+    ///
+    /// Dedup key is `(id, envelope)`: slices of one building are disjoint
+    /// (axis segments never overlap), so two slices of the same building can
+    /// never share an envelope; distinct ids with the same envelope are both
+    /// kept. No collision is lost by the dedup.
     pub(crate) fn collect_candidates(
         &self,
         aabbs: &[AABB<[i32; 2]>],
@@ -209,6 +214,27 @@ mod tests {
             AABB::from_corners([i32::MAX - 1, 0], [i32::MAX, 3]),
             AABB::from_corners([i32::MIN, 0], [i32::MIN + 3, 3]),
         ];
+        let mut out = Vec::new();
+        spatial.collect_candidates(&aabbs, &mut out);
+        assert_eq!(out.len(), 2);
+    }
+
+    #[test]
+    fn collect_candidates_keeps_distinct_ids_with_same_envelope() {
+        // Two buildings whose slices share the same envelope must both be
+        // returned: the dedup key is (id, envelope), so distinct ids survive.
+        let mut layout = Layout::default();
+        let id1 = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("a");
+        let id2 = layout
+            .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
+            .expect("b");
+        let mut spatial = SpatialIndex::new();
+        let envelope = AABB::from_corners([0, 0], [1, 1]);
+        spatial.tree.insert(IndexedSlice { id: id1, envelope });
+        spatial.tree.insert(IndexedSlice { id: id2, envelope });
+        let aabbs = [AABB::from_corners([0, 0], [1, 1])];
         let mut out = Vec::new();
         spatial.collect_candidates(&aabbs, &mut out);
         assert_eq!(out.len(), 2);
