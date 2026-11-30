@@ -148,6 +148,9 @@ impl TemplateApp {
     }
 
     fn zoom_at_cursor(&mut self, rect: egui::Rect, cursor: Pos2, wheel: f32) {
+        if !wheel.is_finite() || wheel == 0.0 {
+            return;
+        }
         let old_cell = self.cell_size();
         let new_zoom = (self.zoom * (wheel * 0.0015).exp()).clamp(0.1, 8.0);
         let new_cell = geometry::CELL_PX * new_zoom;
@@ -337,19 +340,10 @@ impl TemplateApp {
         }
 
         if response.drag_stopped() {
-            let cell = self.cell_size();
             let pointer = response
                 .interact_pointer_pos()
                 .unwrap_or_else(|| rect.center());
-            if let Some(drag) = self.drag.as_mut() {
-                let delta_px = pointer - drag.start_pointer;
-                if delta_px.length() >= DRAG_THRESHOLD_PX {
-                    drag.moved = true;
-                }
-                if drag.moved {
-                    drag.delta = drag_delta(delta_px, cell);
-                }
-            }
+            self.update_drag(pointer);
             self.finish_drag();
         }
 
@@ -361,5 +355,23 @@ impl TemplateApp {
         }
 
         self.handle_drag_rotation(ui);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zoom_at_cursor_ignores_non_finite_wheel() {
+        let mut app = TemplateApp::default();
+        let rect = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(100.0, 100.0));
+        let zoom_before = app.zoom;
+        app.zoom_at_cursor(rect, egui::pos2(50.0, 50.0), f32::NAN);
+        assert_eq!(app.zoom, zoom_before);
+        app.zoom_at_cursor(rect, egui::pos2(50.0, 50.0), f32::INFINITY);
+        assert_eq!(app.zoom, zoom_before);
+        app.zoom_at_cursor(rect, egui::pos2(50.0, 50.0), f32::NEG_INFINITY);
+        assert_eq!(app.zoom, zoom_before);
     }
 }
