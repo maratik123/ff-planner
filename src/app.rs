@@ -72,7 +72,7 @@ impl Default for RawApp {
 impl RawApp {
     fn into_app(self) -> TemplateApp {
         let mut remap: HashMap<u64, InstanceId> = HashMap::new();
-        let mut layout = match self.layout {
+        let layout = match self.layout {
             RawLayout::New(layout) => layout,
             RawLayout::Old(old) => {
                 let mut layout = Layout::default();
@@ -87,7 +87,6 @@ impl RawApp {
                 layout
             }
         };
-        layout.rebuild_spatial();
         let selected = match self.selected {
             RawSelection::Null => Selection::new(),
             RawSelection::Single(raw) => remap

@@ -79,7 +79,6 @@ pub(crate) fn torus_cells(pos: TilePos, dims: Rect) -> Vec<TilePos> {
 #[derive(Clone, Debug)]
 pub(crate) struct SpatialIndex {
     tree: RTree<IndexedSlice>,
-    len: usize,
 }
 
 impl Default for SpatialIndex {
@@ -90,37 +89,26 @@ impl Default for SpatialIndex {
 
 impl SpatialIndex {
     pub(crate) fn new() -> Self {
-        Self {
-            tree: RTree::new(),
-            len: 0,
-        }
+        Self { tree: RTree::new() }
     }
 
     pub(crate) fn from_buildings<'a>(
         buildings: impl Iterator<Item = (InstanceId, &'a PlacedBuilding)>,
     ) -> Self {
         let buildings: Vec<(InstanceId, &PlacedBuilding)> = buildings.collect();
-        let len = buildings.len();
         let slices: Vec<IndexedSlice> = buildings
             .iter()
             .flat_map(|(id, b)| slices_for(*id, b))
             .collect();
         Self {
             tree: RTree::bulk_load(slices),
-            len,
         }
-    }
-
-    #[cfg_attr(not(test), expect(dead_code))] // used by tests and 1.7.2c
-    pub(crate) fn len(&self) -> usize {
-        self.len
     }
 
     pub(crate) fn insert(&mut self, id: InstanceId, building: &PlacedBuilding) {
         for slice in slices_for(id, building) {
             self.tree.insert(slice);
         }
-        self.len += 1;
     }
 
     pub(crate) fn remove(&mut self, id: InstanceId) {
@@ -131,31 +119,11 @@ impl SpatialIndex {
         for slice in slices {
             self.tree.remove(&slice);
         }
-        self.len -= 1;
-    }
-
-    #[cfg_attr(not(test), expect(dead_code))] // used by tests and 1.7.2c
-    pub(crate) fn remove_batch(&mut self, ids: &[InstanceId]) {
-        let before = self.len;
-        for &id in ids {
-            self.remove(id);
-        }
-        let removed = before.saturating_sub(self.len);
-        if removed > before / 4 {
-            self.rebuild_from_tree();
-        }
     }
 
     pub(crate) fn update(&mut self, id: InstanceId, new: &PlacedBuilding) {
         self.remove(id);
         self.insert(id, new);
-    }
-
-    #[cfg_attr(not(test), expect(dead_code))] // used by tests and 1.7.2c
-    pub(crate) fn move_batch(&mut self, moves: &[(InstanceId, &PlacedBuilding)]) {
-        for &(id, new) in moves {
-            self.update(id, new);
-        }
     }
 
     pub(crate) fn has_collision(&self, pos: TilePos, dims: Rect) -> bool {
@@ -204,11 +172,6 @@ impl SpatialIndex {
             }
         }
         ids
-    }
-
-    fn rebuild_from_tree(&mut self) {
-        let slices: Vec<IndexedSlice> = self.tree.iter().cloned().collect();
-        self.tree = RTree::bulk_load(slices);
     }
 }
 
@@ -563,111 +526,5 @@ mod index_tests {
                 height: 2
             }
         ));
-    }
-
-    #[test]
-    fn bulk_load_init_and_rebuild_after_removal() {
-        let mut map = SlotMap::<InstanceId, ()>::with_key();
-        let ids: Vec<InstanceId> = (0..10).map(|_| map.insert(())).collect();
-        let buildings: Vec<(InstanceId, PlacedBuilding)> = ids
-            .iter()
-            .enumerate()
-            .map(|(i, &id)| {
-                (
-                    id,
-                    academy(
-                        TilePos {
-                            x: i32::try_from(i).expect("i fits") * 10,
-                            y: 0,
-                        },
-                        Rotation::Zero,
-                    ),
-                )
-            })
-            .collect();
-        let mut idx = SpatialIndex::from_buildings(buildings.iter().map(|(id, b)| (*id, b)));
-        assert_eq!(idx.len(), 10);
-        // Remove 6 of 10 (>25%) — forces rebuild
-        for id in &ids[0..6] {
-            idx.remove(*id);
-        }
-        assert_eq!(idx.len(), 4);
-        for (i, &id) in ids[6..].iter().enumerate() {
-            assert!(
-                idx.find_at_point(i32::try_from(i + 6).expect("i fits") * 10, 0)
-                    .contains(&id)
-            );
-        }
-        assert_eq!(idx.find_at_point(0, 0), [] as [InstanceId; 0]);
-    }
-
-    #[test]
-    fn remove_batch_syncs() {
-        let mut map = SlotMap::<InstanceId, ()>::with_key();
-        let ids: Vec<InstanceId> = (0..5).map(|_| map.insert(())).collect();
-        let mut idx = SpatialIndex::new();
-        for (i, &id) in ids.iter().enumerate() {
-            idx.insert(
-                id,
-                &academy(
-                    TilePos {
-                        x: i32::try_from(i).expect("i fits") * 10,
-                        y: 0,
-                    },
-                    Rotation::Zero,
-                ),
-            );
-        }
-        idx.remove_batch(&ids[0..3]);
-        assert_eq!(idx.len(), 2);
-        assert_eq!(idx.find_at_point(0, 0), [] as [InstanceId; 0]);
-        assert_eq!(idx.find_at_point(10, 0), [] as [InstanceId; 0]);
-        assert_eq!(idx.find_at_point(20, 0), [] as [InstanceId; 0]);
-        assert!(idx.find_at_point(30, 0).contains(&ids[3]));
-        assert!(idx.find_at_point(40, 0).contains(&ids[4]));
-    }
-
-    #[test]
-    fn move_batch_syncs() {
-        let mut map = SlotMap::<InstanceId, ()>::with_key();
-        let ids: Vec<InstanceId> = (0..3).map(|_| map.insert(())).collect();
-        let mut idx = SpatialIndex::new();
-        for (i, &id) in ids.iter().enumerate() {
-            idx.insert(
-                id,
-                &academy(
-                    TilePos {
-                        x: i32::try_from(i).expect("i fits") * 10,
-                        y: 0,
-                    },
-                    Rotation::Zero,
-                ),
-            );
-        }
-        let new_buildings: Vec<PlacedBuilding> = ids
-            .iter()
-            .enumerate()
-            .map(|(i, &_id)| {
-                academy(
-                    TilePos {
-                        x: 100 + i32::try_from(i).expect("i fits") * 10,
-                        y: 0,
-                    },
-                    Rotation::Zero,
-                )
-            })
-            .collect();
-        let moves: Vec<(InstanceId, &PlacedBuilding)> = ids
-            .iter()
-            .zip(new_buildings.iter())
-            .map(|(&id, b)| (id, b))
-            .collect();
-        idx.move_batch(&moves);
-        assert_eq!(idx.find_at_point(0, 0), [] as [InstanceId; 0]);
-        assert_eq!(idx.find_at_point(10, 0), [] as [InstanceId; 0]);
-        assert_eq!(idx.find_at_point(20, 0), [] as [InstanceId; 0]);
-        assert!(idx.find_at_point(100, 0).contains(&ids[0]));
-        assert!(idx.find_at_point(110, 0).contains(&ids[1]));
-        assert!(idx.find_at_point(120, 0).contains(&ids[2]));
     }
 }

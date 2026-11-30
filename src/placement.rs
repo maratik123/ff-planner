@@ -76,11 +76,31 @@ fn candidate_cells(
     Some(cells)
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Default)]
 pub struct Layout {
     buildings: SlotMap<InstanceId, PlacedBuilding>,
     #[serde(skip)]
     spatial: SpatialIndex,
+}
+
+#[derive(Deserialize)]
+struct LayoutRepr {
+    buildings: SlotMap<InstanceId, PlacedBuilding>,
+}
+
+impl<'de> Deserialize<'de> for Layout {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let repr = LayoutRepr::deserialize(deserializer)?;
+        let mut layout = Self {
+            buildings: repr.buildings,
+            spatial: SpatialIndex::default(),
+        };
+        layout.rebuild_spatial();
+        Ok(layout)
+    }
 }
 
 impl PartialEq for Layout {
@@ -211,7 +231,7 @@ impl Layout {
 
     /// Rebuild the auxiliary spatial index from the buildings. Called after
     /// deserialization (the index is not serialized).
-    pub fn rebuild_spatial(&mut self) {
+    fn rebuild_spatial(&mut self) {
         self.spatial = SpatialIndex::from_buildings(self.iter());
     }
 
@@ -510,9 +530,7 @@ mod spatial_integration_tests {
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
         let json = serde_json::to_string(&layout).expect("serialize");
-        let mut back: Layout = serde_json::from_str(&json).expect("deserialize");
-        // Index is not serialized; it must be rebuilt after load.
-        back.rebuild_spatial();
+        let back: Layout = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(back.find_at_point(0, 0).len(), 1);
         assert!(back.has_collision(
             TilePos { x: 4, y: 0 },
