@@ -28,6 +28,18 @@ fn main() -> eframe::Result {
     )
 }
 
+#[cfg(any(target_arch = "wasm32", test))]
+fn loading_text_error_html(message: &str) -> String {
+    format!("<p>{message}</p>")
+}
+
+#[cfg(target_arch = "wasm32")]
+fn show_loading_error(document: &web_sys::Document, message: &str) {
+    if let Some(loading_text) = document.get_element_by_id("loading_text") {
+        loading_text.set_inner_html(&loading_text_error_html(message));
+    }
+}
+
 // When compiling to web using trunk:
 #[cfg(target_arch = "wasm32")]
 fn main() {
@@ -39,16 +51,19 @@ fn main() {
     let web_options = eframe::WebOptions::default();
 
     wasm_bindgen_futures::spawn_local(async {
-        let document = web_sys::window()
-            .expect("No window")
-            .document()
-            .expect("No document");
+        let Some(document) = web_sys::window().and_then(|w| w.document()) else {
+            log::error!("No window or document available");
+            return;
+        };
 
-        let canvas = document
+        let Some(canvas) = document
             .get_element_by_id("the_canvas_id")
-            .expect("Failed to find the_canvas_id")
-            .dyn_into::<web_sys::HtmlCanvasElement>()
-            .expect("the_canvas_id was not a HtmlCanvasElement");
+            .and_then(|el| el.dyn_into::<web_sys::HtmlCanvasElement>().ok())
+        else {
+            log::error!("the_canvas_id not found or not a HtmlCanvasElement");
+            show_loading_error(&document, "The app failed to initialize: canvas not found.");
+            return;
+        };
 
         let start_result = eframe::WebRunner::new()
             .start(
@@ -66,9 +81,9 @@ fn main() {
                 }
                 Err(err) => {
                     log::error!("Failed to start eframe: {err:?}");
-                    loading_text.set_inner_html(
-                        "<p> The app has crashed. See the developer console for details. </p>",
-                    );
+                    loading_text.set_inner_html(&loading_text_error_html(
+                        "The app has crashed. See the developer console for details.",
+                    ));
                 }
             }
         }
@@ -82,5 +97,15 @@ mod tests {
     #[test]
     fn embedded_icon_loads() {
         assert!(load_icon().is_some());
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod panic_tests {
+    use super::loading_text_error_html;
+
+    #[test]
+    fn loading_text_error_html_wraps_message() {
+        assert_eq!(loading_text_error_html("boom"), "<p>boom</p>");
     }
 }

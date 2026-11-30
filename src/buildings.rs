@@ -244,20 +244,26 @@ struct BuildingDump {
     buildings: Vec<RawBuilding>,
 }
 
-/// # Panics
-/// Panics if the embedded dump cannot be parsed.
-pub fn all() -> &'static HashMap<String, Building> {
-    static MAP: OnceLock<HashMap<String, Building>> = OnceLock::new();
-    MAP.get_or_init(|| {
-        let dump: BuildingDump =
-            serde_json::from_str(RAW).expect("embedded building dump must parse");
+fn parse_dump(raw: &str) -> Option<HashMap<String, Building>> {
+    let dump: BuildingDump = serde_json::from_str(raw).ok()?;
+    Some(
         dump.buildings
             .into_iter()
             .map(|raw| {
                 let identifier = raw.identifier.clone();
                 (identifier, Building::from(raw))
             })
-            .collect()
+            .collect(),
+    )
+}
+
+pub fn all() -> &'static HashMap<String, Building> {
+    static MAP: OnceLock<HashMap<String, Building>> = OnceLock::new();
+    MAP.get_or_init(|| {
+        parse_dump(RAW).unwrap_or_else(|| {
+            log::error!("embedded building dump failed to parse; returning empty map");
+            HashMap::new()
+        })
     })
 }
 
@@ -405,5 +411,20 @@ mod tests {
                 height: 0
             }
         );
+    }
+}
+
+#[cfg(test)]
+mod panic_tests {
+    use super::*;
+
+    #[test]
+    fn parse_dump_returns_none_on_bad_json() {
+        assert!(parse_dump("not json").is_none());
+    }
+
+    #[test]
+    fn parse_dump_returns_some_on_valid_json() {
+        assert!(parse_dump(RAW).is_some());
     }
 }
