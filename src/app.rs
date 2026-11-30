@@ -185,16 +185,18 @@ impl TemplateApp {
     }
 
     fn undo(&mut self) {
-        if !self.history.undo(&mut self.layout) {
+        let Some(remaps) = self.history.undo(&mut self.layout) else {
             return;
-        }
+        };
+        selection::remap_selection(&mut self.selected, &remaps);
         selection::prune_selection(&self.layout, &mut self.selected);
     }
 
     fn redo(&mut self) {
-        if !self.history.redo(&mut self.layout) {
+        let Some(remaps) = self.history.redo(&mut self.layout) else {
             return;
-        }
+        };
+        selection::remap_selection(&mut self.selected, &remaps);
         selection::prune_selection(&self.layout, &mut self.selected);
     }
 
@@ -450,5 +452,59 @@ mod tests {
     fn default_app_has_current_schema_version() {
         let app = TemplateApp::default();
         assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn undo_remove_remaps_selected_id_to_new_id() {
+        let mut app = TemplateApp::default();
+        let placed = crate::placement::PlacedBuilding {
+            building_identifier: "Academy".to_owned(),
+            pos: crate::placement::TilePos { x: 0, y: 0 },
+            rotation: crate::placement::Rotation::Zero,
+        };
+        let id = app
+            .history
+            .exec(
+                crate::history::Command::Add { placed, id: None },
+                &mut app.layout,
+            )
+            .expect("add");
+        app.selected = crate::selection::Selection::from([id].as_slice());
+        let placed = app.layout.get(id).cloned().expect("placed");
+        app.history.exec(
+            crate::history::Command::Remove { placed, id },
+            &mut app.layout,
+        );
+        app.undo();
+        let new_id = app.layout.iter().next().expect("one building").0;
+        assert_eq!(
+            app.selected,
+            crate::selection::Selection::from([new_id].as_slice())
+        );
+    }
+
+    #[test]
+    fn redo_add_remaps_selected_id_to_new_id() {
+        let mut app = TemplateApp::default();
+        let placed = crate::placement::PlacedBuilding {
+            building_identifier: "Academy".to_owned(),
+            pos: crate::placement::TilePos { x: 0, y: 0 },
+            rotation: crate::placement::Rotation::Zero,
+        };
+        let old_id = app
+            .history
+            .exec(
+                crate::history::Command::Add { placed, id: None },
+                &mut app.layout,
+            )
+            .expect("add");
+        app.undo();
+        app.selected = crate::selection::Selection::from([old_id].as_slice());
+        app.redo();
+        let new_id = app.layout.iter().next().expect("one building").0;
+        assert_eq!(
+            app.selected,
+            crate::selection::Selection::from([new_id].as_slice())
+        );
     }
 }

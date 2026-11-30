@@ -52,6 +52,21 @@ pub(crate) fn extend_selection_range(layout: &Layout, selected: &mut Selection, 
     }
 }
 
+/// Apply `(old, new)` remaps to `selected`, removing duplicates. Stale ids
+/// are left in place; call `prune_selection` afterwards to drop them.
+pub(crate) fn remap_selection(selected: &mut Selection, remaps: &[(InstanceId, InstanceId)]) {
+    for id in selected.iter_mut() {
+        for (old, new) in remaps {
+            if *id == *old {
+                *id = *new;
+                break;
+            }
+        }
+    }
+    let mut seen = HashSet::new();
+    selected.retain(|id| seen.insert(*id));
+}
+
 /// Drop ids that no longer exist in the layout and remove duplicates.
 pub(crate) fn prune_selection(layout: &Layout, selected: &mut Selection) {
     let mut seen = HashSet::new();
@@ -208,6 +223,28 @@ mod tests {
             Selection::from([a, a, slotmap::KeyData::from_ffi(0xFFFF_FFFE).into()].as_slice());
         prune_selection(&layout, &mut sel);
         assert_eq!(sel, Selection::from([a].as_slice()));
+    }
+
+    #[test]
+    fn remap_selection_replaces_old_ids_and_drops_stale_and_duplicates() {
+        let (mut layout, a, b) = add_two();
+        let fresh = layout
+            .add("Academy", TilePos { x: 20, y: 0 }, Rotation::Zero)
+            .expect("fresh");
+        let mut sel = Selection::from([a, b, a].as_slice());
+        remap_selection(&mut sel, &[(a, fresh)]);
+        assert_eq!(sel, Selection::from([fresh, b].as_slice()));
+    }
+
+    #[test]
+    fn remap_selection_dedupes_after_remap() {
+        let (mut layout, a, b) = add_two();
+        let fresh = layout
+            .add("Academy", TilePos { x: 20, y: 0 }, Rotation::Zero)
+            .expect("fresh");
+        let mut sel = Selection::from([a, b].as_slice());
+        remap_selection(&mut sel, &[(a, fresh), (b, fresh)]);
+        assert_eq!(sel, Selection::from([fresh].as_slice()));
     }
 
     #[test]
