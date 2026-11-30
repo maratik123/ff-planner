@@ -356,7 +356,8 @@ mod tests {
 
         let messages = MESSAGES.get_or_init(|| Mutex::new(Vec::new()));
         messages.lock().expect("messages lock").clear();
-        log::set_logger(&CAPTURE_LOGGER).expect("logger already set");
+        // Another test may have already installed this logger; that's fine.
+        let _ = log::set_logger(&CAPTURE_LOGGER);
         log::set_max_level(log::LevelFilter::Warn);
 
         struct MockStorage(Option<String>);
