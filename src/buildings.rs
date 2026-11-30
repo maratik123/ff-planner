@@ -281,11 +281,11 @@ mod tests {
     #[test]
     fn from_alternated_filters_empty_alternatives() {
         let p = Prerequisite::from_alternated("");
-        assert!(p.alternatives.is_empty());
+        assert_eq!(p.alternatives, Vec::<String>::new());
         let p = Prerequisite::from_alternated("a||b");
         assert_eq!(p.alternatives, vec!["a".to_owned(), "b".to_owned()]);
         let p = Prerequisite::from_alternated("||");
-        assert!(p.alternatives.is_empty());
+        assert_eq!(p.alternatives, Vec::<String>::new());
     }
 
     #[test]

@@ -127,7 +127,7 @@ impl Eq for Layout {}
 
 impl Layout {
     #[cfg(test)]
-    pub fn occupied_cells(&self, building: &PlacedBuilding) -> Option<Vec<TilePos>> {
+    pub fn occupied_cells(building: &PlacedBuilding) -> Option<Vec<TilePos>> {
         candidate_cells(
             &building.building_identifier,
             building.pos,
@@ -213,7 +213,7 @@ impl Layout {
             return false;
         };
         let identifier = b.building_identifier.clone();
-        let ignore: std::collections::HashSet<InstanceId> = [id].into_iter().collect();
+        let ignore: std::collections::HashSet<InstanceId> = std::iter::once(id).collect();
         if !self.can_place_ignoring(&identifier, pos, rotation, &ignore) {
             return false;
         }
@@ -231,11 +231,6 @@ impl Layout {
 
     pub fn len(&self) -> usize {
         self.buildings.len()
-    }
-
-    #[cfg(test)]
-    pub fn is_empty(&self) -> bool {
-        self.buildings.is_empty()
     }
 
     /// Rebuild the auxiliary spatial index from the buildings. Called after
@@ -318,13 +313,12 @@ mod tests {
 
     #[test]
     fn occupied_cells_respects_rotation() {
-        let layout = Layout::default();
         let b = PlacedBuilding {
             building_identifier: "Academy".to_owned(), // 5x4
             pos: TilePos { x: 1, y: 2 },
             rotation: Rotation::R90, // becomes 4x5
         };
-        let cells = layout.occupied_cells(&b).expect("cells");
+        let cells = Layout::occupied_cells(&b).expect("cells");
         assert_eq!(cells.len(), 20);
         assert!(cells.contains(&TilePos { x: 4, y: 6 }));
         assert!(cells.contains(&TilePos { x: 1, y: 6 }));
@@ -332,13 +326,12 @@ mod tests {
 
     #[test]
     fn occupied_cells_unknown_identifier_returns_none() {
-        let layout = Layout::default();
         let b = PlacedBuilding {
             building_identifier: "NoSuchBuilding".to_owned(),
             pos: TilePos { x: 0, y: 0 },
             rotation: Rotation::Zero,
         };
-        assert!(layout.occupied_cells(&b).is_none());
+        assert!(Layout::occupied_cells(&b).is_none());
     }
 
     #[test]

@@ -83,7 +83,7 @@ fn overlap_issues_reference(layout: &Layout) -> Vec<Issue> {
         if !all().contains_key(&b.building_identifier) {
             continue;
         }
-        let Some(cells) = layout.occupied_cells(b) else {
+        let Some(cells) = crate::placement::Layout::occupied_cells(b) else {
             continue;
         };
         for cell in cells.iter().copied() {
