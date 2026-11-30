@@ -42,10 +42,9 @@ fn overlap_issues(layout: &Layout) -> Vec<Issue> {
         }
         for (other_id, cells) in layout.get_collisions(b.pos, dims) {
             // Report each pair once, from the later-processed side.
-            let other_idx = ids
-                .iter()
-                .position(|&x| x == other_id)
-                .unwrap_or(usize::MAX);
+            let Some(other_idx) = ids.iter().position(|&x| x == other_id) else {
+                continue;
+            };
             if i <= other_idx {
                 continue;
             }
@@ -178,12 +177,12 @@ fn max_issues(layout: &Layout) -> Vec<Issue> {
         let max = def.max_allowed;
         // Sort by position (not instance id) so the flagged set does not depend
         // on creation order; overflow instances are the tail.
-        let mut ids = ids.clone();
-        ids.sort_by_key(|id| {
-            let b = layout.get(*id);
-            b.map(|b| (b.pos.y, b.pos.x, *id))
-                .unwrap_or((i32::MAX, i32::MAX, *id))
-        });
+        let mut ids: Vec<(InstanceId, (i32, i32))> = ids
+            .iter()
+            .filter_map(|id| layout.get(*id).map(|b| (*id, (b.pos.y, b.pos.x))))
+            .collect();
+        ids.sort_by_key(|(id, (y, x))| (*y, *x, *id));
+        let ids: Vec<InstanceId> = ids.into_iter().map(|(id, _)| id).collect();
         for instance_id in ids.into_iter().skip(max as usize) {
             issues.push(Issue {
                 kind: IssueKind::ExceedsMax,
