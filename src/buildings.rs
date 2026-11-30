@@ -260,6 +260,10 @@ fn parse_dump(raw: &str) -> Option<HashMap<String, Building>> {
     )
 }
 
+/// Lazily initialized (`OnceLock`) so the embedded dump is parsed on first
+/// use, not at startup. On parse failure the error is logged and an empty
+/// map is returned; all call sites must handle missing keys (validation
+/// reports `UnknownBuilding`, UI skips the building).
 pub fn all() -> &'static HashMap<String, Building> {
     static MAP: OnceLock<HashMap<String, Building>> = OnceLock::new();
     MAP.get_or_init(|| {

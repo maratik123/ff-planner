@@ -29,8 +29,17 @@ fn main() -> eframe::Result {
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
+fn escape_html(message: &str) -> String {
+    message
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
 fn loading_text_error_html(message: &str) -> String {
-    format!("<p>{message}</p>")
+    format!("<p>{}</p>", escape_html(message))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -109,5 +118,14 @@ mod panic_tests {
     #[test]
     fn loading_text_error_html_wraps_message() {
         assert_eq!(loading_text_error_html("boom"), "<p>boom</p>");
+    }
+
+    #[test]
+    fn loading_text_error_html_escapes_html() {
+        assert_eq!(
+            loading_text_error_html("<script>alert(\"x\")</script>"),
+            "<p>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;</p>"
+        );
+        assert_eq!(loading_text_error_html("a & b"), "<p>a &amp; b</p>");
     }
 }

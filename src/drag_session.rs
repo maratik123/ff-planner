@@ -37,9 +37,12 @@ fn rotate_offset(rx2: i64, ry2: i64, w: u32, h: u32, steps: u8) -> (i64, i64, Re
         0 => (cx, cy, w, h),
         1 => (-cy, cx, h, w),
         2 => (-cx, -cy, w, h),
-        // steps is already modulo 4, so the wildcard only catches unreachable
-        // values; it mirrors the 3 arm rather than panicking.
-        _ => (cy, -cx, h, w),
+        3 => (cy, -cx, h, w),
+        // steps is already modulo 4, so the wildcard is unreachable.
+        _ => {
+            debug_assert!(false, "unreachable: steps already modulo 4");
+            (cy, -cx, h, w)
+        }
     };
     let new_rx2 = rcx - i64::from(new_w) + 1;
     let new_ry2 = rcy - i64::from(new_h) + 1;
@@ -767,5 +770,11 @@ mod panic_tests {
     fn rotate_offset_does_not_panic_for_steps_beyond_four() {
         let _: (i64, i64, Rect) = rotate_offset(0, 0, 4, 3, 5);
         let _: (i64, i64, Rect) = rotate_offset(0, 0, 4, 3, 255);
+    }
+
+    #[test]
+    fn rotate_offset_steps_beyond_four_match_modulo_four() {
+        assert_eq!(rotate_offset(0, 0, 4, 3, 3), rotate_offset(0, 0, 4, 3, 7));
+        assert_eq!(rotate_offset(0, 0, 4, 3, 1), rotate_offset(0, 0, 4, 3, 5));
     }
 }
