@@ -171,17 +171,15 @@ pub(crate) fn hit_building(
     pos: Pos2,
 ) -> Option<InstanceId> {
     let grid = screen_to_grid(rect, pan, zoom, pos);
-    let ids = layout.find_at_point(grid.x, grid.y);
+    let ids: std::collections::HashSet<InstanceId> =
+        layout.find_at_point(grid.x, grid.y).into_iter().collect();
     if ids.is_empty() {
         return None;
     }
-    // Preserve topmost (last-in-layout-order) semantics.
-    let mut order: std::collections::HashMap<InstanceId, usize> = std::collections::HashMap::new();
-    for (i, (id, _)) in layout.iter().enumerate() {
-        order.insert(id, i);
-    }
-    ids.into_iter()
-        .max_by_key(|id| order.get(id).copied().unwrap_or(usize::MAX))
+    // Preserve topmost (last-in-layout-order) semantics by scanning in reverse.
+    let mut reversed: Vec<InstanceId> = layout.iter().map(|(id, _)| id).collect();
+    reversed.reverse();
+    reversed.into_iter().find(|id| ids.contains(id))
 }
 
 #[cfg(test)]

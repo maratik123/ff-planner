@@ -133,9 +133,10 @@ impl SpatialIndex {
     pub(crate) fn get_collisions(&self, pos: TilePos, dims: Rect) -> Vec<InstanceId> {
         let aabbs = to_i32_torus_aabbs(pos, dims);
         let mut ids: Vec<InstanceId> = Vec::new();
+        let mut seen: std::collections::HashSet<InstanceId> = std::collections::HashSet::new();
         for aabb in &aabbs {
             for slice in self.tree.locate_in_envelope_intersecting(*aabb) {
-                if !ids.contains(&slice.id) {
+                if seen.insert(slice.id) {
                     ids.push(slice.id);
                 }
             }
@@ -151,13 +152,13 @@ impl SpatialIndex {
         aabbs: &[AABB<[i32; 2]>],
         out: &mut Vec<(InstanceId, AABB<[i32; 2]>)>,
     ) {
+        let mut seen: std::collections::HashSet<(InstanceId, AABB<[i32; 2]>)> =
+            std::collections::HashSet::new();
         for aabb in aabbs {
             for slice in self.tree.locate_in_envelope_intersecting(*aabb) {
-                if !out
-                    .iter()
-                    .any(|(id, env)| *id == slice.id && *env == slice.envelope)
-                {
-                    out.push((slice.id, slice.envelope));
+                let key = (slice.id, slice.envelope);
+                if seen.insert(key) {
+                    out.push(key);
                 }
             }
         }
@@ -166,8 +167,9 @@ impl SpatialIndex {
     pub(crate) fn find_at_point(&self, x: i32, y: i32) -> Vec<InstanceId> {
         let aabb = AABB::from_corners([x, y], [x, y]);
         let mut ids: Vec<InstanceId> = Vec::new();
+        let mut seen: std::collections::HashSet<InstanceId> = std::collections::HashSet::new();
         for slice in self.tree.locate_in_envelope_intersecting(aabb) {
-            if !ids.contains(&slice.id) {
+            if seen.insert(slice.id) {
                 ids.push(slice.id);
             }
         }

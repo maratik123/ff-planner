@@ -52,7 +52,6 @@ impl TemplateApp {
                 self.selected.clear();
             }
         } else if let Some((id, b)) = self.single_selected_building() {
-            let b = b.clone();
             if let Some(def) = all().get(&b.building_identifier) {
                 let dims = b.rotation.dimensions(def.grid);
                 ui.horizontal(|ui| {
@@ -73,8 +72,13 @@ impl TemplateApp {
                 ));
                 ui.separator();
                 if ui.button("Remove").clicked() {
-                    self.history
-                        .exec(Command::Remove { placed: b, id }, &mut self.layout);
+                    self.history.exec(
+                        Command::Remove {
+                            placed: b.clone(),
+                            id,
+                        },
+                        &mut self.layout,
+                    );
                     self.selected.clear();
                 }
             } else {
@@ -86,6 +90,7 @@ impl TemplateApp {
     }
 
     fn issues_panel(&mut self, ui: &mut egui::Ui) {
+        // Clone issues so the ScrollArea closure can borrow self.layout.
         let issues = self.frame_cache().issues().to_vec();
         if issues.is_empty() {
             ui.label("No issues.");

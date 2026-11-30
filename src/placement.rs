@@ -247,7 +247,10 @@ impl Layout {
             .filter_map(|id| {
                 let building = self.get(id)?;
                 let def = all().get(&building.building_identifier)?;
-                let occupied = torus_cells(building.pos, building.rotation.dimensions(def.grid));
+                let occupied: std::collections::HashSet<TilePos> =
+                    torus_cells(building.pos, building.rotation.dimensions(def.grid))
+                        .into_iter()
+                        .collect();
                 let overlap: Vec<TilePos> = candidate_cells
                     .iter()
                     .copied()
