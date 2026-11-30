@@ -206,11 +206,18 @@ impl Layout {
     }
 
     /// The only way to change a building's position/rotation. Returns false
-    /// if the id is stale or unknown.
+    /// if the id is stale, unknown, or the new placement collides with another
+    /// building (or is otherwise invalid).
     pub fn update_pos(&mut self, id: InstanceId, pos: TilePos, rotation: Rotation) -> bool {
-        let Some(b) = self.buildings.get_mut(id) else {
+        let Some(b) = self.buildings.get(id) else {
             return false;
         };
+        let identifier = b.building_identifier.clone();
+        let ignore: std::collections::HashSet<InstanceId> = [id].into_iter().collect();
+        if !self.can_place_ignoring(&identifier, pos, rotation, &ignore) {
+            return false;
+        }
+        let b = self.buildings.get_mut(id).expect("id checked above");
         b.pos = pos;
         b.rotation = rotation;
         let new = b.clone();
@@ -494,6 +501,25 @@ mod spatial_integration_tests {
             .expect("add");
         assert!(layout.remove(id));
         assert_eq!(layout.find_at_point(0, 0), [] as [InstanceId; 0]);
+    }
+
+    #[test]
+    fn update_pos_rejects_collision() {
+        let mut layout = Layout::default();
+        let id_a = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add a");
+        let id_b = layout
+            .add("School", TilePos { x: 10, y: 0 }, Rotation::Zero)
+            .expect("add b");
+        // Move b onto a's footprint: must be rejected and state unchanged.
+        assert!(!layout.update_pos(id_b, TilePos { x: 0, y: 0 }, Rotation::Zero));
+        let b = layout.get(id_b).expect("b still present");
+        assert_eq!(b.pos, TilePos { x: 10, y: 0 });
+        // Moving a onto b's footprint must also be rejected.
+        assert!(!layout.update_pos(id_a, TilePos { x: 10, y: 0 }, Rotation::Zero));
+        // Moving a onto its own footprint (ignoring itself) is fine.
+        assert!(layout.update_pos(id_a, TilePos { x: 0, y: 0 }, Rotation::Zero));
     }
 
     #[test]
