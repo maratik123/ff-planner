@@ -86,6 +86,9 @@ pub struct Prerequisite {
 }
 
 impl Prerequisite {
+    /// Parse an OR-separated prerequisite string. Empty alternatives are
+    /// dropped; a string that yields no alternatives produces an empty
+    /// `Prerequisite`, which is never satisfied.
     pub fn from_alternated(s: &str) -> Self {
         let mut alternatives: Vec<String> = s
             .split('|')
@@ -273,6 +276,16 @@ mod tests {
 
     fn raw_dump() -> BuildingDump {
         serde_json::from_str(RAW).expect("embedded building dump must parse")
+    }
+
+    #[test]
+    fn from_alternated_filters_empty_alternatives() {
+        let p = Prerequisite::from_alternated("");
+        assert!(p.alternatives.is_empty());
+        let p = Prerequisite::from_alternated("a||b");
+        assert_eq!(p.alternatives, vec!["a".to_owned(), "b".to_owned()]);
+        let p = Prerequisite::from_alternated("||");
+        assert!(p.alternatives.is_empty());
     }
 
     #[test]
