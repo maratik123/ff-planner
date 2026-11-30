@@ -217,12 +217,6 @@ pub fn validate_layout(layout: &Layout) -> Vec<Issue> {
     issues
 }
 
-impl Layout {
-    pub fn validate(&self) -> Vec<Issue> {
-        validate_layout(self)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -246,7 +240,7 @@ mod tests {
     #[test]
     fn empty_layout_has_no_issues() {
         let layout = Layout::default();
-        assert_eq!(layout.validate(), vec![]);
+        assert_eq!(validate_layout(&layout), vec![]);
     }
 
     #[test]
@@ -254,7 +248,7 @@ mod tests {
         let mut layout = Layout::default();
         add(&mut layout, "Academy", 0, 0);
         let id = force_add(&mut layout, "School", 1, 0);
-        let issues = layout.validate();
+        let issues = validate_layout(&layout);
         let overlaps: Vec<_> = issues
             .iter()
             .filter(|i| i.kind == IssueKind::Overlap && i.instance_id == id)
@@ -267,7 +261,7 @@ mod tests {
         let mut layout = Layout::default();
         // School requires TownCenter_Tier2 (not placed).
         let id = add(&mut layout, "School", 0, 0);
-        let issues = layout.validate();
+        let issues = validate_layout(&layout);
         let missing: Vec<_> = issues
             .iter()
             .filter(|i| i.kind == IssueKind::WithoutPrerequisite && i.instance_id == id)
@@ -281,7 +275,7 @@ mod tests {
         let mut layout = Layout::default();
         add(&mut layout, "TownCenter_Tier2", 0, 0);
         let id = add(&mut layout, "School", 20, 0);
-        let issues = layout.validate();
+        let issues = validate_layout(&layout);
         assert!(!issues.iter().any(|i| i.instance_id == id));
     }
 
@@ -293,7 +287,7 @@ mod tests {
         // and Tech_085 is skipped entirely.
         add(&mut layout, "Barn", 0, 0);
         let id = add(&mut layout, "Cheesemaker", 60, 0);
-        let issues = layout.validate();
+        let issues = validate_layout(&layout);
         assert!(!issues.iter().any(|i| i.instance_id == id));
     }
 
@@ -302,7 +296,7 @@ mod tests {
         let mut layout = Layout::default();
         // BookBinder's only prerequisite, Tech_090, is absent from the dump: no issue.
         let id = add(&mut layout, "BookBinder", 0, 0);
-        let issues = layout.validate();
+        let issues = validate_layout(&layout);
         assert!(!issues.iter().any(|i| i.instance_id == id));
     }
 
@@ -311,7 +305,7 @@ mod tests {
         // GoatBarn is also absent from the dump; Barn alone is the only known alternative.
         let mut layout = Layout::default();
         let id = add(&mut layout, "Cheesemaker", 60, 0);
-        let issues = layout.validate();
+        let issues = validate_layout(&layout);
         let missing: Vec<_> = issues
             .iter()
             .filter(|i| i.kind == IssueKind::WithoutPrerequisite && i.instance_id == id)
@@ -326,7 +320,7 @@ mod tests {
         add(&mut layout, "TownCenter", 0, 0);
         // Force a second TownCenter bypassing can_place (occupied cells differ? just force).
         force_add(&mut layout, "TownCenter", 100, 0);
-        let issues = layout.validate();
+        let issues = validate_layout(&layout);
         let over: Vec<_> = issues
             .iter()
             .filter(|i| i.kind == IssueKind::ExceedsMax)
@@ -338,7 +332,7 @@ mod tests {
     fn unknown_building_detected() {
         let mut layout = Layout::default();
         force_add(&mut layout, "NoSuchBuilding", 0, 0);
-        let issues = layout.validate();
+        let issues = validate_layout(&layout);
         assert!(issues.iter().any(|i| i.kind == IssueKind::UnknownBuilding));
     }
 
@@ -347,7 +341,7 @@ mod tests {
         let mut layout = Layout::default();
         add(&mut layout, "Academy", 0, 0);
         let id = force_add(&mut layout, "School", 4, 0);
-        let issues = layout.validate();
+        let issues = validate_layout(&layout);
         let overlaps: Vec<_> = issues
             .iter()
             .filter(|i| i.kind == IssueKind::Overlap && i.instance_id == id)
@@ -369,8 +363,7 @@ mod tests {
         force_add(&mut layout_b, "TownCenter", 0, 0);
 
         let flagged = |l: &Layout| {
-            let mut v: Vec<TilePos> = l
-                .validate()
+            let mut v: Vec<TilePos> = validate_layout(l)
                 .into_iter()
                 .filter(|i| i.kind == IssueKind::ExceedsMax)
                 .map(|i| l.get(i.instance_id).expect("flagged building").pos)

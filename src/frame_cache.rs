@@ -2,7 +2,7 @@ use std::hash::{Hash as _, Hasher as _};
 
 use crate::buildings::{Category, all};
 use crate::placement::Layout;
-use crate::validation::Issue;
+use crate::validation::{Issue, validate_layout};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Stats {
@@ -60,7 +60,7 @@ impl FrameCache {
             return;
         }
         self.hash = Some(hash);
-        self.issues = layout.validate();
+        self.issues = validate_layout(layout);
         self.stats = compute_stats(layout);
     }
 
@@ -102,7 +102,7 @@ mod tests {
         let layout = layout_with_academy();
         let mut cache = FrameCache::default();
         cache.ensure(&layout);
-        assert_eq!(cache.issues(), layout.validate().as_slice());
+        assert_eq!(cache.issues(), validate_layout(&layout).as_slice());
     }
 
     #[test]
