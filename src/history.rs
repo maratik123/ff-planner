@@ -194,6 +194,10 @@ impl LayoutHistory {
     /// `(old_id, new_id)` remaps when the command re-created a building under a
     /// fresh id (Add on redo). Returns `None` if the command failed to apply;
     /// the command is restored to the redo stack in that case.
+    ///
+    /// The remap path is kept as defense-in-depth: in the natural flow the
+    /// selection is already pruned after undo of an Add, so `remap_selection`
+    /// in `app.rs` is a no-op, but future callers may hold stale ids.
     pub fn redo(&mut self, layout: &mut Layout) -> Option<Vec<(InstanceId, InstanceId)>> {
         let mut cmd = self.redo.pop_back()?;
         let Some(remaps) = cmd.apply(layout) else {
@@ -584,6 +588,61 @@ mod tests {
             undo_count2 += 1;
         }
         assert_eq!(undo_count2, 100);
+    }
+
+    #[test]
+    fn redo_add_remaps_full_undo_stack_and_caps() {
+        let mut layout = Layout::default();
+        let mut h = LayoutHistory::default();
+        let placed = PlacedBuilding {
+            building_identifier: "Academy".to_owned(),
+            pos: TilePos { x: 0, y: 0 },
+            rotation: Rotation::Zero,
+        };
+        let id = h
+            .exec(Command::Add { placed, id: None }, &mut layout)
+            .expect("add");
+        for i in 0..99 {
+            let from = if i % 2 == 0 {
+                Rotation::Zero
+            } else {
+                Rotation::R180
+            };
+            let to = if i % 2 == 0 {
+                Rotation::R180
+            } else {
+                Rotation::Zero
+            };
+            h.exec(
+                Command::Move {
+                    instance_id: id,
+                    from: TilePos { x: 0, y: 0 },
+                    to: TilePos { x: 0, y: 0 },
+                    from_rotation: from,
+                    to_rotation: to,
+                },
+                &mut layout,
+            );
+        }
+        // Undo all Moves, then the Add: redo stack holds 99 Moves + Add.
+        let mut count = 0;
+        while h.undo(&mut layout).is_some() {
+            count += 1;
+        }
+        assert_eq!(count, 100);
+        assert_eq!(h.redo.len(), 100);
+        let remaps = h.redo(&mut layout).expect("redo");
+        assert_eq!(remaps.len(), 1);
+        let new_id = remaps[0].1;
+        assert_eq!(h.undo.len(), 1);
+        assert_eq!(h.redo.len(), 99);
+        for cmd in &h.redo {
+            if let Command::Move { instance_id, .. } = cmd {
+                assert_eq!(*instance_id, new_id);
+            }
+        }
+        // The redone Add is present with the fresh id.
+        assert!(layout.get(new_id).is_some());
     }
 
     #[test]

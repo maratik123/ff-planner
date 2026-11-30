@@ -195,6 +195,9 @@ impl TemplateApp {
         let Some(remaps) = self.history.redo(&mut self.layout) else {
             return;
         };
+        // Defense-in-depth: in the natural flow the selection is already
+        // pruned after undo of an Add, so this is a no-op; kept for future
+        // callers that may hold stale ids.
         selection::remap_selection(&mut self.selected, &remaps);
         selection::prune_selection(&self.layout, &mut self.selected);
     }
