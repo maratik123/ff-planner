@@ -31,6 +31,8 @@ pub struct Issue {
 
 fn overlap_issues(layout: &Layout) -> Vec<Issue> {
     let ids: Vec<InstanceId> = layout.iter().map(|(id, _)| id).collect();
+    let id_positions: HashMap<InstanceId, usize> =
+        ids.iter().enumerate().map(|(i, &id)| (id, i)).collect();
     let mut overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)> = Vec::new();
     for (i, (id, b)) in layout.iter().enumerate() {
         let Some(def) = all().get(&b.building_identifier) else {
@@ -42,7 +44,7 @@ fn overlap_issues(layout: &Layout) -> Vec<Issue> {
         }
         for (other_id, cells) in layout.get_collisions(b.pos, dims) {
             // Report each pair once, from the later-processed side.
-            let Some(other_idx) = ids.iter().position(|&x| x == other_id) else {
+            let Some(&other_idx) = id_positions.get(&other_id) else {
                 continue;
             };
             if i <= other_idx {

@@ -177,9 +177,13 @@ pub(crate) fn hit_building(
         return None;
     }
     // Preserve topmost (last-in-layout-order) semantics by scanning in reverse.
-    let mut reversed: Vec<InstanceId> = layout.iter().map(|(id, _)| id).collect();
-    reversed.reverse();
-    reversed.into_iter().find(|id| ids.contains(id))
+    let mut topmost = None;
+    for (id, _) in layout.iter() {
+        if ids.contains(&id) {
+            topmost = Some(id);
+        }
+    }
+    topmost
 }
 
 #[cfg(test)]
