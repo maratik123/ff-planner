@@ -47,6 +47,10 @@ fn hash_layout(layout: &Layout) -> u64 {
     hasher.finish()
 }
 
+#[expect(
+    clippy::iter_over_hash_type,
+    reason = "order of iteration does not affect the sum; results are sorted before returning"
+)]
 fn sum_materials(
     layout: &Layout,
     pick: fn(&crate::buildings::Building) -> &HashMap<String, u32>,
@@ -55,7 +59,7 @@ fn sum_materials(
     let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
     for (_, b) in layout.iter() {
         if let Some(def) = building_defs.get(&b.building_identifier) {
-            for (item, qty) in pick(def).iter().collect::<Vec<_>>() {
+            for (item, qty) in pick(def) {
                 *totals.entry(item.clone()).or_insert(0) += qty;
             }
         }
