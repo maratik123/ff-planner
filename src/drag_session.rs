@@ -79,6 +79,43 @@ fn element_aabbs(pos: TilePos, dims: Rect, out: &mut [AABB<[i32; 2]>; 4]) -> usi
     count
 }
 
+/// Anchor is the first entry's origin (local-coords reference).
+fn compute_anchor(entries: &[SessionEntry]) -> (i32, i32) {
+    (entries[0].orig_pos.x, entries[0].orig_pos.y)
+}
+
+/// Set each entry's local doubled-cell offset relative to `anchor` and return
+/// the world-space pivot (doubled coords): the center of the group AABB.
+fn compute_pivot(entries: &mut [SessionEntry], anchor: (i32, i32)) -> (i64, i64) {
+    let mut min_x = i64::MAX;
+    let mut min_y = i64::MAX;
+    let mut max_x = i64::MIN;
+    let mut max_y = i64::MIN;
+    for e in entries.iter_mut() {
+        let lx = e.orig_pos.x.wrapping_sub(anchor.0) as i64;
+        let ly = e.orig_pos.y.wrapping_sub(anchor.1) as i64;
+        min_x = min_x.min(lx);
+        min_y = min_y.min(ly);
+        max_x = max_x.max(lx + i64::from(e.orig_dims.width.get()) - 1);
+        max_y = max_y.max(ly + i64::from(e.orig_dims.height.get()) - 1);
+        e.rx2 = 2 * lx;
+        e.ry2 = 2 * ly;
+    }
+    let pivot_local2 = (min_x + max_x, min_y + max_y);
+    (
+        2 * i64::from(anchor.0) + pivot_local2.0,
+        2 * i64::from(anchor.1) + pivot_local2.1,
+    )
+}
+
+/// Shift local doubled-cell offsets so the pivot sits at (0, 0).
+fn shift_to_pivot(entries: &mut [SessionEntry], pivot_local2: (i64, i64)) {
+    for e in entries.iter_mut() {
+        e.rx2 -= pivot_local2.0;
+        e.ry2 -= pivot_local2.1;
+    }
+}
+
 /// A rigid-body drag/rotation session for a group of buildings.
 ///
 /// The group rotates around the center of its bounding AABB (the pivot).
@@ -110,33 +147,13 @@ impl DragSession {
                 ry2: 0,
             });
         }
-        let anchor = (entries[0].orig_pos.x, entries[0].orig_pos.y);
-
-        // Local coords relative to anchor (contiguous, wrapping-safe).
-        let mut min_x = i64::MAX;
-        let mut min_y = i64::MAX;
-        let mut max_x = i64::MIN;
-        let mut max_y = i64::MIN;
-        for e in &mut entries {
-            let lx = e.orig_pos.x.wrapping_sub(anchor.0) as i64;
-            let ly = e.orig_pos.y.wrapping_sub(anchor.1) as i64;
-            min_x = min_x.min(lx);
-            min_y = min_y.min(ly);
-            max_x = max_x.max(lx + i64::from(e.orig_dims.width.get()) - 1);
-            max_y = max_y.max(ly + i64::from(e.orig_dims.height.get()) - 1);
-            e.rx2 = 2 * lx;
-            e.ry2 = 2 * ly;
-        }
-        let pivot_local2 = (min_x + max_x, min_y + max_y);
-        let pivot = (
-            2 * i64::from(anchor.0) + pivot_local2.0,
-            2 * i64::from(anchor.1) + pivot_local2.1,
+        let anchor = compute_anchor(&entries);
+        let pivot = compute_pivot(&mut entries, anchor);
+        let pivot_local2 = (
+            pivot.0 - 2 * i64::from(anchor.0),
+            pivot.1 - 2 * i64::from(anchor.1),
         );
-
-        for e in &mut entries {
-            e.rx2 -= pivot_local2.0;
-            e.ry2 -= pivot_local2.1;
-        }
+        shift_to_pivot(&mut entries, pivot_local2);
 
         let mut moving_ids: Vec<InstanceId> = entries.iter().map(|e| e.instance_id).collect();
         moving_ids.sort();
@@ -350,6 +367,39 @@ mod tests {
             .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
             .expect("b");
         (layout, a, b)
+    }
+
+    #[test]
+    fn compute_pivot_and_shift_to_pivot_center_group() {
+        let (layout, a, b) = make_layout();
+        let mut entries = Vec::new();
+        for &id in &[a, b] {
+            let building = layout.get(id).expect("building");
+            let orig_dims =
+                crate::placement::rotation_dims(&building.building_identifier, building.rotation)
+                    .expect("dims");
+            entries.push(SessionEntry {
+                instance_id: id,
+                orig_pos: building.pos,
+                orig_rotation: building.rotation,
+                orig_dims,
+                rx2: 0,
+                ry2: 0,
+            });
+        }
+        let anchor = compute_anchor(&entries);
+        assert_eq!(anchor, (0, 0));
+        let pivot = compute_pivot(&mut entries, anchor);
+        assert_eq!(pivot, (14, 3));
+        let pivot_local2 = (
+            pivot.0 - 2 * i64::from(anchor.0),
+            pivot.1 - 2 * i64::from(anchor.1),
+        );
+        shift_to_pivot(&mut entries, pivot_local2);
+        // Entry a (top-left 0,0, 5x4): rx2 = 0 - 14 = -14, ry2 = 0 - 3 = -3.
+        assert_eq!((entries[0].rx2, entries[0].ry2), (-14, -3));
+        // Entry b (top-left 10,0, 5x4): rx2 = 20 - 14 = 6, ry2 = -3.
+        assert_eq!((entries[1].rx2, entries[1].ry2), (6, -3));
     }
 
     #[test]
