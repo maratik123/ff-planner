@@ -487,7 +487,7 @@ mod spatial_integration_tests {
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
         assert!(layout.remove(id));
-        assert_eq!(layout.find_at_point(0, 0), [] as [InstanceId; 0]);
+        assert_eq!(layout.find_at_point(0, 0), []);
     }
 
     #[test]
@@ -545,7 +545,7 @@ mod spatial_integration_tests {
                     height: 2
                 }
             ),
-            [] as [(InstanceId, Vec<TilePos>); 0]
+            []
         );
         assert_eq!(
             layout.get_collisions(
@@ -555,7 +555,7 @@ mod spatial_integration_tests {
                     height: 2
                 }
             ),
-            [] as [(InstanceId, Vec<TilePos>); 0]
+            []
         );
     }
 
@@ -576,7 +576,7 @@ mod spatial_integration_tests {
                     height: 2
                 }
             ),
-            [] as [(InstanceId, Vec<TilePos>); 0]
+            []
         );
     }
 }

@@ -429,7 +429,7 @@ mod index_tests {
                     height: 2
                 }
             ),
-            [] as [InstanceId; 0]
+            []
         );
         // Abutting candidate (touching edge, no cell overlap)
         assert_eq!(
@@ -440,7 +440,7 @@ mod index_tests {
                     height: 2
                 }
             ),
-            [] as [InstanceId; 0]
+            []
         );
         assert_eq!(
             idx.get_collisions(
@@ -450,7 +450,7 @@ mod index_tests {
                     height: 2
                 }
             ),
-            [] as [InstanceId; 0]
+            []
         );
     }
 
@@ -478,7 +478,7 @@ mod index_tests {
                     height: 2
                 }
             ),
-            [] as [InstanceId; 0]
+            []
         );
         // Candidate abutting the tail from the other side (building occupies MIN..MIN+2)
         assert_eq!(
@@ -492,7 +492,7 @@ mod index_tests {
                     height: 2
                 }
             ),
-            [] as [InstanceId; 0]
+            []
         );
     }
 
@@ -527,8 +527,8 @@ mod index_tests {
         );
         assert!(idx.find_at_point(i32::MAX, i32::MAX).contains(&id));
         idx.remove(id);
-        assert_eq!(idx.find_at_point(i32::MAX, i32::MAX), [] as [InstanceId; 0]);
-        assert_eq!(idx.find_at_point(i32::MIN, i32::MIN), [] as [InstanceId; 0]);
+        assert_eq!(idx.find_at_point(i32::MAX, i32::MAX), []);
+        assert_eq!(idx.find_at_point(i32::MIN, i32::MIN), []);
         assert_eq!(
             idx.get_collisions(
                 TilePos {
@@ -540,7 +540,7 @@ mod index_tests {
                     height: 3
                 }
             ),
-            [] as [InstanceId; 0]
+            []
         );
     }
 
@@ -562,7 +562,7 @@ mod index_tests {
                     height: 2
                 }
             ),
-            [] as [InstanceId; 0]
+            []
         );
         assert_ne!(
             idx.get_collisions(
@@ -572,7 +572,7 @@ mod index_tests {
                     height: 2
                 }
             ),
-            [] as [InstanceId; 0]
+            []
         );
     }
 }

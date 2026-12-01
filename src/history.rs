@@ -484,7 +484,7 @@ mod tests {
             &mut layout,
         );
         assert!(h.undo(&mut layout).is_some());
-        assert!(!h.redo.is_empty());
+        assert_ne!(h.redo, []);
         h.exec(
             Command::Move {
                 instance_id: id,
@@ -495,7 +495,7 @@ mod tests {
             },
             &mut layout,
         );
-        assert!(h.redo.is_empty());
+        assert_eq!(h.redo, []);
     }
 
     #[test]
@@ -678,6 +678,7 @@ mod tests {
 #[cfg(test)]
 mod failure_tests {
     use super::*;
+    use std::assert_matches;
 
     #[test]
     fn undo_failure_restores_command_to_undo_stack() {
@@ -692,9 +693,9 @@ mod failure_tests {
         layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("occupy");
-        assert!(h.undo(&mut layout).is_none());
-        assert!(!h.undo.is_empty());
-        assert!(h.redo.is_empty());
+        assert_matches!(h.undo(&mut layout), None);
+        assert_ne!(h.undo, []);
+        assert_eq!(h.redo, []);
         assert_eq!(layout.len(), 1);
     }
 
@@ -713,8 +714,8 @@ mod failure_tests {
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("occupy");
         assert!(h.redo(&mut layout).is_none());
-        assert!(h.undo.is_empty());
-        assert!(!h.redo.is_empty());
+        assert_eq!(h.undo, []);
+        assert_ne!(h.redo, []);
         assert_eq!(layout.len(), 1);
     }
 
