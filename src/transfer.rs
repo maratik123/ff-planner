@@ -6,7 +6,6 @@ use crate::app::{CURRENT_SCHEMA_VERSION, TemplateApp};
 use crate::buildings::BUILDING_DEFS;
 
 /// Maximum size of a compressed URL-hash blob (before decompression).
-#[cfg(any(target_arch = "wasm32", test))]
 pub const MAX_COMPRESSED_BYTES: usize = 16 * 1024;
 /// Maximum size of the decompressed JSON payload (also applied to file import).
 pub const MAX_DECOMPRESSED_BYTES: usize = 10 * 1024 * 1024;
@@ -83,7 +82,6 @@ pub fn encode_url_hash(app: &TemplateApp) -> String {
 }
 
 /// Decode a URL hash back into an app state.
-#[cfg(any(target_arch = "wasm32", test))]
 pub fn decode_url_hash(hash: &str) -> Result<TemplateApp, ImportError> {
     let hash = hash.strip_prefix('#').unwrap_or(hash);
     let compressed = URL_SAFE_NO_PAD

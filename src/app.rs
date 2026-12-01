@@ -113,6 +113,9 @@ impl RawApp {
             import_bind: Bind::new(false),
             export_bind: Bind::new(false),
             status_message: None,
+            share_url_dialog_open: false,
+            share_url_input: String::new(),
+            share_url_focus_pending: false,
         }
     }
 }
@@ -142,6 +145,12 @@ pub struct TemplateApp {
     export_bind: Bind<Option<String>, String>,
     #[serde(skip)]
     status_message: Option<String>,
+    #[serde(skip)]
+    share_url_dialog_open: bool,
+    #[serde(skip)]
+    share_url_input: String,
+    #[serde(skip)]
+    share_url_focus_pending: bool,
 }
 
 impl<'de> serde::Deserialize<'de> for TemplateApp {
@@ -169,6 +178,9 @@ impl Default for TemplateApp {
             import_bind: Bind::new(false),
             export_bind: Bind::new(false),
             status_message: None,
+            share_url_dialog_open: false,
+            share_url_input: String::new(),
+            share_url_focus_pending: false,
         }
     }
 }
@@ -248,8 +260,7 @@ impl TemplateApp {
         format!("#{hash}")
     }
 
-    fn apply_import(&mut self, text: &str) -> Result<(), crate::transfer::ImportError> {
-        let imported = crate::transfer::import_json(text)?;
+    fn apply_imported(&mut self, imported: Self) {
         self.schema_version = imported.schema_version;
         self.layout = imported.layout;
         self.selected = imported.selected;
@@ -260,7 +271,65 @@ impl TemplateApp {
         self.drag = None;
         self.frame_cache = FrameCache::default();
         self.status_message = Some("Plan imported".to_owned());
+    }
+
+    fn apply_import(&mut self, text: &str) -> Result<(), crate::transfer::ImportError> {
+        let imported = crate::transfer::import_json(text)?;
+        self.apply_imported(imported);
         Ok(())
+    }
+
+    fn import_share_url(&mut self, input: &str) {
+        let hash = input
+            .split_once('#')
+            .map(|(_, h)| h.trim())
+            .unwrap_or_else(|| input.trim());
+        match crate::transfer::decode_url_hash(hash) {
+            Ok(imported) => self.apply_imported(imported),
+            Err(err) => self.status_message = Some(format!("Import failed: {err}")),
+        }
+    }
+
+    fn share_url_dialog(&mut self, ctx: &egui::Context) {
+        let mut open = self.share_url_dialog_open;
+        let mut confirm = false;
+        let mut cancel = false;
+        egui::Window::new("Import share URL")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label("Paste a share URL or hash:");
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut self.share_url_input)
+                        .hint_text("https://…#… or #…")
+                        .desired_width(400.0),
+                );
+                if self.share_url_focus_pending {
+                    ui.memory_mut(|m| m.request_focus(response.id));
+                    self.share_url_focus_pending = false;
+                }
+                ui.horizontal(|ui| {
+                    if ui.button("Import").clicked() {
+                        confirm = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        cancel = true;
+                    }
+                });
+                if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    confirm = true;
+                }
+            });
+        if confirm {
+            let input = self.share_url_input.clone();
+            self.import_share_url(&input);
+            open = false;
+        }
+        if cancel {
+            open = false;
+        }
+        self.share_url_dialog_open = open;
     }
 
     fn handle_binds(&mut self) {
@@ -398,6 +467,12 @@ impl eframe::App for TemplateApp {
                         self.import_bind.request(import_file());
                         ui.close();
                     }
+                    if ui.button("Import share URL…").clicked() {
+                        self.share_url_input.clear();
+                        self.share_url_dialog_open = true;
+                        self.share_url_focus_pending = true;
+                        ui.close();
+                    }
                     if ui.button("Copy share URL").clicked() {
                         let url = self.share_url();
                         ui.ctx().copy_text(url);
@@ -426,6 +501,9 @@ impl eframe::App for TemplateApp {
         egui::CentralPanel::default().show(ui, |ui| {
             self.canvas_panel(ui);
         });
+        if self.share_url_dialog_open {
+            self.share_url_dialog(ui.ctx());
+        }
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
@@ -436,6 +514,45 @@ impl eframe::App for TemplateApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn import_share_url_applies_decoded_plan() {
+        let mut app = TemplateApp::default();
+        let id = app
+            .layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        app.selected = Selection::from([id].as_slice());
+        let hash = crate::transfer::encode_url_hash(&app);
+        let url = format!("https://example.com/app/#{hash}");
+
+        let mut fresh = TemplateApp::default();
+        fresh.import_share_url(&url);
+        assert_eq!(fresh.layout.len(), 1);
+        assert_eq!(fresh.selected.len(), 1);
+        assert_eq!(fresh.status_message.as_deref(), Some("Plan imported"));
+    }
+
+    #[test]
+    fn import_share_url_accepts_bare_hash() {
+        let mut app = TemplateApp::default();
+        app.layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        let hash = crate::transfer::encode_url_hash(&app);
+
+        let mut fresh = TemplateApp::default();
+        fresh.import_share_url(&hash);
+        assert_eq!(fresh.layout.len(), 1);
+    }
+
+    #[test]
+    fn import_share_url_reports_error_on_garbage() {
+        let mut fresh = TemplateApp::default();
+        fresh.import_share_url("not a hash");
+        assert!(fresh.status_message.is_some());
+        assert_eq!(fresh.layout.len(), 0);
+    }
 
     #[test]
     fn old_save_without_schema_version_migrates() {
