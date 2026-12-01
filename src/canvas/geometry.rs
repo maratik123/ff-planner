@@ -24,7 +24,7 @@ pub(crate) fn grid_dim(v: u32) -> i32 {
 
 /// Truncate a bounded grid coordinate to i32 (expects bounded values).
 #[expect(clippy::cast_possible_truncation, reason = "bounded grid coordinates")]
-pub(crate) fn to_i32(v: f32) -> i32 {
+pub(crate) fn clamp_to_i32(v: f32) -> i32 {
     v as i32
 }
 
@@ -45,8 +45,8 @@ pub(crate) fn screen_to_grid(rect: egui::Rect, pan: Vec2, zoom: f32, screen: Pos
     let cell = cell_size(zoom);
     let o = origin(rect, pan);
     TilePos {
-        x: to_i32(((screen.x - o.x) / cell).floor()),
-        y: to_i32(((screen.y - o.y) / cell).floor()),
+        x: clamp_to_i32(((screen.x - o.x) / cell).floor()),
+        y: clamp_to_i32(((screen.y - o.y) / cell).floor()),
     }
 }
 
@@ -100,8 +100,8 @@ impl DragState {
 /// Destination tile for a drag: the original position shifted by the pointer delta.
 pub(crate) fn drag_target_pos(orig_pos: TilePos, delta_px: Vec2, cell: f32) -> TilePos {
     TilePos {
-        x: orig_pos.x + to_i32((delta_px.x / cell).round()),
-        y: orig_pos.y + to_i32((delta_px.y / cell).round()),
+        x: orig_pos.x + clamp_to_i32((delta_px.x / cell).round()),
+        y: orig_pos.y + clamp_to_i32((delta_px.y / cell).round()),
     }
 }
 

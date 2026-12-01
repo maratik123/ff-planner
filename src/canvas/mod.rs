@@ -21,10 +21,10 @@ impl TemplateApp {
     fn paint_grid(&self, painter: &egui::Painter, rect: egui::Rect) {
         let o = origin(rect, self.pan);
         let cell = cell_size(self.zoom);
-        let start_gx = geometry::to_i32(((rect.min.x - o.x) / cell).floor());
-        let start_gy = geometry::to_i32(((rect.min.y - o.y) / cell).floor());
-        let end_gx = geometry::to_i32(((rect.max.x - o.x) / cell).ceil());
-        let end_gy = geometry::to_i32(((rect.max.y - o.y) / cell).ceil());
+        let start_gx = geometry::clamp_to_i32(((rect.min.x - o.x) / cell).floor());
+        let start_gy = geometry::clamp_to_i32(((rect.min.y - o.y) / cell).floor());
+        let end_gx = geometry::clamp_to_i32(((rect.max.x - o.x) / cell).ceil());
+        let end_gy = geometry::clamp_to_i32(((rect.max.y - o.y) / cell).ceil());
         let grid_color = Color32::from_gray(0x33);
         for gx in start_gx..=end_gx {
             let x = o.x + gx as f32 * cell;
