@@ -286,6 +286,28 @@ impl TemplateApp {
         format!("#{hash}")
     }
 
+    fn new_document(&mut self) {
+        let fresh = Self::default();
+        self.schema_version = fresh.schema_version;
+        self.layout = fresh.layout;
+        self.selected = fresh.selected;
+        self.palette_selection = fresh.palette_selection;
+        self.palette_search = fresh.palette_search;
+        self.palette_category_filter = fresh.palette_category_filter;
+        self.palette_sort = fresh.palette_sort;
+        self.palette_expanded = fresh.palette_expanded;
+        self.pan = fresh.pan;
+        self.zoom = fresh.zoom;
+        self.history = fresh.history;
+        self.drag = fresh.drag;
+        self.frame_cache = fresh.frame_cache;
+        self.status_message = Some("New plan".to_owned());
+        self.share_url_dialog_open = false;
+        self.share_url_input.clear();
+        self.share_url_focus_pending = false;
+        self.shortcuts_dialog_open = false;
+    }
+
     fn apply_imported(&mut self, imported: Self) {
         self.schema_version = imported.schema_version;
         self.layout = imported.layout;
@@ -567,6 +589,10 @@ impl eframe::App for TemplateApp {
         egui::Panel::top("file_menu").show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
                 ui.menu_button("File", |ui| {
+                    if ui.button("New").clicked() {
+                        self.new_document();
+                        ui.close();
+                    }
                     if ui.button("Export…").clicked() {
                         let json = crate::transfer::export_json(self);
                         self.export_bind.request(export_file(json));
@@ -587,6 +613,14 @@ impl eframe::App for TemplateApp {
                         ui.ctx().copy_text(url);
                         self.status_message = Some("Share URL copied to clipboard".to_owned());
                         ui.close();
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        ui.separator();
+                        if ui.button("Exit").clicked() {
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                            ui.close();
+                        }
                     }
                 });
                 ui.menu_button("Help", |ui| {
@@ -662,6 +696,27 @@ mod tests {
         let mut fresh = TemplateApp::default();
         fresh.import_share_url(&hash);
         assert_eq!(fresh.layout.len(), 1);
+    }
+
+    #[test]
+    fn new_document_resets_state() {
+        let mut app = TemplateApp::default();
+        app.layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        let id = app.layout.iter().next().expect("building").0;
+        app.selected = Selection::from([id].as_slice());
+        app.pan = egui::Vec2::new(10.0, 20.0);
+        app.zoom = 2.5;
+        app.status_message = Some("stale".to_owned());
+
+        app.new_document();
+
+        assert_eq!(app.layout.len(), 0);
+        assert!(app.selected.is_empty());
+        assert_eq!(app.pan, egui::Vec2::ZERO);
+        assert_eq!(app.zoom, 1.0);
+        assert_eq!(app.status_message.as_deref(), Some("New plan"));
     }
 
     #[test]
