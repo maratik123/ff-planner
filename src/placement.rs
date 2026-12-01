@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use slotmap::{SlotMap, new_key_type};
 
-use crate::buildings::{Rect, all};
+use crate::buildings::{Rect, all, dims_valid};
 use crate::spatial::{SpatialIndex, torus_cells};
 
 new_key_type! {
@@ -54,23 +54,13 @@ pub struct PlacedBuilding {
     pub rotation: Rotation,
 }
 
-fn rotation_dims(building_identifier: &str, rotation: Rotation) -> Option<Rect> {
+pub(crate) fn rotation_dims(building_identifier: &str, rotation: Rotation) -> Option<Rect> {
     let def = all().get(building_identifier)?;
     let dims = rotation.dimensions(def.grid);
-    if dims.width == 0 || dims.height == 0 {
+    if !dims_valid(dims) {
         return None;
     }
     Some(dims)
-}
-
-#[cfg(test)]
-pub(crate) fn candidate_cells(
-    building_identifier: &str,
-    pos: TilePos,
-    rotation: Rotation,
-) -> Option<Vec<TilePos>> {
-    let dims = rotation_dims(building_identifier, rotation)?;
-    Some(torus_cells(pos, dims))
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -257,6 +247,15 @@ impl Layout {
 mod tests {
     use super::*;
     use std::assert_matches;
+
+    fn candidate_cells(
+        building_identifier: &str,
+        pos: TilePos,
+        rotation: Rotation,
+    ) -> Option<Vec<TilePos>> {
+        let dims = rotation_dims(building_identifier, rotation)?;
+        Some(torus_cells(pos, dims))
+    }
 
     #[test]
     fn rotation_dimensions() {

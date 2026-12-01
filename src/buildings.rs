@@ -32,6 +32,10 @@ fn clamp_dim(v: f32) -> u32 {
     v.floor().clamp(0.0, u32::MAX as f32) as u32
 }
 
+pub(crate) fn dims_valid(dims: Rect) -> bool {
+    dims.width > 0 && dims.height > 0
+}
+
 impl<'de> Deserialize<'de> for Rect {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -290,6 +294,22 @@ mod tests {
         assert_eq!(p.alternatives, vec!["a".to_owned(), "b".to_owned()]);
         let p = Prerequisite::from_alternated("||");
         assert_eq!(p.alternatives, Vec::<String>::new());
+    }
+
+    #[test]
+    fn dims_valid_rejects_zero_dimensions() {
+        assert!(!dims_valid(Rect {
+            width: 0,
+            height: 3
+        }));
+        assert!(!dims_valid(Rect {
+            width: 3,
+            height: 0
+        }));
+        assert!(dims_valid(Rect {
+            width: 3,
+            height: 4
+        }));
     }
 
     #[test]

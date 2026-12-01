@@ -1,6 +1,6 @@
 use rstar::{AABB, Envelope as _};
 
-use crate::buildings::{Rect, all};
+use crate::buildings::Rect;
 use crate::placement::{InstanceId, Layout, Rotation, TilePos};
 
 /// One element of a drag/rotation session, with its local offset from the
@@ -89,10 +89,6 @@ fn element_aabbs(pos: TilePos, dims: Rect, out: &mut [AABB<[i32; 2]>; 4]) -> usi
     count
 }
 
-fn dims_valid(dims: Rect) -> bool {
-    dims.width > 0 && dims.height > 0
-}
-
 /// A rigid-body drag/rotation session for a group of buildings.
 ///
 /// The group rotates around the center of its bounding AABB (the pivot).
@@ -114,11 +110,7 @@ impl DragSession {
         let mut entries = Vec::with_capacity(ids.len());
         for &id in ids {
             let b = layout.get(id)?;
-            let def = all().get(&b.building_identifier)?;
-            let orig_dims = b.rotation.dimensions(def.grid);
-            if !dims_valid(orig_dims) {
-                return None;
-            }
+            let orig_dims = crate::placement::rotation_dims(&b.building_identifier, b.rotation)?;
             entries.push(SessionEntry {
                 instance_id: id,
                 orig_pos: b.pos,
@@ -572,22 +564,6 @@ mod tests {
         assert_eq!(bb.pos, orig_b);
         assert_eq!(ba.rotation, Rotation::Zero);
         assert_eq!(bb.rotation, Rotation::Zero);
-    }
-
-    #[test]
-    fn new_rejects_zero_dim_entry() {
-        assert!(!dims_valid(Rect {
-            width: 0,
-            height: 3
-        }));
-        assert!(!dims_valid(Rect {
-            width: 3,
-            height: 0
-        }));
-        assert!(dims_valid(Rect {
-            width: 3,
-            height: 4
-        }));
     }
 
     #[test]

@@ -35,13 +35,9 @@ fn overlap_issues(layout: &Layout) -> Vec<Issue> {
         ids.iter().enumerate().map(|(i, &id)| (id, i)).collect();
     let mut overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)> = Vec::new();
     for (i, (id, b)) in layout.iter().enumerate() {
-        let Some(def) = all().get(&b.building_identifier) else {
+        let Some(dims) = crate::placement::rotation_dims(&b.building_identifier, b.rotation) else {
             continue;
         };
-        let dims = b.rotation.dimensions(def.grid);
-        if dims.width == 0 || dims.height == 0 {
-            continue;
-        }
         for (other_id, cells) in layout.get_collisions(b.pos, dims) {
             // Report each pair once, from the later-processed side.
             let Some(&other_idx) = id_positions.get(&other_id) else {
@@ -177,11 +173,11 @@ mod tests {
             if !all().contains_key(&b.building_identifier) {
                 continue;
             }
-            let Some(cells) =
-                crate::placement::candidate_cells(&b.building_identifier, b.pos, b.rotation)
+            let Some(dims) = crate::placement::rotation_dims(&b.building_identifier, b.rotation)
             else {
                 continue;
             };
+            let cells = crate::spatial::torus_cells(b.pos, dims);
             for cell in cells.iter().copied() {
                 if let Some(other_id) = seen_cells.get(&cell) {
                     if *other_id != id {
