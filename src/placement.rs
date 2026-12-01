@@ -54,17 +54,22 @@ pub struct PlacedBuilding {
     pub rotation: Rotation,
 }
 
+fn rotation_dims(building_identifier: &str, rotation: Rotation) -> Option<Rect> {
+    let def = all().get(building_identifier)?;
+    let dims = rotation.dimensions(def.grid);
+    if dims.width == 0 || dims.height == 0 {
+        return None;
+    }
+    Some(dims)
+}
+
 #[cfg(test)]
 pub(crate) fn candidate_cells(
     building_identifier: &str,
     pos: TilePos,
     rotation: Rotation,
 ) -> Option<Vec<TilePos>> {
-    let def = all().get(building_identifier)?;
-    let dims = rotation.dimensions(def.grid);
-    if dims.width == 0 || dims.height == 0 {
-        return None;
-    }
+    let dims = rotation_dims(building_identifier, rotation)?;
     Some(torus_cells(pos, dims))
 }
 
@@ -136,13 +141,9 @@ impl Layout {
         rotation: Rotation,
         ignore: &std::collections::HashSet<InstanceId>,
     ) -> bool {
-        let Some(def) = all().get(building_identifier) else {
+        let Some(dims) = rotation_dims(building_identifier, rotation) else {
             return false;
         };
-        let dims = rotation.dimensions(def.grid);
-        if dims.width == 0 || dims.height == 0 {
-            return false;
-        }
         self.get_collisions(pos, dims)
             .iter()
             .all(|(id, _)| ignore.contains(id))
