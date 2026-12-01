@@ -77,56 +77,6 @@ fn overlap_issues(layout: &Layout) -> Vec<Issue> {
         .collect()
 }
 
-#[cfg(test)]
-fn overlap_issues_reference(layout: &Layout) -> Vec<Issue> {
-    let mut seen_cells: HashMap<TilePos, InstanceId> = HashMap::new();
-    let mut overlap_cells: HashMap<(InstanceId, InstanceId), Vec<TilePos>> = HashMap::new();
-    for (id, b) in layout.iter() {
-        if !all().contains_key(&b.building_identifier) {
-            continue;
-        }
-        let Some(cells) = crate::placement::Layout::occupied_cells(b) else {
-            continue;
-        };
-        for cell in cells.iter().copied() {
-            if let Some(other_id) = seen_cells.get(&cell) {
-                if *other_id != id {
-                    overlap_cells.entry((id, *other_id)).or_default().push(cell);
-                }
-            } else {
-                seen_cells.insert(cell, id);
-            }
-        }
-    }
-    let mut overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)> = overlap_cells
-        .into_iter()
-        .map(|((id, other), mut cells)| {
-            cells.sort_by_key(|c| (c.y, c.x));
-            (id, other, cells)
-        })
-        .collect();
-    overlap_pairs.sort_by_key(|(id, other, _)| (*id, *other));
-    overlap_pairs
-        .into_iter()
-        .map(|(id, other, cells)| {
-            let cell_list = cells
-                .iter()
-                .map(|c| format!("({}, {})", c.x, c.y))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let other_desc = layout
-                .get(other)
-                .map(|b| format!("{} at ({}, {})", b.building_identifier, b.pos.x, b.pos.y))
-                .unwrap_or_else(|| "unknown".to_owned());
-            Issue {
-                kind: IssueKind::Overlap,
-                instance_id: id,
-                detail: format!("cells {cell_list} also used by {other_desc}"),
-            }
-        })
-        .collect()
-}
-
 fn prereq_issues(layout: &Layout, identifiers: &HashSet<String>) -> Vec<Issue> {
     let mut issues = Vec::new();
     for (id, b) in layout.iter() {
@@ -220,6 +170,55 @@ pub fn validate_layout(layout: &Layout) -> Vec<Issue> {
 
 #[cfg(test)]
 mod tests {
+    fn overlap_issues_reference(layout: &Layout) -> Vec<Issue> {
+        let mut seen_cells: HashMap<TilePos, InstanceId> = HashMap::new();
+        let mut overlap_cells: HashMap<(InstanceId, InstanceId), Vec<TilePos>> = HashMap::new();
+        for (id, b) in layout.iter() {
+            if !all().contains_key(&b.building_identifier) {
+                continue;
+            }
+            let Some(cells) = crate::placement::Layout::occupied_cells(b) else {
+                continue;
+            };
+            for cell in cells.iter().copied() {
+                if let Some(other_id) = seen_cells.get(&cell) {
+                    if *other_id != id {
+                        overlap_cells.entry((id, *other_id)).or_default().push(cell);
+                    }
+                } else {
+                    seen_cells.insert(cell, id);
+                }
+            }
+        }
+        let mut overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)> = overlap_cells
+            .into_iter()
+            .map(|((id, other), mut cells)| {
+                cells.sort_by_key(|c| (c.y, c.x));
+                (id, other, cells)
+            })
+            .collect();
+        overlap_pairs.sort_by_key(|(id, other, _)| (*id, *other));
+        overlap_pairs
+            .into_iter()
+            .map(|(id, other, cells)| {
+                let cell_list = cells
+                    .iter()
+                    .map(|c| format!("({}, {})", c.x, c.y))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let other_desc = layout
+                    .get(other)
+                    .map(|b| format!("{} at ({}, {})", b.building_identifier, b.pos.x, b.pos.y))
+                    .unwrap_or_else(|| "unknown".to_owned());
+                Issue {
+                    kind: IssueKind::Overlap,
+                    instance_id: id,
+                    detail: format!("cells {cell_list} also used by {other_desc}"),
+                }
+            })
+            .collect()
+    }
+
     use super::*;
     use crate::buildings::all;
     use crate::placement::{PlacedBuilding, Rotation};
