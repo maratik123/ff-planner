@@ -65,16 +65,7 @@ pub(crate) fn candidate_cells(
     if dims.width == 0 || dims.height == 0 {
         return None;
     }
-    let mut cells = Vec::new();
-    for dy in 0..dims.height {
-        for dx in 0..dims.width {
-            cells.push(TilePos {
-                x: pos.x.wrapping_add(dx.cast_signed()),
-                y: pos.y.wrapping_add(dy.cast_signed()),
-            });
-        }
-    }
-    Some(cells)
+    Some(torus_cells(pos, dims))
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
