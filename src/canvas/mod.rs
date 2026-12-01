@@ -1,11 +1,10 @@
 mod geometry;
 
 use egui::{Color32, CornerRadius, Pos2, Stroke, Vec2, vec2};
-use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use crate::app::TemplateApp;
-use crate::buildings::BUILDING_DEFS;
+use crate::buildings::building_def;
 use crate::history::Command;
 use crate::panels::category_color;
 use crate::placement::{InstanceId, PlacedBuilding, Rotation, TilePos};
@@ -44,14 +43,13 @@ impl TemplateApp {
     }
 
     fn paint_buildings(&self, painter: &egui::Painter, rect: egui::Rect) {
-        let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
         let highlight = self.selected.iter().find_map(|&id| {
             let b = self.layout.get(id)?;
-            let def = building_defs.get(&b.building_identifier)?;
+            let def = building_def(&b.building_identifier)?;
             Some((def.category, def.highlight_similar_buildings_on_select))
         });
         for (id, b) in self.layout.iter() {
-            let Some(def) = building_defs.get(&b.building_identifier) else {
+            let Some(def) = building_def(&b.building_identifier) else {
                 continue;
             };
             self.paint_one_building(painter, rect, id, b, def, highlight);
@@ -192,7 +190,7 @@ impl TemplateApp {
         let Some(sel) = self.palette_selection.clone() else {
             return;
         };
-        let Some(def) = BUILDING_DEFS.get(&sel) else {
+        let Some(def) = building_def(&sel) else {
             return;
         };
         let place = TilePos {
@@ -343,7 +341,7 @@ impl TemplateApp {
             dims.width.get(),
             dims.height.get()
         );
-        if let Some(def) = BUILDING_DEFS.get(&b.building_identifier) {
+        if let Some(def) = building_def(&b.building_identifier) {
             write!(text, "\nWork: {}", def.work_required_to_construct)
                 .expect("write to String is infallible");
             if !def.materials.is_empty() {

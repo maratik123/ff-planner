@@ -3,7 +3,7 @@
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 
 use crate::app::{CURRENT_SCHEMA_VERSION, TemplateApp};
-use crate::buildings::BUILDING_DEFS;
+use crate::buildings::building_def;
 
 /// Maximum size of a compressed URL-hash blob (before decompression).
 pub const MAX_COMPRESSED_BYTES: usize = 16 * 1024;
@@ -60,7 +60,7 @@ pub fn import_json(input: &str) -> Result<TemplateApp, ImportError> {
         .layout
         .iter()
         .filter_map(|(_, b)| {
-            if BUILDING_DEFS.contains_key(&b.building_identifier) {
+            if building_def(&b.building_identifier).is_some() {
                 None
             } else {
                 Some(b.building_identifier.clone())

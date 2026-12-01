@@ -296,6 +296,11 @@ pub static BUILDING_DEFS: LazyLock<HashMap<String, Building>> = LazyLock::new(||
     })
 });
 
+/// Look up a building definition by identifier.
+pub(crate) fn building_def(id: &str) -> Option<&'static Building> {
+    BUILDING_DEFS.get(id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -407,7 +412,7 @@ mod tests {
 
     #[test]
     fn known_building_decodes_correctly() {
-        let building = BUILDING_DEFS.get("Academy").expect("Academy must exist");
+        let building = building_def("Academy").expect("Academy must exist");
         assert_eq!(building.category, Category::AmenitiesAndServices);
         assert_eq!(building.build_group, BuildGroup::Building);
         assert_eq!(

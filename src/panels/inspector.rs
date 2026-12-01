@@ -1,6 +1,6 @@
 use super::category_color;
 use crate::app::TemplateApp;
-use crate::buildings::BUILDING_DEFS;
+use crate::buildings::building_def;
 use crate::history::Command;
 use crate::validation::IssueKind;
 
@@ -25,8 +25,8 @@ impl TemplateApp {
     )> {
         let id = *self.selected.last()?;
         let b = self.layout.get(id)?;
-        BUILDING_DEFS
-            .contains_key(&b.building_identifier)
+        building_def(&b.building_identifier)
+            .is_some()
             .then_some((id, b))
     }
 
@@ -58,7 +58,7 @@ impl TemplateApp {
                 self.selected.clear();
             }
         } else if let Some((id, b)) = self.single_selected_building() {
-            if let Some(def) = BUILDING_DEFS.get(&b.building_identifier) {
+            if let Some(def) = building_def(&b.building_identifier) {
                 let dims = b.rotation.dimensions(def.grid);
                 ui.horizontal(|ui| {
                     ui.colored_label(category_color(def.category), "■");
@@ -78,7 +78,7 @@ impl TemplateApp {
                 ));
                 ui.separator();
                 ui.strong("Требуется");
-                let reqs = crate::hierarchy::direct_prerequisites(def);
+                let reqs = crate::hierarchy::direct_prerequisites(&b.building_identifier);
                 if reqs.is_empty() {
                     ui.label("—");
                 } else {

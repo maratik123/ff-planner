@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::hash::{Hash as _, Hasher as _};
 
-use crate::buildings::{BUILDING_DEFS, Category};
+use crate::buildings::{Category, building_def};
 use crate::placement::Layout;
 use crate::validation::{Issue, validate_layout};
 
@@ -56,9 +56,8 @@ fn sum_materials(
     pick: fn(&crate::buildings::Building) -> &HashMap<String, u32>,
 ) -> Vec<(String, u32)> {
     let mut totals: HashMap<String, u32> = HashMap::new();
-    let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
     for (_, b) in layout.iter() {
-        if let Some(def) = building_defs.get(&b.building_identifier) {
+        if let Some(def) = building_def(&b.building_identifier) {
             for (item, qty) in pick(def) {
                 *totals.entry(item.clone()).or_insert(0) += qty;
             }
@@ -77,9 +76,8 @@ fn compute_stats(layout: &Layout) -> Stats {
     let mut total_gold_relocate = 0u32;
     let mut total_builders = 0u32;
     let mut total_workers = 0u32;
-    let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
     for (_, b) in layout.iter() {
-        if let Some(def) = building_defs.get(&b.building_identifier) {
+        if let Some(def) = building_def(&b.building_identifier) {
             let dims = b.rotation.dimensions(def.grid);
             *by_category.entry(def.category).or_insert(0) += 1;
             total += 1;

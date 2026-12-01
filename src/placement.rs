@@ -1,8 +1,7 @@
-use crate::buildings::{BUILDING_DEFS, Rect};
+use crate::buildings::{Rect, building_def};
 use crate::spatial::{SpatialIndex, torus_cells};
 use serde::{Deserialize, Serialize};
 use slotmap::{SlotMap, new_key_type};
-use std::collections::HashMap;
 use std::ops::{Add, AddAssign, Sub, SubAssign};
 
 new_key_type! {
@@ -107,7 +106,7 @@ pub struct PlacedBuilding {
 }
 
 pub(crate) fn rotation_dims(building_identifier: &str, rotation: Rotation) -> Option<Rect> {
-    let def = BUILDING_DEFS.get(building_identifier)?;
+    let def = building_def(building_identifier)?;
     Some(rotation.dimensions(def.grid))
 }
 
@@ -256,13 +255,12 @@ impl Layout {
 
     pub fn get_collisions(&self, pos: TilePos, dims: Rect) -> Vec<(InstanceId, Vec<TilePos>)> {
         let candidate_cells = torus_cells(pos, dims);
-        let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
         self.spatial
             .get_collisions(pos, dims)
             .into_iter()
             .filter_map(|id| {
                 let building = self.get(id)?;
-                let def = building_defs.get(&building.building_identifier)?;
+                let def = building_def(&building.building_identifier)?;
                 let occupied: std::collections::HashSet<TilePos> =
                     torus_cells(building.pos, building.rotation.dimensions(def.grid))
                         .into_iter()
