@@ -125,6 +125,7 @@ pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> 
 mod tests {
     use super::*;
     use crate::placement::{Layout, Rotation, TilePos};
+    use std::assert_matches;
 
     fn add_two() -> (Layout, InstanceId, InstanceId) {
         let mut layout = Layout::default();
@@ -147,7 +148,7 @@ mod tests {
         assert!(toggle_selection(&mut sel, id));
         assert!(sel.contains(&id));
         assert!(!toggle_selection(&mut sel, id));
-        assert!(sel.is_empty(), "selection should be empty");
+        assert_eq!(sel, Selection::new(), "selection should be empty");
     }
 
     #[test]
@@ -260,7 +261,7 @@ mod tests {
     #[test]
     fn batch_delete_empty_when_no_ids() {
         let layout = Layout::default();
-        assert!(batch_delete(&layout, &Selection::new()).is_none());
+        assert_matches!(batch_delete(&layout, &Selection::new()), None);
     }
 
     #[test]
@@ -298,14 +299,20 @@ mod tests {
     fn batch_rotate_none_when_rotated_would_overlap() {
         let (layout, id) = manual_layout_with_overlap();
         // Rotated id=0 spans x 0..3, y 0..5 — overlaps id=1 (x 2..7, y 0..4).
-        assert!(batch_rotate(&layout, &Selection::from([id].as_slice())).is_none());
+        assert_matches!(
+            batch_rotate(&layout, &Selection::from([id].as_slice())),
+            None
+        );
     }
 
     #[test]
     fn batch_rotate_none_for_missing_id() {
         let (layout, a, _) = add_two();
         let missing = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
-        assert!(batch_rotate(&layout, &Selection::from([a, missing].as_slice())).is_none());
+        assert_matches!(
+            batch_rotate(&layout, &Selection::from([a, missing].as_slice())),
+            None
+        );
     }
 
     #[test]

@@ -189,6 +189,7 @@ pub(crate) fn hit_building(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::assert_matches;
 
     fn entry(id: InstanceId, x: i32, y: i32) -> DragEntry {
         DragEntry {
@@ -272,7 +273,7 @@ mod tests {
             .expect("add valid");
         let mut d = drag_with(&layout, vec![entry(id, 0, 5)]);
         d.delta = TilePos { x: 2, y: -3 }; // lands inside first building
-        assert!(pending_move(&layout, &mut d).is_none());
+        assert_matches!(pending_move(&layout, &mut d), None);
     }
 
     #[test]
@@ -282,7 +283,7 @@ mod tests {
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add valid");
         let mut d = drag_with(&layout, vec![entry(id, 0, 0)]);
-        assert!(pending_move(&layout, &mut d).is_none());
+        assert_matches!(pending_move(&layout, &mut d), None);
     }
 
     #[test]

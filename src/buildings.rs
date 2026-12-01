@@ -434,14 +434,15 @@ mod tests {
 #[cfg(test)]
 mod panic_tests {
     use super::*;
+    use std::assert_matches;
 
     #[test]
     fn parse_dump_returns_none_on_bad_json() {
-        assert!(parse_dump("not json").is_none());
+        assert_matches!(parse_dump("not json"), None);
     }
 
     #[test]
     fn parse_dump_returns_some_on_valid_json() {
-        assert!(parse_dump(RAW).is_some());
+        assert_matches!(parse_dump(RAW), Some(_));
     }
 }

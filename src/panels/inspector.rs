@@ -147,13 +147,14 @@ mod tests {
     use super::*;
     use crate::placement::{Rotation, TilePos};
     use crate::selection::Selection;
+    use std::assert_matches;
 
     #[test]
     fn single_selected_building_none_when_missing() {
         let mut app = TemplateApp::default();
         let missing = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
         app.selected = Selection::from([missing].as_slice());
-        assert!(app.single_selected_building().is_none());
+        assert_matches!(app.single_selected_building(), None);
     }
 
     #[test]
@@ -164,7 +165,7 @@ mod tests {
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add valid");
         app.selected = Selection::from([id].as_slice()); // selection set after layout mutation
-        assert!(app.single_selected_building().is_some());
+        assert_matches!(app.single_selected_building(), Some(_));
     }
 
     #[test]
@@ -187,6 +188,6 @@ mod tests {
     #[test]
     fn single_selected_building_none_when_empty() {
         let app = TemplateApp::default();
-        assert!(app.single_selected_building().is_none());
+        assert_matches!(app.single_selected_building(), None);
     }
 }

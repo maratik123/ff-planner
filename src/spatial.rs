@@ -371,7 +371,7 @@ mod tests {
                 height: 2,
             },
         );
-        assert!(aabbs.is_empty(), "expected no AABBs");
+        assert_eq!(aabbs, [], "expected no AABBs");
     }
 
     #[test]

@@ -215,6 +215,7 @@ impl LayoutHistory {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::assert_matches;
 
     #[test]
     fn exec_add_undo_redo() {
@@ -227,9 +228,9 @@ mod tests {
         };
         h.exec(Command::Add { placed, id: None }, &mut layout);
         assert_eq!(layout.len(), 1);
-        assert!(h.undo(&mut layout).is_some());
+        assert_matches!(h.undo(&mut layout), Some(_));
         assert_eq!(layout.len(), 0);
-        assert!(h.redo(&mut layout).is_some());
+        assert_matches!(h.redo(&mut layout), Some(_));
         assert_eq!(layout.len(), 1);
         assert_eq!(
             layout
@@ -252,8 +253,8 @@ mod tests {
             rotation: Rotation::Zero,
         };
         h.exec(Command::Add { placed, id: None }, &mut layout);
-        assert!(h.undo(&mut layout).is_some());
-        assert!(h.redo(&mut layout).is_some());
+        assert_matches!(h.undo(&mut layout), Some(_));
+        assert_matches!(h.redo(&mut layout), Some(_));
         assert_eq!(layout.len(), 1);
         assert_eq!(
             layout
@@ -276,8 +277,8 @@ mod tests {
             rotation: Rotation::Zero,
         };
         h.exec(Command::Add { placed, id: None }, &mut layout);
-        assert!(h.undo(&mut layout).is_some());
-        assert!(h.redo(&mut layout).is_some());
+        assert_matches!(h.undo(&mut layout), Some(_));
+        assert_matches!(h.redo(&mut layout), Some(_));
         let new_id = layout.iter().next().expect("one building").0;
         h.exec(
             Command::Move {
@@ -325,10 +326,10 @@ mod tests {
             &mut layout,
         );
         assert_eq!(layout.len(), 0);
-        assert!(h.undo(&mut layout).is_some());
+        assert_matches!(h.undo(&mut layout), Some(_));
         assert_eq!(layout.len(), 1);
         assert_eq!(layout.iter().next().expect("one building").1, &placed);
-        assert!(h.redo(&mut layout).is_some());
+        assert_matches!(h.redo(&mut layout), Some(_));
         assert_eq!(layout.len(), 0);
     }
 
@@ -341,11 +342,11 @@ mod tests {
         let placed = layout.get(id).cloned().expect("unwrap");
         let mut h = LayoutHistory::default();
         h.exec(Command::Remove { placed, id }, &mut layout);
-        assert!(layout.get(id).is_none());
-        assert!(h.undo(&mut layout).is_some());
+        assert_matches!(layout.get(id), None);
+        assert_matches!(h.undo(&mut layout), Some(_));
         assert_eq!(layout.len(), 1);
-        assert!(h.redo(&mut layout).is_some());
-        assert!(layout.get(id).is_none());
+        assert_matches!(h.redo(&mut layout), Some(_));
+        assert_matches!(layout.get(id), None);
     }
 
     #[test]
@@ -363,7 +364,7 @@ mod tests {
             },
             &mut layout,
         );
-        assert!(h.undo(&mut layout).is_some());
+        assert_matches!(h.undo(&mut layout), Some(_));
         assert_eq!(layout.len(), 1);
         let new_id = layout.iter().next().expect("one building").0;
         // A subsequent Move should find the re-created building.
@@ -381,7 +382,7 @@ mod tests {
             layout.get(new_id).expect("building").pos,
             TilePos { x: 5, y: 5 }
         );
-        assert!(h.undo(&mut layout).is_some());
+        assert_matches!(h.undo(&mut layout), Some(_));
         assert_eq!(
             layout.get(new_id).expect("building").pos,
             TilePos { x: 0, y: 0 }
@@ -406,9 +407,9 @@ mod tests {
             &mut layout,
         );
         assert_eq!(layout.get(id).expect("unwrap").rotation, Rotation::R90);
-        assert!(h.undo(&mut layout).is_some());
+        assert_matches!(h.undo(&mut layout), Some(_));
         assert_eq!(layout.get(id).expect("unwrap").rotation, Rotation::Zero);
-        assert!(h.redo(&mut layout).is_some());
+        assert_matches!(h.redo(&mut layout), Some(_));
         assert_eq!(layout.get(id).expect("unwrap").rotation, Rotation::R90);
     }
 
@@ -430,9 +431,9 @@ mod tests {
             &mut layout,
         );
         assert_eq!(layout.get(id).expect("unwrap").pos, TilePos { x: 5, y: 5 });
-        assert!(h.undo(&mut layout).is_some());
+        assert_matches!(h.undo(&mut layout), Some(_));
         assert_eq!(layout.get(id).expect("unwrap").pos, TilePos { x: 0, y: 0 });
-        assert!(h.redo(&mut layout).is_some());
+        assert_matches!(h.redo(&mut layout), Some(_));
         assert_eq!(layout.get(id).expect("unwrap").pos, TilePos { x: 5, y: 5 });
     }
 
@@ -456,11 +457,11 @@ mod tests {
         let b = layout.get(id).expect("unwrap");
         assert_eq!(b.pos, TilePos { x: 5, y: 5 });
         assert_eq!(b.rotation, Rotation::R90);
-        assert!(h.undo(&mut layout).is_some());
+        assert_matches!(h.undo(&mut layout), Some(_));
         let b = layout.get(id).expect("unwrap");
         assert_eq!(b.pos, TilePos { x: 0, y: 0 });
         assert_eq!(b.rotation, Rotation::Zero);
-        assert!(h.redo(&mut layout).is_some());
+        assert_matches!(h.redo(&mut layout), Some(_));
         let b = layout.get(id).expect("unwrap");
         assert_eq!(b.pos, TilePos { x: 5, y: 5 });
         assert_eq!(b.rotation, Rotation::R90);
@@ -483,7 +484,7 @@ mod tests {
             },
             &mut layout,
         );
-        assert!(h.undo(&mut layout).is_some());
+        assert_matches!(h.undo(&mut layout), Some(_));
         assert_ne!(h.redo, []);
         h.exec(
             Command::Move {
@@ -632,7 +633,7 @@ mod tests {
             }
         }
         // The redone Add is present with the fresh id.
-        assert!(layout.get(new_id).is_some());
+        assert_matches!(layout.get(new_id), Some(_));
     }
 
     #[test]
@@ -666,10 +667,10 @@ mod tests {
         );
         assert_eq!(layout.get(id_a).expect("a").rotation, Rotation::R90);
         assert_eq!(layout.get(id_b).expect("b").rotation, Rotation::R90);
-        assert!(h.undo(&mut layout).is_some());
+        assert_matches!(h.undo(&mut layout), Some(_));
         assert_eq!(layout.get(id_a).expect("a").rotation, Rotation::Zero);
         assert_eq!(layout.get(id_b).expect("b").rotation, Rotation::Zero);
-        assert!(h.redo(&mut layout).is_some());
+        assert_matches!(h.redo(&mut layout), Some(_));
         assert_eq!(layout.get(id_a).expect("a").rotation, Rotation::R90);
         assert_eq!(layout.get(id_b).expect("b").rotation, Rotation::R90);
     }
@@ -709,11 +710,11 @@ mod failure_tests {
             rotation: Rotation::Zero,
         };
         h.exec(Command::Add { placed, id: None }, &mut layout);
-        assert!(h.undo(&mut layout).is_some());
+        assert_matches!(h.undo(&mut layout), Some(_));
         layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("occupy");
-        assert!(h.redo(&mut layout).is_none());
+        assert_matches!(h.redo(&mut layout), None);
         assert_eq!(h.undo, []);
         assert_ne!(h.redo, []);
         assert_eq!(layout.len(), 1);
@@ -744,7 +745,7 @@ mod failure_tests {
         };
         h.exec(Command::Add { placed, id: None }, &mut layout);
         let old_id = layout.iter().next().expect("one building").0;
-        assert!(h.undo(&mut layout).is_some());
+        assert_matches!(h.undo(&mut layout), Some(_));
         let remaps = h.redo(&mut layout).expect("remaps");
         let new_id = layout.iter().next().expect("one building").0;
         assert_eq!(remaps, vec![(old_id, new_id)]);

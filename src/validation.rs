@@ -224,6 +224,7 @@ mod tests {
     use super::*;
     use crate::buildings::all;
     use crate::placement::{PlacedBuilding, Rotation};
+    use std::assert_matches;
 
     fn add(layout: &mut Layout, identifier: &str, x: i32, y: i32) -> InstanceId {
         layout
@@ -416,11 +417,11 @@ mod tests {
     #[test]
     fn defs_used_in_tests_exist() {
         let all = all();
-        assert!(all.get("Academy").is_some());
-        assert!(all.get("School").is_some());
-        assert!(all.get("TownCenter_Tier2").is_some());
-        assert!(all.get("Barn").is_some());
-        assert!(all.get("Cheesemaker").is_some());
-        assert!(all.get("TownCenter").is_some());
+        assert_matches!(all.get("Academy"), Some(_));
+        assert_matches!(all.get("School"), Some(_));
+        assert_matches!(all.get("TownCenter_Tier2"), Some(_));
+        assert_matches!(all.get("Barn"), Some(_));
+        assert_matches!(all.get("Cheesemaker"), Some(_));
+        assert_matches!(all.get("TownCenter"), Some(_));
     }
 }

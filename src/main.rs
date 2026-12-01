@@ -104,10 +104,11 @@ fn main() {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::load_icon;
+    use std::assert_matches;
 
     #[test]
     fn embedded_icon_loads() {
-        assert!(load_icon().is_some());
+        assert_matches!(load_icon(), Some(_));
     }
 }
 

@@ -264,6 +264,7 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::assert_matches;
 
     #[test]
     fn rotation_dimensions() {
@@ -325,7 +326,7 @@ mod tests {
             pos: TilePos { x: 0, y: 0 },
             rotation: Rotation::Zero,
         };
-        assert!(occupied_cells(&b).is_none());
+        assert_matches!(occupied_cells(&b), None);
     }
 
     #[test]
@@ -353,10 +354,9 @@ mod tests {
         layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
-        assert!(
-            layout
-                .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
-                .is_none()
+        assert_matches!(
+            layout.add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero),
+            None
         );
         assert_eq!(layout.len(), 1);
     }
@@ -368,7 +368,7 @@ mod tests {
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
         assert!(layout.remove(id));
-        assert!(layout.get(id).is_none());
+        assert_matches!(layout.get(id), None);
         assert!(!layout.remove(id));
     }
 
@@ -383,7 +383,7 @@ mod tests {
         let _new = layout
             .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
             .expect("add");
-        assert!(layout.get(id).is_none(), "stale key must not resolve");
+        assert_matches!(layout.get(id), None, "stale key must not resolve");
     }
 
     #[test]
@@ -431,8 +431,9 @@ mod tests {
 
     #[test]
     fn candidate_cells_unknown_identifier_returns_none() {
-        assert!(
-            candidate_cells("NoSuchBuilding", TilePos { x: 0, y: 0 }, Rotation::Zero).is_none()
+        assert_matches!(
+            candidate_cells("NoSuchBuilding", TilePos { x: 0, y: 0 }, Rotation::Zero),
+            None
         );
     }
 
