@@ -97,10 +97,45 @@ pub(crate) fn batch_delete(layout: &Layout, ids: &Selection) -> Option<Command> 
 pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> {
     let id_vec: Vec<InstanceId> = ids.iter().copied().collect();
     let mut session = DragSession::new(layout, &id_vec)?;
-    if !session.batch_rotate_preview(layout, Rotation::R90) {
+    let preview_ok = session.batch_rotate_preview(layout, Rotation::R90);
+    if !preview_ok {
         return None;
     }
     let targets = session.rotate_targets(Rotation::R90);
+    build_batch_move_command(layout, &id_vec, preview_ok, targets)
+}
+
+/// Build a single Batch command moving every selected building by `delta`.
+/// Returns None if anything fails (missing building or any placement would
+/// overlap another building or another selected building).
+pub(crate) fn batch_move(layout: &Layout, ids: &Selection, delta: TilePos) -> Option<Command> {
+    let id_vec: Vec<InstanceId> = ids.iter().copied().collect();
+    let mut session = DragSession::new(layout, &id_vec)?;
+    let preview_ok = session.batch_move_preview(layout, delta, Rotation::Zero);
+    if !preview_ok {
+        return None;
+    }
+    let mut targets = Vec::new();
+    for &id in &id_vec {
+        let b = layout.get(id)?;
+        let (pos, _dims) = session.target_pos_for(id, Rotation::Zero, delta)?;
+        targets.push((id, pos, b.rotation));
+    }
+    build_batch_move_command(layout, &id_vec, preview_ok, targets)
+}
+
+/// Shared tail of the batch builders: turn `targets` into a single Batch
+/// command of Moves, skipping no-ops. Returns None if the preview failed or
+/// no move is needed.
+fn build_batch_move_command(
+    layout: &Layout,
+    _ids: &[InstanceId],
+    preview_ok: bool,
+    targets: Vec<(InstanceId, TilePos, Rotation)>,
+) -> Option<Command> {
+    if !preview_ok {
+        return None;
+    }
     let mut cmds = Vec::new();
     for (id, pos, rotation) in targets {
         let b = layout.get(id)?;
@@ -111,36 +146,6 @@ pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> 
                 to: pos,
                 from_rotation: b.rotation,
                 to_rotation: rotation,
-            });
-        }
-    }
-    if cmds.is_empty() {
-        None
-    } else {
-        Some(Command::Batch(cmds))
-    }
-}
-
-/// Build a single Batch command moving every selected building by `delta`.
-/// Returns None if anything fails (missing building or any placement would
-/// overlap another building or another selected building).
-pub(crate) fn batch_move(layout: &Layout, ids: &Selection, delta: TilePos) -> Option<Command> {
-    let id_vec: Vec<InstanceId> = ids.iter().copied().collect();
-    let mut session = DragSession::new(layout, &id_vec)?;
-    if !session.batch_move_preview(layout, delta, Rotation::Zero) {
-        return None;
-    }
-    let mut cmds = Vec::new();
-    for &id in &id_vec {
-        let b = layout.get(id)?;
-        let (pos, _dims) = session.target_pos_for(id, Rotation::Zero, delta)?;
-        if pos != b.pos {
-            cmds.push(Command::Move {
-                instance_id: id,
-                from: b.pos,
-                to: pos,
-                from_rotation: b.rotation,
-                to_rotation: b.rotation,
             });
         }
     }
