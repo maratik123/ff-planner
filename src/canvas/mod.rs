@@ -2,6 +2,7 @@ mod geometry;
 
 use egui::{Color32, CornerRadius, Pos2, Stroke, Vec2, vec2};
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 use crate::app::TemplateApp;
 use crate::buildings::BUILDING_DEFS;
@@ -65,6 +66,11 @@ impl TemplateApp {
 
     fn paint_buildings(&self, painter: &egui::Painter, rect: egui::Rect) {
         let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
+        let highlight = self.selected.iter().find_map(|&id| {
+            let b = self.layout.get(id)?;
+            let def = building_defs.get(&b.building_identifier)?;
+            Some((def.category, def.highlight_similar_buildings_on_select))
+        });
         for (id, b) in self.layout.iter() {
             let Some(def) = building_defs.get(&b.building_identifier) else {
                 continue;
@@ -80,6 +86,22 @@ impl TemplateApp {
                 color = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0x55);
             }
             let selected = self.selected.contains(&id);
+            if let Some((cat, strong)) = highlight
+                && !selected
+                && def.category == cat
+            {
+                let stroke = if strong {
+                    Color32::from_rgb(0xff, 0xd0, 0x40)
+                } else {
+                    Color32::from_rgb(0x8a, 0x78, 0x30)
+                };
+                painter.rect_stroke(
+                    br,
+                    CornerRadius::ZERO,
+                    Stroke::new(2.0, stroke),
+                    egui::StrokeKind::Inside,
+                );
+            }
             painter.rect_filled(br, CornerRadius::ZERO, color);
             painter.rect_stroke(
                 br,
@@ -368,12 +390,27 @@ impl TemplateApp {
             && let Some(dims) = crate::placement::rotation_dims(&b.building_identifier, b.rotation)
         {
             let building_rect = building_rect(rect, self.pan, self.zoom, b, dims);
-            let text = format!(
+            let mut text = format!(
                 "{} — {}×{}",
                 b.building_identifier,
                 dims.width.get(),
                 dims.height.get()
             );
+            if let Some(def) = BUILDING_DEFS.get(&b.building_identifier) {
+                write!(text, "\nWork: {}", def.work_required_to_construct)
+                    .expect("write to String is infallible");
+                if !def.materials.is_empty() {
+                    let mut mats: Vec<(&String, &u32)> = def.materials.iter().collect();
+                    mats.sort_by(|a, b| a.0.cmp(b.0));
+                    let list: Vec<String> = mats
+                        .iter()
+                        .take(5)
+                        .map(|(k, v)| format!("{k}×{v}"))
+                        .collect();
+                    write!(text, "\nMaterials: {}", list.join(", "))
+                        .expect("write to String is infallible");
+                }
+            }
             let hover_resp = ui.interact(
                 building_rect,
                 ui.scope_id().with(("building_tooltip", id)),

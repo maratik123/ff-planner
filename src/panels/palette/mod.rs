@@ -3,6 +3,7 @@ pub(crate) mod filter;
 use crate::app::TemplateApp;
 use crate::buildings::{Building, Category};
 use filter::{PaletteFilter, PaletteSort};
+use std::fmt::Write as _;
 
 impl TemplateApp {
     pub(crate) fn palette_panel(&mut self, ui: &mut egui::Ui) {
@@ -95,7 +96,23 @@ impl TemplateApp {
             building.grid.height.get()
         );
         let btn = egui::Button::new(format!("{id}  {size}")).selected(is_selected);
-        if ui.add(btn).clicked() {
+        let mut tooltip = format!(
+            "{} — {}\nWork: {}",
+            id, size, building.work_required_to_construct
+        );
+        if !building.materials.is_empty() {
+            let mut mats: Vec<(&String, &u32)> = building.materials.iter().collect();
+            mats.sort_by(|a, b| a.0.cmp(b.0));
+            let list: Vec<String> = mats
+                .iter()
+                .take(5)
+                .map(|(k, v)| format!("{k}×{v}"))
+                .collect();
+            write!(tooltip, "\nMaterials: {}", list.join(", "))
+                .expect("write to String is infallible");
+        }
+        let resp = ui.add(btn).on_hover_text(tooltip);
+        if resp.clicked() {
             self.palette_selection = if is_selected {
                 None
             } else {

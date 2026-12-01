@@ -39,13 +39,19 @@ impl TemplateApp {
                 .count();
             ui.strong(format!("{present} buildings selected"));
             ui.separator();
-            if ui.button("Rotate").clicked()
+            let rotate_resp = ui
+                .button("Rotate")
+                .on_hover_text("Rotate selected buildings 90°");
+            if rotate_resp.clicked()
                 && let Some(cmd) = crate::selection::batch_rotate(&self.layout, &self.selected)
             {
                 self.history.exec(cmd, &mut self.layout);
                 crate::selection::prune_selection(&self.layout, &mut self.selected);
             }
-            if ui.button("Delete").clicked()
+            let delete_resp = ui
+                .button("Delete")
+                .on_hover_text("Delete selected buildings");
+            if delete_resp.clicked()
                 && let Some(cmd) = crate::selection::batch_delete(&self.layout, &self.selected)
             {
                 self.history.exec(cmd, &mut self.layout);
@@ -90,7 +96,8 @@ impl TemplateApp {
                     }
                 }
                 ui.separator();
-                if ui.button("Remove").clicked() {
+                let remove_resp = ui.button("Remove").on_hover_text("Remove this building");
+                if remove_resp.clicked() {
                     self.history.exec(
                         Command::Remove {
                             placed: b.clone(),
