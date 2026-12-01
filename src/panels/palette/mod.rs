@@ -2,6 +2,7 @@ pub(crate) mod filter;
 
 use crate::app::TemplateApp;
 use crate::buildings::{Building, Category};
+use crate::selection::Selection;
 use filter::{PaletteFilter, PaletteSort};
 use std::fmt::Write as _;
 
@@ -55,16 +56,32 @@ impl TemplateApp {
                 });
         });
 
-        let filter = PaletteFilter {
-            query: self.palette_search.clone(),
-            category: self.palette_category_filter,
-            sort: self.palette_sort,
+        let Self {
+            palette_search,
+            palette_category_filter,
+            palette_sort,
+            palette_expanded,
+            palette_selection,
+            selected,
+            palette_cache,
+            ..
+        } = self;
+
+        let key = PaletteFilter {
+            query: palette_search.clone(),
+            category: *palette_category_filter,
+            sort: *palette_sort,
         };
-        let groups = filter.group_entries();
+        let cache_hit = palette_cache.as_ref().is_some_and(|(k, _)| *k == key);
+        if !cache_hit {
+            let groups = key.group_entries();
+            *palette_cache = Some((key, groups));
+        }
+        let groups = &palette_cache.as_ref().expect("cache just set").1;
 
         egui::ScrollArea::vertical().show(ui, |ui| {
             for (cat, entries) in groups {
-                let open = self.palette_expanded.contains(&cat);
+                let open = palette_expanded.contains(cat);
                 let header_resp = ui
                     .horizontal(|ui| {
                         let resp = ui.button(if open { "▾" } else { "▸" });
@@ -74,52 +91,57 @@ impl TemplateApp {
                     .inner;
                 if header_resp.clicked() {
                     if open {
-                        self.palette_expanded.remove(&cat);
+                        palette_expanded.remove(cat);
                     } else {
-                        self.palette_expanded.insert(cat);
+                        palette_expanded.insert(*cat);
                     }
                 }
                 if open {
-                    for (id, building) in &entries {
-                        self.palette_row(ui, id, building);
+                    for (id, building) in entries {
+                        palette_row(ui, palette_selection, selected, id, building);
                     }
                 }
             }
         });
     }
+}
 
-    fn palette_row(&mut self, ui: &mut egui::Ui, id: &str, building: &Building) {
-        let is_selected = self.palette_selection.as_deref() == Some(id);
-        let size = format!(
-            "{}x{}",
-            building.grid.width.get(),
-            building.grid.height.get()
-        );
-        let btn = egui::Button::new(format!("{id}  {size}")).selected(is_selected);
-        let mut tooltip = format!(
-            "{} — {}\nWork: {}",
-            id, size, building.work_required_to_construct
-        );
-        if !building.materials.is_empty() {
-            let mut mats: Vec<(&String, &u32)> = building.materials.iter().collect();
-            mats.sort_by(|a, b| a.0.cmp(b.0));
-            let list: Vec<String> = mats
-                .iter()
-                .take(5)
-                .map(|(k, v)| format!("{k}×{v}"))
-                .collect();
-            write!(tooltip, "\nMaterials: {}", list.join(", "))
-                .expect("write to String is infallible");
-        }
-        let resp = ui.add(btn).on_hover_text(tooltip);
-        if resp.clicked() {
-            self.palette_selection = if is_selected {
-                None
-            } else {
-                Some(id.to_owned())
-            };
-            self.selected.clear();
-        }
+fn palette_row(
+    ui: &mut egui::Ui,
+    palette_selection: &mut Option<String>,
+    selected: &mut Selection,
+    id: &str,
+    building: &Building,
+) {
+    let is_selected = palette_selection.as_deref() == Some(id);
+    let size = format!(
+        "{}x{}",
+        building.grid.width.get(),
+        building.grid.height.get()
+    );
+    let btn = egui::Button::new(format!("{id}  {size}")).selected(is_selected);
+    let mut tooltip = format!(
+        "{} — {}\nWork: {}",
+        id, size, building.work_required_to_construct
+    );
+    if !building.materials.is_empty() {
+        let mut mats: Vec<(&String, &u32)> = building.materials.iter().collect();
+        mats.sort_by(|a, b| a.0.cmp(b.0));
+        let list: Vec<String> = mats
+            .iter()
+            .take(5)
+            .map(|(k, v)| format!("{k}×{v}"))
+            .collect();
+        write!(tooltip, "\nMaterials: {}", list.join(", ")).expect("write to String is infallible");
+    }
+    let resp = ui.add(btn).on_hover_text(tooltip);
+    if resp.clicked() {
+        *palette_selection = if is_selected {
+            None
+        } else {
+            Some(id.to_owned())
+        };
+        selected.clear();
     }
 }
 

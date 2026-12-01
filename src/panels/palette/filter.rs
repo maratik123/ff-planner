@@ -1,5 +1,7 @@
 use crate::buildings::{BUILDING_DEFS, Building, Category};
 
+pub(crate) type PaletteGroups = Vec<(Category, Vec<(String, Building)>)>;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub(crate) enum PaletteSort {
@@ -9,7 +11,7 @@ pub(crate) enum PaletteSort {
     Size,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct PaletteFilter {
     pub query: String,
     pub category: Option<Category>,
@@ -31,7 +33,7 @@ impl PaletteFilter {
 
     /// Buildings grouped by `Category` in declaration order; empty groups are
     /// skipped. Sorting applies within each group.
-    pub(crate) fn group_entries(&self) -> Vec<(Category, Vec<(String, Building)>)> {
+    pub(crate) fn group_entries(&self) -> PaletteGroups {
         let mut groups = Vec::new();
         for cat in Category::ALL {
             if self.category.is_some_and(|c| c != cat) {

@@ -7,7 +7,7 @@ use crate::buildings::Category;
 use crate::canvas::DragState;
 use crate::frame_cache::FrameCache;
 use crate::history::LayoutHistory;
-use crate::panels::palette::filter::PaletteSort;
+use crate::panels::palette::filter::{PaletteFilter, PaletteGroups, PaletteSort};
 use crate::placement::Layout;
 use crate::selection::Selection;
 
@@ -36,6 +36,8 @@ pub struct TemplateApp {
     pub(crate) drag: Option<DragState>,
     #[serde(skip)]
     pub(crate) frame_cache: FrameCache,
+    #[serde(skip)]
+    pub(crate) palette_cache: Option<(PaletteFilter, PaletteGroups)>,
     #[serde(skip)]
     pub(crate) import_bind: Bind<Option<String>, String>,
     #[serde(skip)]
