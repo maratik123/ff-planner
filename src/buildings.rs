@@ -294,7 +294,7 @@ mod tests {
 
     #[test]
     fn parses_without_failure() {
-        assert!(!all().is_empty());
+        assert_ne!(all(), &HashMap::new());
     }
 
     #[test]
