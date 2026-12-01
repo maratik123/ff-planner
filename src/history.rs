@@ -22,26 +22,56 @@ pub enum Command {
 }
 
 impl Command {
+    /// Visit each leaf command (non-`Batch`), recursing into nested batches.
+    /// `reverse` iterates batches in reverse order (for revert).
+    /// Returns `false` if the callback returns `false`.
+    fn for_each_mut(&mut self, reverse: bool, f: &mut impl FnMut(&mut Self) -> bool) -> bool {
+        match self {
+            Self::Batch(cmds) => {
+                if reverse {
+                    for c in cmds.iter_mut().rev() {
+                        if !c.for_each_mut(reverse, f) {
+                            return false;
+                        }
+                    }
+                } else {
+                    for c in cmds.iter_mut() {
+                        if !c.for_each_mut(reverse, f) {
+                            return false;
+                        }
+                    }
+                }
+                true
+            }
+            _ => f(self),
+        }
+    }
+
     /// Apply the command. Returns the list of `(old_id, new_id)` pairs when
     /// the command re-created a building under a fresh id (Add on redo), so
     /// the caller can remap stale ids across the undo/redo stacks.
     /// Returns `None` if the command failed to apply (e.g. placement invalid).
     pub(crate) fn apply(&mut self, layout: &mut Layout) -> Option<Vec<(InstanceId, InstanceId)>> {
-        match self {
+        let mut remaps = Vec::new();
+        let ok = self.for_each_mut(false, &mut |c| match c {
             Self::Add { placed, id } => {
                 let old = *id;
-                let new_id =
-                    layout.add(&placed.building_identifier, placed.pos, placed.rotation)?;
-                *id = Some(new_id);
-                let remaps = match old {
-                    Some(old) if old != new_id => vec![(old, new_id)],
-                    _ => vec![],
+                let Some(new_id) =
+                    layout.add(&placed.building_identifier, placed.pos, placed.rotation)
+                else {
+                    return false;
                 };
-                Some(remaps)
+                *id = Some(new_id);
+                if let Some(old) = old
+                    && old != new_id
+                {
+                    remaps.push((old, new_id));
+                }
+                true
             }
             Self::Remove { id, .. } => {
                 layout.remove(*id);
-                Some(vec![])
+                true
             }
             Self::Move {
                 instance_id,
@@ -50,40 +80,36 @@ impl Command {
                 ..
             } => {
                 layout.update_pos(*instance_id, *to, *to_rotation);
-                Some(vec![])
+                true
             }
-            Self::Batch(cmds) => {
-                let mut remaps = Vec::new();
-                for c in cmds {
-                    let mut r = c.apply(layout)?;
-                    remaps.append(&mut r);
-                }
-                Some(remaps)
-            }
-        }
+            Self::Batch(_) => true,
+        });
+        ok.then_some(remaps)
     }
 
     /// Revert the command. Returns the list of `(old_id, new_id)` pairs when
     /// the command re-created a building under a fresh id (Remove on undo).
     /// Returns `None` if the command failed to revert.
     fn revert(&mut self, layout: &mut Layout) -> Option<Vec<(InstanceId, InstanceId)>> {
-        match self {
+        let mut remaps = Vec::new();
+        let ok = self.for_each_mut(true, &mut |c| match c {
             Self::Add { id: Some(id), .. } => {
                 layout.remove(*id);
-                Some(vec![])
+                true
             }
-            Self::Add { .. } => Some(vec![]),
+            Self::Add { .. } | Self::Batch(_) => true,
             Self::Remove { placed, id } => {
                 let old = *id;
-                let new_id =
-                    layout.add(&placed.building_identifier, placed.pos, placed.rotation)?;
-                *id = new_id;
-                let remaps = if old == new_id {
-                    vec![]
-                } else {
-                    vec![(old, new_id)]
+                let Some(new_id) =
+                    layout.add(&placed.building_identifier, placed.pos, placed.rotation)
+                else {
+                    return false;
                 };
-                Some(remaps)
+                *id = new_id;
+                if old != new_id {
+                    remaps.push((old, new_id));
+                }
+                true
             }
             Self::Move {
                 instance_id,
@@ -92,44 +118,35 @@ impl Command {
                 ..
             } => {
                 layout.update_pos(*instance_id, *from, *from_rotation);
-                Some(vec![])
+                true
             }
-            Self::Batch(cmds) => {
-                let mut remaps = Vec::new();
-                for c in cmds.iter_mut().rev() {
-                    let mut r = c.revert(layout)?;
-                    remaps.append(&mut r);
-                }
-                Some(remaps)
-            }
-        }
+        });
+        ok.then_some(remaps)
     }
-}
 
-/// Remap `old` to `new` inside a command (recursively for batches).
-fn remap_id(cmd: &mut Command, old: InstanceId, new: InstanceId) {
-    match cmd {
-        Command::Add { id: Some(i), .. } => {
-            if *i == old {
-                *i = new;
+    /// Remap `old` to `new` inside the command (recursively for batches).
+    fn remap_id(&mut self, old: InstanceId, new: InstanceId) {
+        self.for_each_mut(false, &mut |c| {
+            match c {
+                Self::Add { id: Some(i), .. } => {
+                    if *i == old {
+                        *i = new;
+                    }
+                }
+                Self::Add { .. } | Self::Batch(_) => {}
+                Self::Remove { id, .. } => {
+                    if *id == old {
+                        *id = new;
+                    }
+                }
+                Self::Move { instance_id, .. } => {
+                    if *instance_id == old {
+                        *instance_id = new;
+                    }
+                }
             }
-        }
-        Command::Add { .. } => {}
-        Command::Remove { id, .. } => {
-            if *id == old {
-                *id = new;
-            }
-        }
-        Command::Move { instance_id, .. } => {
-            if *instance_id == old {
-                *instance_id = new;
-            }
-        }
-        Command::Batch(cmds) => {
-            for c in cmds {
-                remap_id(c, old, new);
-            }
-        }
+            true
+        });
     }
 }
 
@@ -151,10 +168,10 @@ impl LayoutHistory {
 
     fn remap_stacks(&mut self, old: InstanceId, new: InstanceId) {
         for cmd in &mut self.undo {
-            remap_id(cmd, old, new);
+            cmd.remap_id(old, new);
         }
         for cmd in &mut self.redo {
-            remap_id(cmd, old, new);
+            cmd.remap_id(old, new);
         }
     }
 
