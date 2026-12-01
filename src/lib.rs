@@ -5,6 +5,7 @@ pub(crate) mod buildings;
 mod canvas;
 mod drag_session;
 mod frame_cache;
+pub(crate) mod hierarchy;
 pub(crate) mod history;
 mod panels;
 pub(crate) mod placement;

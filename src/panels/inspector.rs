@@ -71,6 +71,25 @@ impl TemplateApp {
                     def.work_required_to_construct
                 ));
                 ui.separator();
+                ui.strong("Требуется");
+                let reqs = crate::hierarchy::direct_prerequisites(def);
+                if reqs.is_empty() {
+                    ui.label("—");
+                } else {
+                    for r in &reqs {
+                        ui.label(format!("• {r}"));
+                    }
+                }
+                ui.strong("Позволяет строить");
+                let deps = crate::hierarchy::dependents(&b.building_identifier);
+                if deps.is_empty() {
+                    ui.label("—");
+                } else {
+                    for d in &deps {
+                        ui.label(format!("• {d}"));
+                    }
+                }
+                ui.separator();
                 if ui.button("Remove").clicked() {
                     self.history.exec(
                         Command::Remove {

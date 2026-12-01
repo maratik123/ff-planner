@@ -19,7 +19,7 @@
 
 ## Фаза 2 — Аналитика
 - [x] [2.1](2.1-stats.md) Сводка (труд/материалы/рабочие силы)
-- [ ] [2.2](2.2-hierarchy-view.md) Иерархия (prereqs/lower-tier)
+- [x] [2.2](2.2-hierarchy-view.md) Иерархия (prereqs/lower-tier)
 - [ ] [2.3](2.3-export-import.md) Экспорт/импорт + URL-шаринг
 
 ## Фаза 3 — UX/UI
