@@ -706,7 +706,7 @@ mod tests {
             .expect("add");
         let id = app.layout.iter().next().expect("building").0;
         app.selected = Selection::from([id].as_slice());
-        app.pan = egui::Vec2::new(10.0, 20.0);
+        app.pan = Vec2::new(10.0, 20.0);
         app.zoom = 2.5;
         app.status_message = Some("stale".to_owned());
 
@@ -714,7 +714,7 @@ mod tests {
 
         assert_eq!(app.layout.len(), 0);
         assert!(app.selected.is_empty());
-        assert_eq!(app.pan, egui::Vec2::ZERO);
+        assert_eq!(app.pan, Vec2::ZERO);
         assert_eq!(app.zoom, 1.0);
         assert_eq!(app.status_message.as_deref(), Some("New plan"));
     }

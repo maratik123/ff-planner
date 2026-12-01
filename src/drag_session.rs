@@ -18,33 +18,24 @@ pub(crate) struct SessionEntry {
     pub(crate) ry2: i64,
 }
 
-fn rotation_index(r: Rotation) -> u8 {
-    match r {
-        Rotation::Zero => 0,
-        Rotation::R90 => 1,
-        Rotation::R180 => 2,
-        Rotation::R270 => 3,
-    }
-}
-
 /// Rotate a local offset by `steps` quarter-turns (CW, screen coords y-down).
 /// `rx2`/`ry2` are doubled-cell i64 offsets of the top-left corner from the
 /// group pivot. `w`/`h` are the current dims before rotation. Returns the new
 /// doubled-cell top-left offset and the new dims.
-fn rotate_offset(rx2: i64, ry2: i64, w: NonZeroU32, h: NonZeroU32, steps: u8) -> (i64, i64, Rect) {
-    let steps = steps % 4;
+fn rotate_offset(
+    rx2: i64,
+    ry2: i64,
+    w: NonZeroU32,
+    h: NonZeroU32,
+    steps: Rotation,
+) -> (i64, i64, Rect) {
     let cx = rx2 + i64::from(w.get()) - 1;
     let cy = ry2 + i64::from(h.get()) - 1;
     let (rcx, rcy, new_w, new_h) = match steps {
-        0 => (cx, cy, w, h),
-        1 => (-cy, cx, h, w),
-        2 => (-cx, -cy, w, h),
-        3 => (cy, -cx, h, w),
-        // steps is already modulo 4, so the wildcard is unreachable.
-        _ => {
-            debug_assert!(false, "unreachable: steps already modulo 4");
-            (cy, -cx, h, w)
-        }
+        Rotation::Zero => (cx, cy, w, h),
+        Rotation::R90 => (-cy, cx, h, w),
+        Rotation::R180 => (-cx, -cy, w, h),
+        Rotation::R270 => (cy, -cx, h, w),
     };
     let new_rx2 = rcx - i64::from(new_w.get()) + 1;
     let new_ry2 = rcy - i64::from(new_h.get()) + 1;
@@ -165,7 +156,7 @@ impl DragSession {
     pub(crate) fn target_i64(
         &self,
         entry: &SessionEntry,
-        steps: u8,
+        steps: Rotation,
         delta: TilePos,
     ) -> (i64, i64, Rect) {
         let (new_rx2, new_ry2, new_dims) = rotate_offset(
@@ -180,17 +171,13 @@ impl DragSession {
         // is a function of the final rotation. Verified by the
         // four_rotations_property_all_dims_and_orig_rotations test (all 4
         // rotations x orig_rotation {Zero, R90} x a range of dims pairs).
-        let target_rot = (rotation_index(entry.orig_rotation) + steps) % 4;
-        let (nx, ny) = match target_rot {
-            1 | 2 => (
-                (self.pivot.0 + new_rx2).div_euclid(2) + i64::from(delta.x),
-                (self.pivot.1 + new_ry2).div_euclid(2) + i64::from(delta.y),
-            ),
-            _ => (
-                (self.pivot.0 + new_rx2 + 1).div_euclid(2) + i64::from(delta.x),
-                (self.pivot.1 + new_ry2 + 1).div_euclid(2) + i64::from(delta.y),
-            ),
+        let target_rot = entry.orig_rotation + steps;
+        let shift = match target_rot {
+            Rotation::R90 | Rotation::R180 => 0,
+            Rotation::Zero | Rotation::R270 => 1,
         };
+        let nx = (self.pivot.0 + new_rx2 + shift).div_euclid(2) + i64::from(delta.x);
+        let ny = (self.pivot.1 + new_ry2 + shift).div_euclid(2) + i64::from(delta.y);
         (nx, ny, new_dims)
     }
 
@@ -202,7 +189,7 @@ impl DragSession {
     pub(crate) fn target_pos(
         &self,
         entry: &SessionEntry,
-        steps: u8,
+        steps: Rotation,
         delta: TilePos,
     ) -> (TilePos, Rect) {
         let (nx, ny, dims) = self.target_i64(entry, steps, delta);
@@ -223,7 +210,7 @@ impl DragSession {
     )]
     fn group_aabbs_inline(
         &self,
-        steps: u8,
+        steps: Rotation,
         delta: TilePos,
         out: &mut [AABB<[i32; 2]>; 4],
     ) -> usize {
@@ -257,7 +244,12 @@ impl DragSession {
     }
 
     /// External-only validation: no collision with buildings outside the group.
-    pub(crate) fn can_place_group(&mut self, layout: &Layout, delta: TilePos, steps: u8) -> bool {
+    pub(crate) fn can_place_group(
+        &mut self,
+        layout: &Layout,
+        delta: TilePos,
+        steps: Rotation,
+    ) -> bool {
         let mut aabbs = [AABB::from_corners([0, 0], [0, 0]); 4];
         let n = self.group_aabbs_inline(steps, delta, &mut aabbs);
         self.candidates_buf.clear();
@@ -290,7 +282,7 @@ impl DragSession {
         &mut self,
         layout: &Layout,
         delta: TilePos,
-        steps: u8,
+        steps: Rotation,
     ) -> bool {
         if !self.can_place_group(layout, delta, steps) {
             return false;
@@ -317,7 +309,7 @@ impl DragSession {
     }
 
     /// Rotation-only preview (delta = 0).
-    pub(crate) fn batch_rotate_preview(&mut self, layout: &Layout, steps: u8) -> bool {
+    pub(crate) fn batch_rotate_preview(&mut self, layout: &Layout, steps: Rotation) -> bool {
         self.batch_move_preview(layout, TilePos { x: 0, y: 0 }, steps)
     }
 
@@ -325,7 +317,7 @@ impl DragSession {
     pub(crate) fn target_pos_for(
         &self,
         instance_id: InstanceId,
-        steps: u8,
+        steps: Rotation,
         delta: TilePos,
     ) -> Option<(TilePos, Rect)> {
         let entry = self.entries.iter().find(|e| e.instance_id == instance_id)?;
@@ -334,15 +326,11 @@ impl DragSession {
 
     /// Compute the target (pos, rotation) for each entry after `steps`
     /// quarter-turns. Used by `batch_rotate` to build a command.
-    pub(crate) fn rotate_targets(&self, steps: u8) -> Vec<(InstanceId, TilePos, Rotation)> {
+    pub(crate) fn rotate_targets(&self, steps: Rotation) -> Vec<(InstanceId, TilePos, Rotation)> {
         let mut out = Vec::with_capacity(self.entries.len());
         for entry in &self.entries {
             let (pos, _dims) = self.target_pos(entry, steps, TilePos { x: 0, y: 0 });
-            let mut rotation = entry.orig_rotation;
-            for _ in 0..steps % 4 {
-                rotation = rotation.next();
-            }
-            out.push((entry.instance_id, pos, rotation));
+            out.push((entry.instance_id, pos, entry.orig_rotation + steps));
         }
         out
     }
@@ -380,7 +368,7 @@ mod tests {
     fn batch_move_preview_true_when_no_collision() {
         let (layout, a, b) = make_layout();
         let mut session = DragSession::new(&layout, &[a, b]).expect("session");
-        assert!(session.batch_move_preview(&layout, TilePos { x: 5, y: 0 }, 0));
+        assert!(session.batch_move_preview(&layout, TilePos { x: 5, y: 0 }, Rotation::Zero));
     }
 
     #[test]
@@ -393,7 +381,7 @@ mod tests {
             .expect("c");
         let mut session = DragSession::new(&layout, &[a, b]).expect("session");
         // Move group by (5, 0): a lands at (5,0) which is occupied by c.
-        assert!(!session.batch_move_preview(&layout, TilePos { x: 5, y: 0 }, 0));
+        assert!(!session.batch_move_preview(&layout, TilePos { x: 5, y: 0 }, Rotation::Zero));
     }
 
     #[test]
@@ -414,7 +402,7 @@ mod tests {
         // We construct this directly: two buildings at the same spot is invalid,
         // so instead verify that the internal check runs (no panic) and the
         // result is a bool.
-        session.batch_rotate_preview(&layout, 1);
+        session.batch_rotate_preview(&layout, Rotation::R90);
     }
 
     #[test]
@@ -443,7 +431,7 @@ mod tests {
         let mut session = DragSession::new(&layout, &[a, b]).expect("session");
         // Move by (2, 0): a lands at i32::MAX+1 (wraps to i32::MIN), b at i32::MAX+1.
         // Both should still be valid (no collision).
-        assert!(session.batch_move_preview(&layout, TilePos { x: 2, y: 0 }, 0));
+        assert!(session.batch_move_preview(&layout, TilePos { x: 2, y: 0 }, Rotation::Zero));
     }
 
     #[test]
@@ -451,21 +439,21 @@ mod tests {
         let (layout, a, b) = make_layout();
         let mut session = DragSession::new(&layout, &[a, b]).expect("session");
         // 90° rotation around group pivot. Should be valid (no collision).
-        assert!(session.batch_rotate_preview(&layout, 1));
+        assert!(session.batch_rotate_preview(&layout, Rotation::R90));
     }
 
     #[test]
     fn batch_rotate_preview_180_deg() {
         let (layout, a, b) = make_layout();
         let mut session = DragSession::new(&layout, &[a, b]).expect("session");
-        assert!(session.batch_rotate_preview(&layout, 2));
+        assert!(session.batch_rotate_preview(&layout, Rotation::R180));
     }
 
     #[test]
     fn batch_rotate_preview_270_deg() {
         let (layout, a, b) = make_layout();
         let mut session = DragSession::new(&layout, &[a, b]).expect("session");
-        assert!(session.batch_rotate_preview(&layout, 3));
+        assert!(session.batch_rotate_preview(&layout, Rotation::R270));
     }
 
     #[test]
@@ -480,14 +468,14 @@ mod tests {
         // 90° rotation around pivot; b at (10,0) rotates around pivot (5,1).
         // This may or may not collide depending on exact geometry; just assert
         // the function returns a bool (no panic).
-        session.batch_rotate_preview(&layout, 1);
+        session.batch_rotate_preview(&layout, Rotation::R90);
     }
 
     #[test]
     fn rotate_targets_returns_correct_count() {
         let (layout, a, b) = make_layout();
         let session = DragSession::new(&layout, &[a, b]).expect("session");
-        let targets = session.rotate_targets(1);
+        let targets = session.rotate_targets(Rotation::R90);
         assert_eq!(targets.len(), 2);
         assert_eq!(targets[0].0, a);
         assert_eq!(targets[1].0, b);
@@ -499,12 +487,12 @@ mod tests {
     fn can_place_group_true_when_no_candidates() {
         let (layout, a, b) = make_layout();
         let mut session = DragSession::new(&layout, &[a, b]).expect("session");
-        assert!(session.can_place_group(&layout, TilePos { x: 0, y: 0 }, 0));
+        assert!(session.can_place_group(&layout, TilePos { x: 0, y: 0 }, Rotation::Zero));
     }
 
     fn rotate_once(layout: &mut Layout, ids: &[InstanceId]) {
         let session = DragSession::new(layout, ids).expect("session");
-        let targets = session.rotate_targets(1);
+        let targets = session.rotate_targets(Rotation::R90);
         for (id, pos, rotation) in targets {
             layout.update_pos(id, pos, rotation);
         }
@@ -600,7 +588,7 @@ mod tests {
         let mut session = DragSession::new(&layout, &[group]).expect("session");
         // Move the group to i32::MIN: its AABB overlaps the candidate's
         // wrapped tail slice (i32::MIN..=i32::MIN+3).
-        assert!(!session.can_place_group(&layout, TilePos { x: i32::MIN, y: 0 }, 0));
+        assert!(!session.can_place_group(&layout, TilePos { x: i32::MIN, y: 0 }, Rotation::Zero));
     }
 
     #[test]
@@ -718,7 +706,8 @@ mod tests {
                 for _ in 0..4 {
                     let session = fabricated_session(id, cur_w, cur_h, cur_rot, cur_pos);
                     let entry = &session.entries[0];
-                    let (nx, ny, new_dims) = session.target_i64(entry, 1, TilePos { x: 0, y: 0 });
+                    let (nx, ny, new_dims) =
+                        session.target_i64(entry, Rotation::R90, TilePos { x: 0, y: 0 });
                     cur_pos = TilePos {
                         x: nx as i32,
                         y: ny as i32,
@@ -772,15 +761,21 @@ mod panic_tests {
     fn rotate_offset_does_not_panic_for_steps_beyond_four() {
         let w = NonZeroU32::new(4).expect("nonzero");
         let h = NonZeroU32::new(3).expect("nonzero");
-        let _: (i64, i64, Rect) = rotate_offset(0, 0, w, h, 5);
-        let _: (i64, i64, Rect) = rotate_offset(0, 0, w, h, 255);
+        let _: (i64, i64, Rect) = rotate_offset(0, 0, w, h, 5.into());
+        let _: (i64, i64, Rect) = rotate_offset(0, 0, w, h, 255.into());
     }
 
     #[test]
     fn rotate_offset_steps_beyond_four_match_modulo_four() {
         let w = NonZeroU32::new(4).expect("nonzero");
         let h = NonZeroU32::new(3).expect("nonzero");
-        assert_eq!(rotate_offset(0, 0, w, h, 3), rotate_offset(0, 0, w, h, 7));
-        assert_eq!(rotate_offset(0, 0, w, h, 1), rotate_offset(0, 0, w, h, 5));
+        assert_eq!(
+            rotate_offset(0, 0, w, h, Rotation::R270),
+            rotate_offset(0, 0, w, h, 7.into())
+        );
+        assert_eq!(
+            rotate_offset(0, 0, w, h, Rotation::R90),
+            rotate_offset(0, 0, w, h, 5.into())
+        );
     }
 }

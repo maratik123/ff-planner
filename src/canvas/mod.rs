@@ -287,7 +287,7 @@ impl TemplateApp {
             start_pointer: pointer,
             entries,
             delta: TilePos { x: 0, y: 0 },
-            rotation_steps: 0,
+            rotation: Rotation::Zero,
             moved: false,
             session,
         });
@@ -326,7 +326,7 @@ impl TemplateApp {
         }
         let shift = ui.input(|i| i.modifiers.shift);
         if let Some(drag) = self.drag.as_mut() {
-            drag.rotation_steps = next_rotation_steps(drag.rotation_steps, shift);
+            drag.rotation = next_rotation_steps(drag.rotation, shift);
             ui.ctx().request_repaint();
         } else {
             self.rotate_selected();

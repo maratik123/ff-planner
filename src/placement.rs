@@ -1,9 +1,9 @@
+use crate::buildings::{BUILDING_DEFS, Rect};
+use crate::spatial::{SpatialIndex, torus_cells};
 use serde::{Deserialize, Serialize};
 use slotmap::{SlotMap, new_key_type};
 use std::collections::HashMap;
-
-use crate::buildings::{BUILDING_DEFS, Rect};
-use crate::spatial::{SpatialIndex, torus_cells};
+use std::ops::{Add, AddAssign, Sub, SubAssign};
 
 new_key_type! {
     /// Unique key for a placed building in a [`Layout`]. Keys are never
@@ -12,13 +12,17 @@ new_key_type! {
     pub struct InstanceId;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default, Ord, PartialOrd,
+)]
 pub struct TilePos {
     pub x: i32,
     pub y: i32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default, Ord, PartialOrd,
+)]
 pub enum Rotation {
     #[default]
     Zero,
@@ -29,12 +33,7 @@ pub enum Rotation {
 
 impl Rotation {
     pub fn next(self) -> Self {
-        match self {
-            Self::Zero => Self::R90,
-            Self::R90 => Self::R180,
-            Self::R180 => Self::R270,
-            Self::R270 => Self::Zero,
-        }
+        self + Self::R90
     }
 
     pub fn dimensions(self, grid: Rect) -> Rect {
@@ -45,6 +44,58 @@ impl Rotation {
                 height: grid.width,
             },
         }
+    }
+}
+
+impl From<Rotation> for u32 {
+    fn from(value: Rotation) -> Self {
+        match value {
+            Rotation::Zero => 0,
+            Rotation::R90 => 1,
+            Rotation::R180 => 2,
+            Rotation::R270 => 3,
+        }
+    }
+}
+
+impl From<u32> for Rotation {
+    fn from(value: u32) -> Self {
+        match value % 4 {
+            0 => Self::Zero,
+            1 => Self::R90,
+            2 => Self::R180,
+            3 => Self::R270,
+            // The compiler knows value % 4 is in 0..=3, so this branch is never generated.
+            _ => unreachable!("value % 4 is in 0..=3"),
+        }
+    }
+}
+
+impl Add for Rotation {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        u32::from(self).wrapping_add(rhs.into()).into()
+    }
+}
+
+impl AddAssign for Rotation {
+    fn add_assign(&mut self, rhs: Self) {
+        *self = *self + rhs;
+    }
+}
+
+impl Sub for Rotation {
+    type Output = Self;
+
+    fn sub(self, rhs: Self) -> Self::Output {
+        u32::from(self).wrapping_sub(rhs.into()).into()
+    }
+}
+
+impl SubAssign for Rotation {
+    fn sub_assign(&mut self, rhs: Self) {
+        *self = *self - rhs;
     }
 }
 
@@ -89,19 +140,13 @@ impl<'de> Deserialize<'de> for Layout {
 
 impl PartialEq for Layout {
     fn eq(&self, other: &Self) -> bool {
-        fn key(b: &PlacedBuilding) -> (String, i32, i32, u8) {
-            let rot = match b.rotation {
-                Rotation::Zero => 0,
-                Rotation::R90 => 1,
-                Rotation::R180 => 2,
-                Rotation::R270 => 3,
-            };
-            (b.building_identifier.clone(), b.pos.x, b.pos.y, rot)
+        fn key(b: &PlacedBuilding) -> (&str, TilePos, Rotation) {
+            (&b.building_identifier, b.pos, b.rotation)
         }
         let mut a: Vec<_> = self.buildings.values().map(key).collect();
         let mut b: Vec<_> = other.buildings.values().map(key).collect();
-        a.sort();
-        b.sort();
+        a.sort_unstable();
+        b.sort_unstable();
         a == b
     }
 }

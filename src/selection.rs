@@ -4,7 +4,7 @@ use tinyvec::TinyVec;
 
 use crate::drag_session::DragSession;
 use crate::history::Command;
-use crate::placement::{InstanceId, Layout, TilePos};
+use crate::placement::{InstanceId, Layout, Rotation, TilePos};
 
 pub(crate) type Selection = TinyVec<[InstanceId; 1]>;
 
@@ -97,10 +97,10 @@ pub(crate) fn batch_delete(layout: &Layout, ids: &Selection) -> Option<Command> 
 pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> {
     let id_vec: Vec<InstanceId> = ids.iter().copied().collect();
     let mut session = DragSession::new(layout, &id_vec)?;
-    if !session.batch_rotate_preview(layout, 1) {
+    if !session.batch_rotate_preview(layout, Rotation::R90) {
         return None;
     }
-    let targets = session.rotate_targets(1);
+    let targets = session.rotate_targets(Rotation::R90);
     let mut cmds = Vec::new();
     for (id, pos, rotation) in targets {
         let b = layout.get(id)?;
@@ -127,13 +127,13 @@ pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> 
 pub(crate) fn batch_move(layout: &Layout, ids: &Selection, delta: TilePos) -> Option<Command> {
     let id_vec: Vec<InstanceId> = ids.iter().copied().collect();
     let mut session = DragSession::new(layout, &id_vec)?;
-    if !session.batch_move_preview(layout, delta, 0) {
+    if !session.batch_move_preview(layout, delta, Rotation::Zero) {
         return None;
     }
     let mut cmds = Vec::new();
     for &id in &id_vec {
         let b = layout.get(id)?;
-        let (pos, _dims) = session.target_pos_for(id, 0, delta)?;
+        let (pos, _dims) = session.target_pos_for(id, Rotation::Zero, delta)?;
         if pos != b.pos {
             cmds.push(Command::Move {
                 instance_id: id,

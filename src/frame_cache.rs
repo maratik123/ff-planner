@@ -70,8 +70,7 @@ fn sum_materials(
 }
 
 fn compute_stats(layout: &Layout) -> Stats {
-    let mut by_category: std::collections::HashMap<Category, u32> =
-        std::collections::HashMap::new();
+    let mut by_category: HashMap<Category, u32> = HashMap::new();
     let mut total_cells = 0u32;
     let mut total = 0u32;
     let mut total_work = 0u32;

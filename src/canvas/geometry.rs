@@ -9,9 +9,12 @@ pub(crate) const CELL_PX: f32 = 16.0;
 pub(crate) const DRAG_THRESHOLD_PX: f32 = 5.0;
 
 /// Normalize drag rotation steps into [0, 4).
-pub(crate) fn next_rotation_steps(steps: u8, shift: bool) -> u8 {
-    let delta: i32 = if shift { -1 } else { 1 };
-    u8::try_from((i32::from(steps) + delta).rem_euclid(4)).unwrap_or(0)
+pub(crate) fn next_rotation_steps(steps: Rotation, shift: bool) -> Rotation {
+    if shift {
+        steps - Rotation::R90
+    } else {
+        steps + Rotation::R90
+    }
 }
 
 /// Clamp a u32 grid dimension to a sane i32 for centering math.
@@ -77,24 +80,20 @@ pub(crate) struct DragState {
     pub(crate) start_pointer: Pos2,
     pub(crate) entries: Vec<DragEntry>,
     pub(crate) delta: TilePos,
-    pub(crate) rotation_steps: u8,
+    pub(crate) rotation: Rotation,
     pub(crate) moved: bool,
     pub(crate) session: Option<DragSession>,
 }
 
 impl DragState {
     pub(crate) fn current_rotation(&self, entry: &DragEntry) -> Rotation {
-        let mut r = entry.orig_rotation;
-        for _ in 0..self.rotation_steps {
-            r = r.next();
-        }
-        r
+        entry.orig_rotation + self.rotation
     }
 
     /// Target (pos, dims) for an entry via the cached session, if present.
     pub(crate) fn target_pos_for(&self, entry: &DragEntry) -> Option<(TilePos, Rect)> {
         let session = self.session.as_ref()?;
-        session.target_pos_for(entry.instance_id, self.rotation_steps, self.delta)
+        session.target_pos_for(entry.instance_id, self.rotation, self.delta)
     }
 }
 
@@ -111,7 +110,7 @@ pub(crate) fn drag_delta(delta_px: Vec2, cell: f32) -> TilePos {
 }
 
 pub(crate) fn rotation_changed(drag: &DragState) -> bool {
-    drag.rotation_steps != 0
+    drag.rotation != Rotation::Zero
 }
 
 pub(crate) fn position_changed(drag: &DragState) -> bool {
@@ -129,7 +128,7 @@ pub(crate) fn valid_drag(layout: &Layout, drag: &mut DragState) -> bool {
     let Some(session) = drag.session.as_mut() else {
         return false;
     };
-    session.batch_move_preview(layout, drag.delta, drag.rotation_steps)
+    session.batch_move_preview(layout, drag.delta, drag.rotation)
 }
 
 /// The undoable command for a finished drag, or `None` if the drop should be cancelled.
@@ -144,7 +143,7 @@ pub(crate) fn pending_move(layout: &Layout, drag: &mut DragState) -> Option<Comm
     let mut cmds = Vec::new();
     for e in &drag.entries {
         layout.get(e.instance_id)?;
-        let (to, _) = session.target_pos_for(e.instance_id, drag.rotation_steps, drag.delta)?;
+        let (to, _) = session.target_pos_for(e.instance_id, drag.rotation, drag.delta)?;
         let to_rot = drag.current_rotation(e);
         if to != e.orig_pos || to_rot != e.orig_rotation {
             cmds.push(Command::Move {
@@ -206,7 +205,7 @@ mod tests {
             start_pointer: Pos2::ZERO,
             entries,
             delta: TilePos { x: 0, y: 0 },
-            rotation_steps: 0,
+            rotation: Rotation::Zero,
             moved: true,
             session,
         }
@@ -258,7 +257,7 @@ mod tests {
     fn should_apply_drag_true_on_rotation_change_only() {
         let id = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
         let mut d = drag_with(&Layout::default(), vec![entry(id, 0, 0)]);
-        d.rotation_steps = 1;
+        d.rotation = Rotation::R90;
         assert!(should_apply_drag(&d));
     }
 
@@ -319,16 +318,16 @@ mod tests {
             .expect("add valid");
         let mut d = drag_with(&layout, vec![entry(a, 0, 0), entry(b, 10, 0)]);
         d.delta = TilePos { x: 0, y: 0 };
-        d.rotation_steps = 0;
+        d.rotation = Rotation::Zero;
         assert!(valid_drag(&layout, &mut d));
     }
 
     #[test]
     fn next_rotation_steps_wraps_around() {
-        assert_eq!(next_rotation_steps(0, false), 1);
-        assert_eq!(next_rotation_steps(3, false), 0);
-        assert_eq!(next_rotation_steps(0, true), 3);
-        assert_eq!(next_rotation_steps(3, true), 2);
+        assert_eq!(next_rotation_steps(Rotation::Zero, false), Rotation::R90);
+        assert_eq!(next_rotation_steps(Rotation::R270, false), Rotation::Zero);
+        assert_eq!(next_rotation_steps(Rotation::Zero, true), Rotation::R270);
+        assert_eq!(next_rotation_steps(Rotation::R270, true), Rotation::R180);
     }
 
     #[test]
