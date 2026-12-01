@@ -1,0 +1,188 @@
+//! Schema migration and deserialization for persisted app state.
+
+use std::collections::{HashMap, HashSet};
+
+use egui::Vec2;
+use egui_async::Bind;
+
+use crate::app::TemplateApp;
+use crate::buildings::Category;
+use crate::frame_cache::FrameCache;
+use crate::history::LayoutHistory;
+use crate::panels::palette::filter::PaletteSort;
+use crate::placement::{InstanceId, Layout, PlacedBuilding, Rotation, TilePos};
+use crate::selection::Selection;
+
+/// Current schema version of the persisted app state.
+pub(crate) const CURRENT_SCHEMA_VERSION: u32 = 3;
+
+/// Old (v2) layout: `Vec<PlacedBuilding>` with a plain `u64` counter per building.
+#[derive(serde::Deserialize)]
+struct RawOldLayout {
+    buildings: Vec<RawOldPlacedBuilding>,
+}
+
+#[derive(serde::Deserialize)]
+struct RawOldPlacedBuilding {
+    instance_id: u64,
+    building_identifier: String,
+    pos: TilePos,
+    rotation: Rotation,
+}
+
+/// New format deserializes straight into `Layout`; the old format goes through
+/// a raw intermediate type so migration can remap `u64` ids to `InstanceId`.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum RawLayout {
+    New(Layout),
+    Old(RawOldLayout),
+}
+
+/// Old saves stored `selected` as `null`, a single `u64`, or a list of `u64`.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum RawSelection {
+    Null,
+    Single(u64),
+    List(Vec<u64>),
+    New(Selection),
+}
+
+#[derive(serde::Deserialize)]
+#[serde(default)]
+struct RawApp {
+    schema_version: u32,
+    layout: RawLayout,
+    selected: RawSelection,
+    palette_selection: Option<String>,
+    palette_search: String,
+    palette_category_filter: Option<Category>,
+    palette_sort: PaletteSort,
+    palette_expanded: HashSet<Category>,
+    pan: Vec2,
+    zoom: f32,
+}
+
+impl Default for RawApp {
+    fn default() -> Self {
+        Self {
+            schema_version: 0,
+            layout: RawLayout::New(Layout::default()),
+            selected: RawSelection::Null,
+            palette_selection: None,
+            palette_search: String::new(),
+            palette_category_filter: None,
+            palette_sort: PaletteSort::default(),
+            palette_expanded: HashSet::new(),
+            pan: Vec2::ZERO,
+            zoom: 1.0,
+        }
+    }
+}
+
+impl RawApp {
+    fn into_app(self) -> TemplateApp {
+        let mut remap: HashMap<u64, InstanceId> = HashMap::new();
+        let layout = match self.layout {
+            RawLayout::New(layout) => layout,
+            RawLayout::Old(old) => {
+                let mut layout = Layout::default();
+                for b in old.buildings {
+                    let id = layout.insert_unchecked(&PlacedBuilding {
+                        building_identifier: b.building_identifier,
+                        pos: b.pos,
+                        rotation: b.rotation,
+                    });
+                    remap.insert(b.instance_id, id);
+                }
+                layout
+            }
+        };
+        let selected = match self.selected {
+            RawSelection::Null => Selection::new(),
+            RawSelection::Single(raw) => remap
+                .get(&raw)
+                .map(|&id| Selection::from([id]))
+                .unwrap_or_default(),
+            RawSelection::List(raws) => raws
+                .into_iter()
+                .filter_map(|raw| remap.get(&raw).copied())
+                .collect(),
+            RawSelection::New(ids) => ids,
+        };
+        TemplateApp {
+            schema_version: self.schema_version,
+            layout,
+            selected,
+            palette_selection: self.palette_selection,
+            palette_search: self.palette_search,
+            palette_category_filter: self.palette_category_filter,
+            palette_sort: self.palette_sort,
+            palette_expanded: self.palette_expanded,
+            pan: self.pan,
+            zoom: self.zoom,
+            history: LayoutHistory::default(),
+            drag: None,
+            frame_cache: FrameCache::default(),
+            import_bind: Bind::new(false),
+            export_bind: Bind::new(false),
+            status_message: None,
+            share_url_dialog_open: false,
+            share_url_input: String::new(),
+            share_url_focus_pending: false,
+            shortcuts_dialog_open: false,
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for TemplateApp {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = RawApp::deserialize(deserializer)?;
+        Ok(raw.into_app())
+    }
+}
+
+impl Default for TemplateApp {
+    fn default() -> Self {
+        Self {
+            schema_version: CURRENT_SCHEMA_VERSION,
+            layout: Layout::default(),
+            selected: Selection::new(),
+            palette_selection: None,
+            palette_search: String::new(),
+            palette_category_filter: None,
+            palette_sort: PaletteSort::default(),
+            palette_expanded: HashSet::new(),
+            pan: Vec2::ZERO,
+            zoom: 1.0,
+            history: LayoutHistory::default(),
+            drag: None,
+            frame_cache: FrameCache::default(),
+            import_bind: Bind::new(false),
+            export_bind: Bind::new(false),
+            status_message: None,
+            share_url_dialog_open: false,
+            share_url_input: String::new(),
+            share_url_focus_pending: false,
+            shortcuts_dialog_open: false,
+        }
+    }
+}
+
+impl TemplateApp {
+    /// Lift a loaded save up to the current schema version. Returns true if any migration ran.
+    pub(crate) fn migrate(&mut self) -> bool {
+        if self.schema_version >= CURRENT_SCHEMA_VERSION {
+            return false;
+        }
+        // v2 -> v3: layout/selected were already converted by the custom
+        // deserializer; just drop stale ids and bump the version.
+        crate::selection::prune_selection(&self.layout, &mut self.selected);
+        self.schema_version = CURRENT_SCHEMA_VERSION;
+        true
+    }
+}

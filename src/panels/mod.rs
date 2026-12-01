@@ -1,3 +1,4 @@
+mod dialogs;
 mod inspector;
 pub(crate) mod palette;
 

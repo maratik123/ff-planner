@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use egui::Vec2;
 use egui_async::Bind;
@@ -8,132 +8,10 @@ use crate::canvas::DragState;
 use crate::frame_cache::FrameCache;
 use crate::history::LayoutHistory;
 use crate::panels::palette::filter::PaletteSort;
-use crate::placement::{InstanceId, Layout, PlacedBuilding, Rotation, TilePos};
-use crate::selection;
+use crate::placement::Layout;
 use crate::selection::Selection;
 
-/// Current schema version of the persisted app state.
-pub(crate) const CURRENT_SCHEMA_VERSION: u32 = 3;
-
-/// Old (v2) layout: `Vec<PlacedBuilding>` with a plain `u64` counter per building.
-#[derive(serde::Deserialize)]
-struct RawOldLayout {
-    buildings: Vec<RawOldPlacedBuilding>,
-}
-
-#[derive(serde::Deserialize)]
-struct RawOldPlacedBuilding {
-    instance_id: u64,
-    building_identifier: String,
-    pos: TilePos,
-    rotation: Rotation,
-}
-
-/// New format deserializes straight into `Layout`; the old format goes through
-/// a raw intermediate type so migration can remap `u64` ids to `InstanceId`.
-#[derive(serde::Deserialize)]
-#[serde(untagged)]
-enum RawLayout {
-    New(Layout),
-    Old(RawOldLayout),
-}
-
-/// Old saves stored `selected` as `null`, a single `u64`, or a list of `u64`.
-#[derive(serde::Deserialize)]
-#[serde(untagged)]
-enum RawSelection {
-    Null,
-    Single(u64),
-    List(Vec<u64>),
-    New(Selection),
-}
-
-#[derive(serde::Deserialize)]
-#[serde(default)]
-struct RawApp {
-    schema_version: u32,
-    layout: RawLayout,
-    selected: RawSelection,
-    palette_selection: Option<String>,
-    palette_search: String,
-    palette_category_filter: Option<Category>,
-    palette_sort: PaletteSort,
-    palette_expanded: HashSet<Category>,
-    pan: Vec2,
-    zoom: f32,
-}
-
-impl Default for RawApp {
-    fn default() -> Self {
-        Self {
-            schema_version: 0,
-            layout: RawLayout::New(Layout::default()),
-            selected: RawSelection::Null,
-            palette_selection: None,
-            palette_search: String::new(),
-            palette_category_filter: None,
-            palette_sort: PaletteSort::default(),
-            palette_expanded: HashSet::new(),
-            pan: Vec2::ZERO,
-            zoom: 1.0,
-        }
-    }
-}
-
-impl RawApp {
-    fn into_app(self) -> TemplateApp {
-        let mut remap: HashMap<u64, InstanceId> = HashMap::new();
-        let layout = match self.layout {
-            RawLayout::New(layout) => layout,
-            RawLayout::Old(old) => {
-                let mut layout = Layout::default();
-                for b in old.buildings {
-                    let id = layout.insert_unchecked(&PlacedBuilding {
-                        building_identifier: b.building_identifier,
-                        pos: b.pos,
-                        rotation: b.rotation,
-                    });
-                    remap.insert(b.instance_id, id);
-                }
-                layout
-            }
-        };
-        let selected = match self.selected {
-            RawSelection::Null => Selection::new(),
-            RawSelection::Single(raw) => remap
-                .get(&raw)
-                .map(|&id| Selection::from([id]))
-                .unwrap_or_default(),
-            RawSelection::List(raws) => raws
-                .into_iter()
-                .filter_map(|raw| remap.get(&raw).copied())
-                .collect(),
-            RawSelection::New(ids) => ids,
-        };
-        TemplateApp {
-            schema_version: self.schema_version,
-            layout,
-            selected,
-            palette_selection: self.palette_selection,
-            palette_search: self.palette_search,
-            palette_category_filter: self.palette_category_filter,
-            palette_sort: self.palette_sort,
-            palette_expanded: self.palette_expanded,
-            pan: self.pan,
-            zoom: self.zoom,
-            history: LayoutHistory::default(),
-            drag: None,
-            frame_cache: FrameCache::default(),
-            import_bind: Bind::new(false),
-            export_bind: Bind::new(false),
-            status_message: None,
-            share_url_dialog_open: false,
-            share_url_input: String::new(),
-            share_url_focus_pending: false,
-            shortcuts_dialog_open: false,
-        }
-    }
-}
+pub(crate) use crate::migrate::CURRENT_SCHEMA_VERSION;
 
 /// We derive Serialize so we can persist app state on shutdown.
 ///
@@ -159,56 +37,19 @@ pub struct TemplateApp {
     #[serde(skip)]
     pub(crate) frame_cache: FrameCache,
     #[serde(skip)]
-    import_bind: Bind<Option<String>, String>,
+    pub(crate) import_bind: Bind<Option<String>, String>,
     #[serde(skip)]
-    export_bind: Bind<Option<String>, String>,
+    pub(crate) export_bind: Bind<Option<String>, String>,
     #[serde(skip)]
-    status_message: Option<String>,
+    pub(crate) status_message: Option<String>,
     #[serde(skip)]
-    share_url_dialog_open: bool,
+    pub(crate) share_url_dialog_open: bool,
     #[serde(skip)]
-    share_url_input: String,
+    pub(crate) share_url_input: String,
     #[serde(skip)]
-    share_url_focus_pending: bool,
+    pub(crate) share_url_focus_pending: bool,
     #[serde(skip)]
-    shortcuts_dialog_open: bool,
-}
-
-impl<'de> serde::Deserialize<'de> for TemplateApp {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let raw = RawApp::deserialize(deserializer)?;
-        Ok(raw.into_app())
-    }
-}
-
-impl Default for TemplateApp {
-    fn default() -> Self {
-        Self {
-            schema_version: CURRENT_SCHEMA_VERSION,
-            layout: Layout::default(),
-            selected: Selection::new(),
-            palette_selection: None,
-            palette_search: String::new(),
-            palette_category_filter: None,
-            palette_sort: PaletteSort::default(),
-            palette_expanded: HashSet::new(),
-            pan: Vec2::ZERO,
-            zoom: 1.0,
-            history: LayoutHistory::default(),
-            drag: None,
-            frame_cache: FrameCache::default(),
-            import_bind: Bind::new(false),
-            export_bind: Bind::new(false),
-            status_message: None,
-            share_url_dialog_open: false,
-            share_url_input: String::new(),
-            share_url_focus_pending: false,
-            shortcuts_dialog_open: false,
-        }
-    }
+    pub(crate) shortcuts_dialog_open: bool,
 }
 
 async fn export_file(json: String) -> Result<Option<String>, String> {
@@ -331,7 +172,7 @@ impl TemplateApp {
         Ok(())
     }
 
-    fn import_share_url(&mut self, input: &str) {
+    pub(crate) fn import_share_url(&mut self, input: &str) {
         let hash = input
             .split_once('#')
             .map(|(_, h)| h.trim())
@@ -340,95 +181,6 @@ impl TemplateApp {
             Ok(imported) => self.apply_imported(imported),
             Err(err) => self.status_message = Some(format!("Import failed: {err}")),
         }
-    }
-
-    fn shortcuts_dialog(&mut self, ctx: &egui::Context) {
-        let mut open = self.shortcuts_dialog_open;
-        egui::Window::new("Keyboard shortcuts")
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                egui::Grid::new("shortcuts_grid")
-                    .num_columns(2)
-                    .spacing([16.0, 6.0])
-                    .show(ui, |ui| {
-                        ui.label("Ctrl/Cmd+Z");
-                        ui.label("Undo");
-                        ui.end_row();
-                        ui.label("Ctrl/Cmd+Shift+Z");
-                        ui.label("Redo");
-                        ui.end_row();
-                        ui.label("Delete / Backspace");
-                        ui.label("Remove selection");
-                        ui.end_row();
-                        ui.label("R");
-                        ui.label("Rotate selection 90°");
-                        ui.end_row();
-                        ui.label("Shift+R");
-                        ui.label("Rotate selection 90° (drag mode)");
-                        ui.end_row();
-                        ui.label("Arrows");
-                        ui.label("Move selection 1 cell");
-                        ui.end_row();
-                        ui.label("Shift+Arrows");
-                        ui.label("Move selection 5 cells");
-                        ui.end_row();
-                        ui.label("Ctrl/Cmd+A");
-                        ui.label("Select all");
-                        ui.end_row();
-                        ui.label("Escape");
-                        ui.label("Cancel drag / clear selection");
-                        ui.end_row();
-                    });
-                ui.separator();
-                if ui.button("Close").clicked() {
-                    open = false;
-                }
-            });
-        self.shortcuts_dialog_open = open;
-    }
-
-    fn share_url_dialog(&mut self, ctx: &egui::Context) {
-        let mut open = self.share_url_dialog_open;
-        let mut confirm = false;
-        let mut cancel = false;
-        egui::Window::new("Import share URL")
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                ui.label("Paste a share URL or hash:");
-                let response = ui.add(
-                    egui::TextEdit::singleline(&mut self.share_url_input)
-                        .hint_text("https://…#… or #…")
-                        .desired_width(400.0),
-                );
-                if self.share_url_focus_pending {
-                    ui.memory_mut(|m| m.request_focus(response.id));
-                    self.share_url_focus_pending = false;
-                }
-                ui.horizontal(|ui| {
-                    if ui.button("Import").clicked() {
-                        confirm = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
-                });
-                if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                    confirm = true;
-                }
-            });
-        if confirm {
-            let input = self.share_url_input.clone();
-            self.import_share_url(&input);
-            open = false;
-        }
-        if cancel {
-            open = false;
-        }
-        self.share_url_dialog_open = open;
     }
 
     fn handle_binds(&mut self) {
@@ -464,23 +216,23 @@ impl TemplateApp {
         })
     }
 
-    fn undo(&mut self) {
+    pub(crate) fn undo(&mut self) {
         let Some(remaps) = self.history.undo(&mut self.layout) else {
             return;
         };
-        selection::remap_selection(&mut self.selected, &remaps);
-        selection::prune_selection(&self.layout, &mut self.selected);
+        crate::selection::remap_selection(&mut self.selected, &remaps);
+        crate::selection::prune_selection(&self.layout, &mut self.selected);
     }
 
-    fn redo(&mut self) {
+    pub(crate) fn redo(&mut self) {
         let Some(remaps) = self.history.redo(&mut self.layout) else {
             return;
         };
         // Defense-in-depth: in the natural flow the selection is already
         // pruned after undo of an Add, so this is a no-op; kept for future
         // callers that may hold stale ids.
-        selection::remap_selection(&mut self.selected, &remaps);
-        selection::prune_selection(&self.layout, &mut self.selected);
+        crate::selection::remap_selection(&mut self.selected, &remaps);
+        crate::selection::prune_selection(&self.layout, &mut self.selected);
     }
 
     pub(crate) fn frame_cache(&mut self) -> &FrameCache {
@@ -514,70 +266,6 @@ impl TemplateApp {
                 ui.label(msg);
             }
         });
-    }
-
-    fn handle_shortcuts(&mut self, ui: &egui::Ui) {
-        let mods = ui.input(|i| i.modifiers);
-        let z = ui.input(|i| i.key_pressed(egui::Key::Z));
-        let y = ui.input(|i| i.key_pressed(egui::Key::Y));
-        let delete = ui.input(|i| i.key_pressed(egui::Key::Delete));
-        let backspace = ui.input(|i| i.key_pressed(egui::Key::Backspace));
-        let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
-        let a = ui.input(|i| i.key_pressed(egui::Key::A));
-        let text_focused = ui.memory(|m| m.focused().is_some());
-        if escape {
-            if self.shortcuts_dialog_open {
-                self.shortcuts_dialog_open = false;
-                return;
-            }
-            self.drag = None;
-            self.selected.clear();
-            return;
-        }
-        if mods.command && z && mods.shift {
-            self.redo();
-        } else if mods.command && (z || y) {
-            self.undo();
-        } else if mods.command && a && !text_focused && self.drag.is_none() {
-            self.selected = self.layout.iter().map(|(id, _)| id).collect();
-        } else if (delete || backspace)
-            && self.drag.is_none()
-            && !self.selected.is_empty()
-            && let Some(cmd) = selection::batch_delete(&self.layout, &self.selected)
-        {
-            self.history.exec(cmd, &mut self.layout);
-            self.selected.clear();
-        } else if !text_focused && self.drag.is_none() && !mods.command {
-            let step = if mods.shift { 5 } else { 1 };
-            let mut delta = None;
-            if ui.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
-                delta = Some(TilePos { x: 0, y: -step });
-            } else if ui.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
-                delta = Some(TilePos { x: 0, y: step });
-            } else if ui.input(|i| i.key_pressed(egui::Key::ArrowLeft)) {
-                delta = Some(TilePos { x: -step, y: 0 });
-            } else if ui.input(|i| i.key_pressed(egui::Key::ArrowRight)) {
-                delta = Some(TilePos { x: step, y: 0 });
-            }
-            if let Some(delta) = delta
-                && !self.selected.is_empty()
-                && let Some(cmd) = selection::batch_move(&self.layout, &self.selected, delta)
-            {
-                self.history.exec(cmd, &mut self.layout);
-            }
-        }
-    }
-
-    /// Lift a loaded save up to the current schema version. Returns true if any migration ran.
-    pub(crate) fn migrate(&mut self) -> bool {
-        if self.schema_version >= CURRENT_SCHEMA_VERSION {
-            return false;
-        }
-        // v2 -> v3: layout/selected were already converted by the custom
-        // deserializer; just drop stale ids and bump the version.
-        selection::prune_selection(&self.layout, &mut self.selected);
-        self.schema_version = CURRENT_SCHEMA_VERSION;
-        true
     }
 }
 
@@ -666,6 +354,7 @@ impl eframe::App for TemplateApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::placement::{PlacedBuilding, Rotation, TilePos};
 
     #[test]
     fn import_share_url_applies_decoded_plan() {
