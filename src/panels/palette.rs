@@ -18,8 +18,7 @@ impl TemplateApp {
         ui.heading("Palette");
         ui.separator();
         egui::ScrollArea::vertical().show(ui, |ui| {
-            let palette_entries: &Vec<_> = &PALETTE_ENTRIES;
-            for (id, label) in palette_entries {
+            for (id, label) in PALETTE_ENTRIES.iter() {
                 let is_selected = self.palette_selection.as_deref() == Some(id.as_str());
                 let btn = egui::Button::new(label).selected(is_selected);
                 if ui.add(btn).clicked() {
