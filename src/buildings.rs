@@ -299,7 +299,8 @@ mod tests {
 
     #[test]
     fn parses_without_failure() {
-        assert!(!BUILDING_DEFS.is_empty());
+        let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
+        assert_ne!(building_defs, &HashMap::new());
     }
 
     #[test]
