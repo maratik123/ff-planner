@@ -566,12 +566,6 @@ impl eframe::App for TemplateApp {
         self.handle_shortcuts(ui);
         egui::Panel::top("file_menu").show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
-                ui.menu_button("Help", |ui| {
-                    if ui.button("Keyboard shortcuts…").clicked() {
-                        self.shortcuts_dialog_open = true;
-                        ui.close();
-                    }
-                });
                 ui.menu_button("File", |ui| {
                     if ui.button("Export…").clicked() {
                         let json = crate::transfer::export_json(self);
@@ -592,6 +586,12 @@ impl eframe::App for TemplateApp {
                         let url = self.share_url();
                         ui.ctx().copy_text(url);
                         self.status_message = Some("Share URL copied to clipboard".to_owned());
+                        ui.close();
+                    }
+                });
+                ui.menu_button("Help", |ui| {
+                    if ui.button("Keyboard shortcuts…").clicked() {
+                        self.shortcuts_dialog_open = true;
                         ui.close();
                     }
                 });
