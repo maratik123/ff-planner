@@ -139,6 +139,32 @@ impl TemplateApp {
                 ui.label(format!("{cat:?}: {count}"));
             });
         }
+        egui::CollapsingHeader::new("Сводка")
+            .default_open(true)
+            .show(ui, |ui| {
+                ui.label(format!("Труд: {}", stats.total_work));
+                ui.label(format!("Золото (relocate): {}", stats.total_gold_relocate));
+                ui.label(format!("Builders (max): {}", stats.total_builders));
+                ui.label(format!("Workers (max): {}", stats.total_workers));
+                ui.separator();
+                ui.strong("Материалы");
+                if stats.materials.is_empty() {
+                    ui.label("—");
+                } else {
+                    for (item, qty) in &stats.materials {
+                        ui.label(format!("{item}: {qty}"));
+                    }
+                }
+                ui.separator();
+                ui.strong("Материалы после строительства");
+                if stats.materials_after_construction.is_empty() {
+                    ui.label("—");
+                } else {
+                    for (item, qty) in &stats.materials_after_construction {
+                        ui.label(format!("{item}: {qty}"));
+                    }
+                }
+            });
     }
 }
 

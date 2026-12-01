@@ -10,6 +10,12 @@ pub struct Stats {
     pub total: u32,
     pub total_cells: u32,
     pub by_category: Vec<(Category, u32)>,
+    pub total_work: u32,
+    pub total_gold_relocate: u32,
+    pub total_builders: u32,
+    pub total_workers: u32,
+    pub materials: Vec<(String, u32)>,
+    pub materials_after_construction: Vec<(String, u32)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -41,11 +47,33 @@ fn hash_layout(layout: &Layout) -> u64 {
     hasher.finish()
 }
 
+fn sum_materials(
+    layout: &Layout,
+    pick: fn(&crate::buildings::Building) -> &HashMap<String, u32>,
+) -> Vec<(String, u32)> {
+    let mut totals: HashMap<String, u32> = HashMap::new();
+    let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
+    for (_, b) in layout.iter() {
+        if let Some(def) = building_defs.get(&b.building_identifier) {
+            for (item, qty) in pick(def).iter().collect::<Vec<_>>() {
+                *totals.entry(item.clone()).or_insert(0) += qty;
+            }
+        }
+    }
+    let mut list: Vec<(String, u32)> = totals.into_iter().collect();
+    list.sort_by(|a, b| a.0.cmp(&b.0));
+    list
+}
+
 fn compute_stats(layout: &Layout) -> Stats {
     let mut by_category: std::collections::HashMap<Category, u32> =
         std::collections::HashMap::new();
     let mut total_cells = 0u32;
     let mut total = 0u32;
+    let mut total_work = 0u32;
+    let mut total_gold_relocate = 0u32;
+    let mut total_builders = 0u32;
+    let mut total_workers = 0u32;
     let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
     for (_, b) in layout.iter() {
         if let Some(def) = building_defs.get(&b.building_identifier) {
@@ -53,6 +81,10 @@ fn compute_stats(layout: &Layout) -> Stats {
             *by_category.entry(def.category).or_insert(0) += 1;
             total += 1;
             total_cells += dims.width.get() * dims.height.get();
+            total_work += def.work_required_to_construct;
+            total_gold_relocate += def.gold_required_to_relocate;
+            total_builders += def.max_builders;
+            total_workers += def.max_workers;
         }
     }
     let mut cat_list: Vec<(Category, u32)> = by_category.into_iter().collect();
@@ -61,6 +93,12 @@ fn compute_stats(layout: &Layout) -> Stats {
         total,
         total_cells,
         by_category: cat_list,
+        total_work,
+        total_gold_relocate,
+        total_builders,
+        total_workers,
+        materials: sum_materials(layout, |d| &d.materials),
+        materials_after_construction: sum_materials(layout, |d| &d.materials_after_construction),
     }
 }
 
@@ -148,6 +186,30 @@ mod tests {
         c.add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add valid");
         assert_ne!(hash_layout(&a), hash_layout(&c));
+    }
+
+    #[test]
+    fn stats_aggregates_work_gold_builders_workers_and_materials() {
+        let layout = layout_with_academy();
+        let mut cache = FrameCache::default();
+        cache.ensure(&layout);
+        let stats = cache.stats();
+        assert_eq!(stats.total_work, 100);
+        assert_eq!(stats.total_gold_relocate, 0);
+        assert_eq!(stats.total_builders, 6);
+        assert_eq!(stats.total_workers, 6);
+        assert_eq!(
+            stats.materials,
+            vec![
+                ("ItemGoldIngot".to_owned(), 500),
+                ("ItemPlanks".to_owned(), 50),
+                ("ItemStone".to_owned(), 120),
+            ]
+        );
+        assert_eq!(
+            stats.materials_after_construction,
+            Vec::<(String, u32)>::new()
+        );
     }
 
     #[test]
