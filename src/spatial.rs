@@ -48,11 +48,11 @@ pub(crate) fn to_i32_torus_aabbs(pos: TilePos, dims: Rect) -> Vec<AABB<[i32; 2]>
 
 use rstar::RTree;
 
-use crate::buildings::{Rect, all};
+use crate::buildings::{BUILDING_DEFS, Rect};
 use crate::placement::PlacedBuilding;
 
 fn slices_for(id: InstanceId, building: &PlacedBuilding) -> Vec<IndexedSlice> {
-    let Some(def) = all().get(&building.building_identifier) else {
+    let Some(def) = BUILDING_DEFS.get(&building.building_identifier) else {
         return Vec::new();
     };
     let dims = building.rotation.dimensions(def.grid);

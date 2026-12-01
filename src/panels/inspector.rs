@@ -1,6 +1,6 @@
 use super::category_color;
 use crate::app::TemplateApp;
-use crate::buildings::all;
+use crate::buildings::BUILDING_DEFS;
 use crate::history::Command;
 use crate::validation::IssueKind;
 
@@ -25,7 +25,7 @@ impl TemplateApp {
     )> {
         let id = *self.selected.last()?;
         let b = self.layout.get(id)?;
-        all()
+        BUILDING_DEFS
             .contains_key(&b.building_identifier)
             .then_some((id, b))
     }
@@ -52,7 +52,7 @@ impl TemplateApp {
                 self.selected.clear();
             }
         } else if let Some((id, b)) = self.single_selected_building() {
-            if let Some(def) = all().get(&b.building_identifier) {
+            if let Some(def) = BUILDING_DEFS.get(&b.building_identifier) {
                 let dims = b.rotation.dimensions(def.grid);
                 ui.horizontal(|ui| {
                     ui.colored_label(category_color(def.category), "■");

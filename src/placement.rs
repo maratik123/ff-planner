@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use slotmap::{SlotMap, new_key_type};
 
-use crate::buildings::{Rect, all};
+use crate::buildings::{BUILDING_DEFS, Rect};
 use crate::spatial::{SpatialIndex, torus_cells};
 
 new_key_type! {
@@ -55,7 +55,7 @@ pub struct PlacedBuilding {
 }
 
 pub(crate) fn rotation_dims(building_identifier: &str, rotation: Rotation) -> Option<Rect> {
-    let def = all().get(building_identifier)?;
+    let def = BUILDING_DEFS.get(building_identifier)?;
     Some(rotation.dimensions(def.grid))
 }
 
@@ -215,7 +215,7 @@ impl Layout {
             .into_iter()
             .filter_map(|id| {
                 let building = self.get(id)?;
-                let def = all().get(&building.building_identifier)?;
+                let def = BUILDING_DEFS.get(&building.building_identifier)?;
                 let occupied: std::collections::HashSet<TilePos> =
                     torus_cells(building.pos, building.rotation.dimensions(def.grid))
                         .into_iter()

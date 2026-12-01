@@ -1,6 +1,6 @@
 use std::hash::{Hash as _, Hasher as _};
 
-use crate::buildings::{Category, all};
+use crate::buildings::{BUILDING_DEFS, Category};
 use crate::placement::Layout;
 use crate::validation::{Issue, validate_layout};
 
@@ -46,7 +46,7 @@ fn compute_stats(layout: &Layout) -> Stats {
     let mut total_cells = 0u32;
     let mut total = 0u32;
     for (_, b) in layout.iter() {
-        if let Some(def) = all().get(&b.building_identifier) {
+        if let Some(def) = BUILDING_DEFS.get(&b.building_identifier) {
             let dims = b.rotation.dimensions(def.grid);
             *by_category.entry(def.category).or_insert(0) += 1;
             total += 1;

@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::buildings::{Prerequisite, all};
+use crate::buildings::{BUILDING_DEFS, Prerequisite};
 use crate::placement::{InstanceId, Layout, TilePos};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,7 +76,7 @@ fn overlap_issues(layout: &Layout) -> Vec<Issue> {
 fn prereq_issues(layout: &Layout, identifiers: &HashSet<String>) -> Vec<Issue> {
     let mut issues = Vec::new();
     for (id, b) in layout.iter() {
-        let Some(def) = all().get(&b.building_identifier) else {
+        let Some(def) = BUILDING_DEFS.get(&b.building_identifier) else {
             continue;
         };
         let mut prereqs: Vec<&Prerequisite> = def.prerequisites.iter().collect();
@@ -86,7 +86,7 @@ fn prereq_issues(layout: &Layout, identifiers: &HashSet<String>) -> Vec<Issue> {
             let has_known = prereq
                 .alternatives
                 .iter()
-                .any(|alt| all().contains_key(alt));
+                .any(|alt| BUILDING_DEFS.contains_key(alt));
             if !has_known {
                 continue;
             }
@@ -105,7 +105,7 @@ fn prereq_issues(layout: &Layout, identifiers: &HashSet<String>) -> Vec<Issue> {
 fn max_issues(layout: &Layout) -> Vec<Issue> {
     let mut counts: HashMap<&str, Vec<InstanceId>> = HashMap::new();
     for (id, b) in layout.iter() {
-        if let Some(def) = all().get(&b.building_identifier)
+        if let Some(def) = BUILDING_DEFS.get(&b.building_identifier)
             && def.enforce_max_allowed
         {
             counts
@@ -119,7 +119,7 @@ fn max_issues(layout: &Layout) -> Vec<Issue> {
     counts_list.sort_by_key(|(k, _)| *k);
     let mut issues = Vec::new();
     for (identifier, ids) in counts_list {
-        let Some(def) = all().get(identifier) else {
+        let Some(def) = BUILDING_DEFS.get(identifier) else {
             continue;
         };
         let max = def.max_allowed;
@@ -150,7 +150,7 @@ pub fn validate_layout(layout: &Layout) -> Vec<Issue> {
         .collect();
 
     for (id, b) in layout.iter() {
-        if !all().contains_key(&b.building_identifier) {
+        if !BUILDING_DEFS.contains_key(&b.building_identifier) {
             issues.push(Issue {
                 kind: IssueKind::UnknownBuilding,
                 instance_id: id,
@@ -170,7 +170,7 @@ mod tests {
         let mut seen_cells: HashMap<TilePos, InstanceId> = HashMap::new();
         let mut overlap_cells: HashMap<(InstanceId, InstanceId), Vec<TilePos>> = HashMap::new();
         for (id, b) in layout.iter() {
-            if !all().contains_key(&b.building_identifier) {
+            if !BUILDING_DEFS.contains_key(&b.building_identifier) {
                 continue;
             }
             let Some(dims) = crate::placement::rotation_dims(&b.building_identifier, b.rotation)
@@ -218,7 +218,7 @@ mod tests {
     }
 
     use super::*;
-    use crate::buildings::all;
+    use crate::buildings::BUILDING_DEFS;
     use crate::placement::{PlacedBuilding, Rotation};
     use std::assert_matches;
 
@@ -400,7 +400,7 @@ mod tests {
         for issue in &new {
             let id = issue.instance_id;
             let b = layout.get(id).expect("building");
-            let def = all().get(&b.building_identifier).expect("def");
+            let def = BUILDING_DEFS.get(&b.building_identifier).expect("def");
             let dims = b.rotation.dimensions(def.grid);
             let collisions = layout.get_collisions(b.pos, dims);
             assert!(collisions.iter().any(|(other, _)| {
@@ -412,7 +412,7 @@ mod tests {
 
     #[test]
     fn defs_used_in_tests_exist() {
-        let all = all();
+        let all = &BUILDING_DEFS;
         assert_matches!(all.get("Academy"), Some(_));
         assert_matches!(all.get("School"), Some(_));
         assert_matches!(all.get("TownCenter_Tier2"), Some(_));

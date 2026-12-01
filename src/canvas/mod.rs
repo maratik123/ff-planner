@@ -3,7 +3,7 @@ mod geometry;
 use egui::{Color32, CornerRadius, Pos2, Stroke, Vec2, vec2};
 
 use crate::app::TemplateApp;
-use crate::buildings::all;
+use crate::buildings::BUILDING_DEFS;
 use crate::history::Command;
 use crate::panels::category_color;
 use crate::placement::{InstanceId, PlacedBuilding, Rotation, TilePos};
@@ -64,7 +64,7 @@ impl TemplateApp {
 
     fn paint_buildings(&self, painter: &egui::Painter, rect: egui::Rect) {
         for (id, b) in self.layout.iter() {
-            let Some(def) = all().get(&b.building_identifier) else {
+            let Some(def) = BUILDING_DEFS.get(&b.building_identifier) else {
                 continue;
             };
             let dims = b.rotation.dimensions(def.grid);
@@ -181,7 +181,9 @@ impl TemplateApp {
         let Some(sel) = self.palette_selection.clone() else {
             return;
         };
-        let Some(def) = all().get(&sel) else { return };
+        let Some(def) = BUILDING_DEFS.get(&sel) else {
+            return;
+        };
         let place = TilePos {
             x: grid.x - grid_dim(def.grid.width.get()) / 2,
             y: grid.y - grid_dim(def.grid.height.get()) / 2,

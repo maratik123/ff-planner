@@ -1,12 +1,12 @@
 use std::sync::LazyLock;
 
 use crate::app::TemplateApp;
-use crate::buildings::all;
+use crate::buildings::BUILDING_DEFS;
 
 /// Sorted (id, label) entries for the palette, built once.
 fn palette_entries() -> &'static Vec<(String, String)> {
     static ENTRIES: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
-        let mut flat: Vec<(String, String)> = all()
+        let mut flat: Vec<(String, String)> = BUILDING_DEFS
             .iter()
             .map(|(id, b)| (id.clone(), format!("{id}  ({:?})", b.category)))
             .collect();

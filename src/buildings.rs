@@ -272,15 +272,12 @@ fn parse_dump(raw: &str) -> Option<HashMap<String, Building>> {
 /// use, not at startup. On parse failure the error is logged and an empty
 /// map is returned; all call sites must handle missing keys (validation
 /// reports `UnknownBuilding`, UI skips the building).
-pub fn all() -> &'static HashMap<String, Building> {
-    static MAP: LazyLock<HashMap<String, Building>> = LazyLock::new(|| {
-        parse_dump(RAW).unwrap_or_else(|| {
-            log::error!("embedded building dump failed to parse; returning empty map");
-            HashMap::new()
-        })
-    });
-    &MAP
-}
+pub static BUILDING_DEFS: LazyLock<HashMap<String, Building>> = LazyLock::new(|| {
+    parse_dump(RAW).unwrap_or_else(|| {
+        log::error!("embedded building dump failed to parse; returning empty map");
+        HashMap::new()
+    })
+});
 
 #[cfg(test)]
 mod tests {
@@ -302,7 +299,7 @@ mod tests {
 
     #[test]
     fn parses_without_failure() {
-        assert_ne!(all(), &HashMap::new());
+        assert!(!BUILDING_DEFS.is_empty());
     }
 
     #[test]
@@ -314,7 +311,7 @@ mod tests {
             .expect("buildings must be an array")
             .len();
         assert_eq!(usize::try_from(total).expect("total must fit usize"), len);
-        assert_eq!(all().len(), len);
+        assert_eq!(BUILDING_DEFS.len(), len);
     }
 
     #[test]
@@ -392,7 +389,7 @@ mod tests {
 
     #[test]
     fn known_building_decodes_correctly() {
-        let building = all().get("Academy").expect("Academy must exist");
+        let building = BUILDING_DEFS.get("Academy").expect("Academy must exist");
         assert_eq!(building.category, Category::AmenitiesAndServices);
         assert_eq!(building.build_group, BuildGroup::Building);
         assert_eq!(
