@@ -1,11 +1,13 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use egui::Vec2;
 use egui_async::Bind;
 
+use crate::buildings::Category;
 use crate::canvas::DragState;
 use crate::frame_cache::FrameCache;
 use crate::history::LayoutHistory;
+use crate::panels::palette::filter::PaletteSort;
 use crate::placement::{InstanceId, Layout, PlacedBuilding, Rotation, TilePos};
 use crate::selection;
 use crate::selection::Selection;
@@ -53,6 +55,10 @@ struct RawApp {
     layout: RawLayout,
     selected: RawSelection,
     palette_selection: Option<String>,
+    palette_search: String,
+    palette_category_filter: Option<Category>,
+    palette_sort: PaletteSort,
+    palette_expanded: HashSet<Category>,
     pan: Vec2,
     zoom: f32,
 }
@@ -64,6 +70,10 @@ impl Default for RawApp {
             layout: RawLayout::New(Layout::default()),
             selected: RawSelection::Null,
             palette_selection: None,
+            palette_search: String::new(),
+            palette_category_filter: None,
+            palette_sort: PaletteSort::default(),
+            palette_expanded: HashSet::new(),
             pan: Vec2::ZERO,
             zoom: 1.0,
         }
@@ -105,6 +115,10 @@ impl RawApp {
             layout,
             selected,
             palette_selection: self.palette_selection,
+            palette_search: self.palette_search,
+            palette_category_filter: self.palette_category_filter,
+            palette_sort: self.palette_sort,
+            palette_expanded: self.palette_expanded,
             pan: self.pan,
             zoom: self.zoom,
             history: LayoutHistory::default(),
@@ -131,6 +145,10 @@ pub struct TemplateApp {
     pub(crate) layout: Layout,
     pub(crate) selected: Selection,
     pub(crate) palette_selection: Option<String>,
+    pub(crate) palette_search: String,
+    pub(crate) palette_category_filter: Option<Category>,
+    pub(crate) palette_sort: PaletteSort,
+    pub(crate) palette_expanded: HashSet<Category>,
     pub(crate) pan: Vec2,
     pub(crate) zoom: f32,
     #[serde(skip)]
@@ -170,6 +188,10 @@ impl Default for TemplateApp {
             layout: Layout::default(),
             selected: Selection::new(),
             palette_selection: None,
+            palette_search: String::new(),
+            palette_category_filter: None,
+            palette_sort: PaletteSort::default(),
+            palette_expanded: HashSet::new(),
             pan: Vec2::ZERO,
             zoom: 1.0,
             history: LayoutHistory::default(),
@@ -265,6 +287,10 @@ impl TemplateApp {
         self.layout = imported.layout;
         self.selected = imported.selected;
         self.palette_selection = imported.palette_selection;
+        self.palette_search = imported.palette_search;
+        self.palette_category_filter = imported.palette_category_filter;
+        self.palette_sort = imported.palette_sort;
+        self.palette_expanded = imported.palette_expanded;
         self.pan = imported.pan;
         self.zoom = imported.zoom;
         self.history = LayoutHistory::default();

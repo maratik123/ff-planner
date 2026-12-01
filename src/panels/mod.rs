@@ -1,5 +1,5 @@
 mod inspector;
-mod palette;
+pub(crate) mod palette;
 
 use crate::buildings::Category;
 use egui::Color32;

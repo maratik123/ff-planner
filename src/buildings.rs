@@ -55,7 +55,9 @@ impl<'de> Deserialize<'de> for Rect {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, Deserialize,
+)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Category {
     AmenitiesAndServices,
@@ -67,6 +69,21 @@ pub enum Category {
     Shelter,
     Storage,
     WallsAndRoads,
+}
+
+impl Category {
+    /// Declaration order; used for group rendering order.
+    pub(crate) const ALL: [Self; 9] = [
+        Self::AmenitiesAndServices,
+        Self::Decorations,
+        Self::Defenses,
+        Self::FoodProduction,
+        Self::None,
+        Self::ResourceProduction,
+        Self::Shelter,
+        Self::Storage,
+        Self::WallsAndRoads,
+    ];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
