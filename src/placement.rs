@@ -239,11 +239,6 @@ impl Layout {
         self.spatial = SpatialIndex::from_buildings(self.iter());
     }
 
-    #[cfg(test)]
-    pub fn has_collision(&self, pos: TilePos, dims: Rect) -> bool {
-        self.spatial.has_collision(pos, dims)
-    }
-
     pub fn get_collisions(&self, pos: TilePos, dims: Rect) -> Vec<(InstanceId, Vec<TilePos>)> {
         let candidate_cells = torus_cells(pos, dims);
         self.spatial
@@ -543,20 +538,28 @@ mod spatial_integration_tests {
         layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
-        assert!(layout.has_collision(
-            TilePos { x: 4, y: 0 },
-            Rect {
-                width: 2,
-                height: 2
-            }
-        ));
-        assert!(!layout.has_collision(
-            TilePos { x: 5, y: 0 },
-            Rect {
-                width: 2,
-                height: 2
-            }
-        ));
+        assert!(
+            !layout
+                .get_collisions(
+                    TilePos { x: 4, y: 0 },
+                    Rect {
+                        width: 2,
+                        height: 2
+                    }
+                )
+                .is_empty()
+        );
+        assert!(
+            layout
+                .get_collisions(
+                    TilePos { x: 5, y: 0 },
+                    Rect {
+                        width: 2,
+                        height: 2
+                    }
+                )
+                .is_empty()
+        );
     }
 
     #[test]
@@ -568,12 +571,16 @@ mod spatial_integration_tests {
         let json = serde_json::to_string(&layout).expect("serialize");
         let back: Layout = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(back.find_at_point(0, 0).len(), 1);
-        assert!(back.has_collision(
-            TilePos { x: 4, y: 0 },
-            Rect {
-                width: 2,
-                height: 2
-            }
-        ));
+        assert!(
+            !back
+                .get_collisions(
+                    TilePos { x: 4, y: 0 },
+                    Rect {
+                        width: 2,
+                        height: 2
+                    }
+                )
+                .is_empty()
+        );
     }
 }
