@@ -19,30 +19,9 @@ use geometry::{
 };
 
 impl TemplateApp {
-    fn cell_size(&self) -> f32 {
-        cell_size(self.zoom)
-    }
-
-    fn origin(&self, rect: egui::Rect) -> Pos2 {
-        origin(rect, self.pan)
-    }
-
-    fn screen_to_grid(&self, rect: egui::Rect, screen: Pos2) -> TilePos {
-        screen_to_grid(rect, self.pan, self.zoom, screen)
-    }
-
-    fn building_rect(
-        &self,
-        rect: egui::Rect,
-        b: &PlacedBuilding,
-        dims: crate::buildings::Rect,
-    ) -> egui::Rect {
-        building_rect(rect, self.pan, self.zoom, b, dims)
-    }
-
     fn paint_grid(&self, painter: &egui::Painter, rect: egui::Rect) {
-        let o = self.origin(rect);
-        let cell = self.cell_size();
+        let o = origin(rect, self.pan);
+        let cell = cell_size(self.zoom);
         let start_gx = geometry::to_i32(((rect.min.x - o.x) / cell).floor());
         let start_gy = geometry::to_i32(((rect.min.y - o.y) / cell).floor());
         let end_gx = geometry::to_i32(((rect.max.x - o.x) / cell).ceil());
@@ -75,64 +54,72 @@ impl TemplateApp {
             let Some(def) = building_defs.get(&b.building_identifier) else {
                 continue;
             };
-            let dims = b.rotation.dimensions(def.grid);
-            let br = self.building_rect(rect, b, dims);
-            let mut color = category_color(def.category);
-            let is_dragged = self
-                .drag
-                .as_ref()
-                .is_some_and(|d| d.moved && d.entries.iter().any(|e| e.instance_id == id));
-            if is_dragged {
-                color = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0x55);
-            }
-            let selected = self.selected.contains(&id);
-            if let Some((cat, strong)) = highlight
-                && !selected
-                && def.category == cat
-            {
-                let stroke = if strong {
-                    Color32::from_rgb(0xff, 0xd0, 0x40)
-                } else {
-                    Color32::from_rgb(0x8a, 0x78, 0x30)
-                };
-                painter.rect_stroke(
-                    br,
-                    CornerRadius::ZERO,
-                    Stroke::new(2.0, stroke),
-                    egui::StrokeKind::Inside,
-                );
-            }
-            painter.rect_filled(br, CornerRadius::ZERO, color);
-            painter.rect_stroke(
-                br,
-                CornerRadius::ZERO,
-                Stroke::new(1.0, Color32::BLACK),
-                egui::StrokeKind::Inside,
-            );
-            if selected {
-                painter.rect_stroke(
-                    br,
-                    CornerRadius::ZERO,
-                    Stroke::new(2.0, Color32::WHITE),
-                    egui::StrokeKind::Inside,
-                );
-            }
-            painter.text(
-                br.center(),
-                egui::Align2::CENTER_CENTER,
-                &b.building_identifier,
-                egui::FontId::proportional(10.0),
-                Color32::WHITE,
-            );
+            self.paint_one_building(painter, rect, id, b, def, highlight);
         }
     }
 
-    fn hit_building(&self, rect: egui::Rect, pos: Pos2) -> Option<InstanceId> {
-        hit_building(&self.layout, rect, self.pan, self.zoom, pos)
+    fn paint_one_building(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        id: InstanceId,
+        b: &PlacedBuilding,
+        def: &crate::buildings::Building,
+        highlight: Option<(crate::buildings::Category, bool)>,
+    ) {
+        let dims = b.rotation.dimensions(def.grid);
+        let br = building_rect(rect, self.pan, self.zoom, b, dims);
+        let mut color = category_color(def.category);
+        let is_dragged = self
+            .drag
+            .as_ref()
+            .is_some_and(|d| d.moved && d.entries.iter().any(|e| e.instance_id == id));
+        if is_dragged {
+            color = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0x55);
+        }
+        let selected = self.selected.contains(&id);
+        if let Some((cat, strong)) = highlight
+            && !selected
+            && def.category == cat
+        {
+            let stroke = if strong {
+                Color32::from_rgb(0xff, 0xd0, 0x40)
+            } else {
+                Color32::from_rgb(0x8a, 0x78, 0x30)
+            };
+            painter.rect_stroke(
+                br,
+                CornerRadius::ZERO,
+                Stroke::new(2.0, stroke),
+                egui::StrokeKind::Inside,
+            );
+        }
+        painter.rect_filled(br, CornerRadius::ZERO, color);
+        painter.rect_stroke(
+            br,
+            CornerRadius::ZERO,
+            Stroke::new(1.0, Color32::BLACK),
+            egui::StrokeKind::Inside,
+        );
+        if selected {
+            painter.rect_stroke(
+                br,
+                CornerRadius::ZERO,
+                Stroke::new(2.0, Color32::WHITE),
+                egui::StrokeKind::Inside,
+            );
+        }
+        painter.text(
+            br.center(),
+            egui::Align2::CENTER_CENTER,
+            &b.building_identifier,
+            egui::FontId::proportional(10.0),
+            Color32::WHITE,
+        );
     }
 
     fn paint_ghost(&mut self, painter: &egui::Painter, rect: egui::Rect) {
-        let cell = self.cell_size();
+        let cell = cell_size(self.zoom);
         let pan = self.pan;
         let zoom = self.zoom;
         let Some(drag) = self.drag.as_mut() else {
@@ -178,10 +165,10 @@ impl TemplateApp {
         if !wheel.is_finite() || wheel == 0.0 {
             return;
         }
-        let old_cell = self.cell_size();
+        let old_cell = cell_size(self.zoom);
         let new_zoom = (self.zoom * (wheel * 0.0015).exp()).clamp(0.1, 8.0);
         let new_cell = geometry::CELL_PX * new_zoom;
-        let o = self.origin(rect);
+        let o = origin(rect, self.pan);
         let grid_x = (cursor.x - o.x) / old_cell;
         let grid_y = (cursor.y - o.y) / old_cell;
         self.zoom = new_zoom;
@@ -201,7 +188,7 @@ impl TemplateApp {
     }
 
     fn place_at_click(&mut self, rect: egui::Rect, click: Pos2) {
-        let grid = self.screen_to_grid(rect, click);
+        let grid = screen_to_grid(rect, self.pan, self.zoom, click);
         let Some(sel) = self.palette_selection.clone() else {
             return;
         };
@@ -249,7 +236,7 @@ impl TemplateApp {
     }
 
     fn handle_click(&mut self, ui: &egui::Ui, rect: egui::Rect, click: Pos2) {
-        let hit = self.hit_building(rect, click);
+        let hit = hit_building(&self.layout, rect, self.pan, self.zoom, click);
         let modifiers = ui.input(|i| i.modifiers);
         if let Some(id) = hit {
             self.handle_hit_click(modifiers, id);
@@ -261,7 +248,7 @@ impl TemplateApp {
     }
 
     fn begin_drag(&mut self, rect: egui::Rect, pointer: Pos2) {
-        let Some(id) = self.hit_building(rect, pointer) else {
+        let Some(id) = hit_building(&self.layout, rect, self.pan, self.zoom, pointer) else {
             return;
         };
         if !self.selected.contains(&id) {
@@ -294,7 +281,7 @@ impl TemplateApp {
     }
 
     fn update_drag(&mut self, pointer: Pos2) {
-        let cell = self.cell_size();
+        let cell = cell_size(self.zoom);
         let Some(drag) = self.drag.as_mut() else {
             return;
         };
@@ -331,6 +318,52 @@ impl TemplateApp {
         } else {
             self.rotate_selected();
         }
+    }
+
+    fn paint_hover_tooltip(&self, ui: &egui::Ui, response: &egui::Response, rect: egui::Rect) {
+        if !response.hovered() {
+            return;
+        }
+        let Some(pos) = response.hover_pos() else {
+            return;
+        };
+        let Some(id) = hit_building(&self.layout, rect, self.pan, self.zoom, pos) else {
+            return;
+        };
+        let Some(b) = self.layout.get(id) else {
+            return;
+        };
+        let Some(dims) = crate::placement::rotation_dims(&b.building_identifier, b.rotation) else {
+            return;
+        };
+        let building_rect = building_rect(rect, self.pan, self.zoom, b, dims);
+        let mut text = format!(
+            "{} — {}×{}",
+            b.building_identifier,
+            dims.width.get(),
+            dims.height.get()
+        );
+        if let Some(def) = BUILDING_DEFS.get(&b.building_identifier) {
+            write!(text, "\nWork: {}", def.work_required_to_construct)
+                .expect("write to String is infallible");
+            if !def.materials.is_empty() {
+                let mut mats: Vec<(&String, &u32)> = def.materials.iter().collect();
+                mats.sort_by(|a, b| a.0.cmp(b.0));
+                let list: Vec<String> = mats
+                    .iter()
+                    .take(5)
+                    .map(|(k, v)| format!("{k}×{v}"))
+                    .collect();
+                write!(text, "\nMaterials: {}", list.join(", "))
+                    .expect("write to String is infallible");
+            }
+        }
+        let hover_resp = ui.interact(
+            building_rect,
+            ui.scope_id().with(("building_tooltip", id)),
+            egui::Sense::hover(),
+        );
+        hover_resp.on_hover_text(text);
     }
 
     pub(crate) fn canvas_panel(&mut self, ui: &mut egui::Ui) {
@@ -383,41 +416,7 @@ impl TemplateApp {
             self.handle_click(ui, rect, click);
         }
 
-        if response.hovered()
-            && let Some(pos) = response.hover_pos()
-            && let Some(id) = self.hit_building(rect, pos)
-            && let Some(b) = self.layout.get(id)
-            && let Some(dims) = crate::placement::rotation_dims(&b.building_identifier, b.rotation)
-        {
-            let building_rect = building_rect(rect, self.pan, self.zoom, b, dims);
-            let mut text = format!(
-                "{} — {}×{}",
-                b.building_identifier,
-                dims.width.get(),
-                dims.height.get()
-            );
-            if let Some(def) = BUILDING_DEFS.get(&b.building_identifier) {
-                write!(text, "\nWork: {}", def.work_required_to_construct)
-                    .expect("write to String is infallible");
-                if !def.materials.is_empty() {
-                    let mut mats: Vec<(&String, &u32)> = def.materials.iter().collect();
-                    mats.sort_by(|a, b| a.0.cmp(b.0));
-                    let list: Vec<String> = mats
-                        .iter()
-                        .take(5)
-                        .map(|(k, v)| format!("{k}×{v}"))
-                        .collect();
-                    write!(text, "\nMaterials: {}", list.join(", "))
-                        .expect("write to String is infallible");
-                }
-            }
-            let hover_resp = ui.interact(
-                building_rect,
-                ui.scope_id().with(("building_tooltip", id)),
-                egui::Sense::hover(),
-            );
-            hover_resp.on_hover_text(text);
-        }
+        self.paint_hover_tooltip(ui, &response, rect);
 
         self.handle_drag_rotation(ui);
     }
