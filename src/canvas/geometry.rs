@@ -59,8 +59,8 @@ pub(crate) fn building_rect(
     egui::Rect::from_min_size(
         p,
         Vec2::new(
-            dims.width as f32 * cell_size(zoom),
-            dims.height as f32 * cell_size(zoom),
+            dims.width.get() as f32 * cell_size(zoom),
+            dims.height.get() as f32 * cell_size(zoom),
         ),
     )
 }

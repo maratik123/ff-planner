@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::OnceLock;
+use std::num::NonZeroU32;
+use std::sync::LazyLock;
 
 use serde::Deserialize;
 
@@ -10,30 +11,32 @@ const RAW: &str = include_str!(concat!(
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rect {
-    pub width: u32,
-    pub height: u32,
+    pub width: NonZeroU32,
+    pub height: NonZeroU32,
 }
 
 impl Rect {
-    // Floored, clamped and NaN-safe so the cast can only truncate unreachable huge values.
-    fn from_floats(width: f32, height: f32) -> Self {
-        Self {
-            width: clamp_dim(width),
-            height: clamp_dim(height),
-        }
+    // Floored, clamped and NaN-safe; returns `None` when a dimension is not
+    // a finite value >= 1, so the cast can only truncate unreachable huge values.
+    fn from_floats(width: f32, height: f32) -> Option<Self> {
+        Some(Self {
+            width: clamp_dim(width)?,
+            height: clamp_dim(height)?,
+        })
     }
 }
 
 #[expect(clippy::cast_possible_truncation, reason = "clamped to u32 range")]
-fn clamp_dim(v: f32) -> u32 {
+fn clamp_dim(v: f32) -> Option<NonZeroU32> {
     if !v.is_finite() {
-        return 0;
+        return None;
     }
-    v.floor().clamp(0.0, u32::MAX as f32) as u32
-}
-
-pub(crate) fn dims_valid(dims: Rect) -> bool {
-    dims.width > 0 && dims.height > 0
+    let floored = v.floor();
+    if floored < 1.0 {
+        return None;
+    }
+    let clamped = floored.min(u32::MAX as f32) as u32;
+    NonZeroU32::new(clamped)
 }
 
 impl<'de> Deserialize<'de> for Rect {
@@ -47,7 +50,8 @@ impl<'de> Deserialize<'de> for Rect {
             height: f32,
         }
         let helper = Helper::deserialize(deserializer)?;
-        Ok(Self::from_floats(helper.width, helper.height))
+        Self::from_floats(helper.width, helper.height)
+            .ok_or_else(|| serde::de::Error::custom("rect dimensions must be finite values >= 1"))
     }
 }
 
@@ -210,9 +214,9 @@ struct RawBuilding {
     lower_tier_identifiers: HashSet<String>,
 }
 
-impl From<RawBuilding> for Building {
-    fn from(raw: RawBuilding) -> Self {
-        Self {
+impl Building {
+    fn from_raw(raw: RawBuilding) -> Option<Self> {
+        Some(Self {
             enforce_max_allowed: raw.enforce_max_allowed,
             max_allowed: raw.max_allowed,
             weight_to_catch_fire: raw.weight_to_catch_fire,
@@ -232,7 +236,7 @@ impl From<RawBuilding> for Building {
             category: raw.category,
             highlight_similar_buildings_on_select: raw.highlight_similar_buildings_on_select,
             materials_list_dirty: raw.materials_list_dirty,
-            grid: Rect::from_floats(raw.grid_w, raw.grid_h),
+            grid: Rect::from_floats(raw.grid_w, raw.grid_h)?,
             prerequisites: raw
                 .prerequisites
                 .into_iter()
@@ -241,7 +245,7 @@ impl From<RawBuilding> for Building {
             materials: raw.materials,
             materials_after_construction: raw.materials_after_construction,
             lower_tier_identifiers: raw.lower_tier_identifiers,
-        }
+        })
     }
 }
 
@@ -256,26 +260,26 @@ fn parse_dump(raw: &str) -> Option<HashMap<String, Building>> {
     Some(
         dump.buildings
             .into_iter()
-            .map(|raw| {
+            .filter_map(|raw| {
                 let identifier = raw.identifier.clone();
-                (identifier, Building::from(raw))
+                Building::from_raw(raw).map(|b| (identifier, b))
             })
             .collect(),
     )
 }
 
-/// Lazily initialized (`OnceLock`) so the embedded dump is parsed on first
+/// Lazily initialized (`LazyLock`) so the embedded dump is parsed on first
 /// use, not at startup. On parse failure the error is logged and an empty
 /// map is returned; all call sites must handle missing keys (validation
 /// reports `UnknownBuilding`, UI skips the building).
 pub fn all() -> &'static HashMap<String, Building> {
-    static MAP: OnceLock<HashMap<String, Building>> = OnceLock::new();
-    MAP.get_or_init(|| {
+    static MAP: LazyLock<HashMap<String, Building>> = LazyLock::new(|| {
         parse_dump(RAW).unwrap_or_else(|| {
             log::error!("embedded building dump failed to parse; returning empty map");
             HashMap::new()
         })
-    })
+    });
+    &MAP
 }
 
 #[cfg(test)]
@@ -294,22 +298,6 @@ mod tests {
         assert_eq!(p.alternatives, vec!["a".to_owned(), "b".to_owned()]);
         let p = Prerequisite::from_alternated("||");
         assert_eq!(p.alternatives, Vec::<String>::new());
-    }
-
-    #[test]
-    fn dims_valid_rejects_zero_dimensions() {
-        assert!(!dims_valid(Rect {
-            width: 0,
-            height: 3
-        }));
-        assert!(!dims_valid(Rect {
-            width: 3,
-            height: 0
-        }));
-        assert!(dims_valid(Rect {
-            width: 3,
-            height: 4
-        }));
     }
 
     #[test]
@@ -363,6 +351,25 @@ mod tests {
     }
 
     #[test]
+    fn grid_values_are_nonzero() {
+        let dump = raw_dump();
+        for raw in &dump.buildings {
+            assert!(
+                raw.grid_w >= 1.0,
+                "gridW of {} is zero or negative: {}",
+                raw.identifier,
+                raw.grid_w
+            );
+            assert!(
+                raw.grid_h >= 1.0,
+                "gridH of {} is zero or negative: {}",
+                raw.identifier,
+                raw.grid_h
+            );
+        }
+    }
+
+    #[test]
     fn grid_values_are_integer_valued() {
         let dump = raw_dump();
         for raw in &dump.buildings {
@@ -395,8 +402,8 @@ mod tests {
         assert_eq!(
             building.grid,
             Rect {
-                width: 5,
-                height: 4
+                width: NonZeroU32::new(5).expect("nonzero"),
+                height: NonZeroU32::new(4).expect("nonzero")
             }
         );
         assert_eq!(building.materials.get("ItemPlanks"), Some(&50));
@@ -415,38 +422,27 @@ mod tests {
         assert_eq!(
             rect,
             Rect {
-                width: 5,
-                height: 3
+                width: NonZeroU32::new(5).expect("nonzero"),
+                height: NonZeroU32::new(3).expect("nonzero")
             }
         );
     }
 
     #[test]
     fn rect_from_floats_handles_nan_and_infinity() {
-        assert_eq!(
-            Rect::from_floats(f32::NAN, f32::INFINITY),
-            Rect {
-                width: 0,
-                height: 0
-            }
-        );
-        assert_eq!(
-            Rect::from_floats(f32::NEG_INFINITY, 2.5),
-            Rect {
-                width: 0,
-                height: 2
-            }
-        );
+        assert_eq!(Rect::from_floats(f32::NAN, f32::INFINITY), None);
+        assert_eq!(Rect::from_floats(f32::NEG_INFINITY, 2.5), None);
     }
 
     #[test]
     fn rect_from_floats_truncates_negatives_and_floors() {
+        assert_eq!(Rect::from_floats(2.9, -1.0), None);
         assert_eq!(
-            Rect::from_floats(2.9, -1.0),
-            Rect {
-                width: 2,
-                height: 0
-            }
+            Rect::from_floats(2.9, 1.5),
+            Some(Rect {
+                width: NonZeroU32::new(2).expect("nonzero"),
+                height: NonZeroU32::new(1).expect("nonzero")
+            })
         );
     }
 }

@@ -1,19 +1,19 @@
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use crate::app::TemplateApp;
 use crate::buildings::all;
 
 /// Sorted (id, label) entries for the palette, built once.
 fn palette_entries() -> &'static Vec<(String, String)> {
-    static ENTRIES: OnceLock<Vec<(String, String)>> = OnceLock::new();
-    ENTRIES.get_or_init(|| {
+    static ENTRIES: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
         let mut flat: Vec<(String, String)> = all()
             .iter()
             .map(|(id, b)| (id.clone(), format!("{id}  ({:?})", b.category)))
             .collect();
         flat.sort_by(|a, b| a.0.cmp(&b.0));
         flat
-    })
+    });
+    &ENTRIES
 }
 
 impl TemplateApp {

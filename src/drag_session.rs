@@ -1,5 +1,7 @@
 use rstar::{AABB, Envelope as _};
 
+use std::num::NonZeroU32;
+
 use crate::buildings::Rect;
 use crate::placement::{InstanceId, Layout, Rotation, TilePos};
 
@@ -29,10 +31,10 @@ fn rotation_index(r: Rotation) -> u8 {
 /// `rx2`/`ry2` are doubled-cell i64 offsets of the top-left corner from the
 /// group pivot. `w`/`h` are the current dims before rotation. Returns the new
 /// doubled-cell top-left offset and the new dims.
-fn rotate_offset(rx2: i64, ry2: i64, w: u32, h: u32, steps: u8) -> (i64, i64, Rect) {
+fn rotate_offset(rx2: i64, ry2: i64, w: NonZeroU32, h: NonZeroU32, steps: u8) -> (i64, i64, Rect) {
     let steps = steps % 4;
-    let cx = rx2 + i64::from(w) - 1;
-    let cy = ry2 + i64::from(h) - 1;
+    let cx = rx2 + i64::from(w.get()) - 1;
+    let cy = ry2 + i64::from(h.get()) - 1;
     let (rcx, rcy, new_w, new_h) = match steps {
         0 => (cx, cy, w, h),
         1 => (-cy, cx, h, w),
@@ -44,8 +46,8 @@ fn rotate_offset(rx2: i64, ry2: i64, w: u32, h: u32, steps: u8) -> (i64, i64, Re
             (cy, -cx, h, w)
         }
     };
-    let new_rx2 = rcx - i64::from(new_w) + 1;
-    let new_ry2 = rcy - i64::from(new_h) + 1;
+    let new_rx2 = rcx - i64::from(new_w.get()) + 1;
+    let new_ry2 = rcy - i64::from(new_h.get()) + 1;
     (
         new_rx2,
         new_ry2,
@@ -58,11 +60,8 @@ fn rotate_offset(rx2: i64, ry2: i64, w: u32, h: u32, steps: u8) -> (i64, i64, Re
 
 /// Compute the torus segments for one axis into `out` (max 2 segments).
 /// Returns the number of segments written.
-fn torus_range(start: i32, len: u32, out: &mut [(i32, i32); 2]) -> usize {
-    if len == 0 {
-        return 0;
-    }
-    let end = start.wrapping_add(len.saturating_sub(1).cast_signed());
+fn torus_range(start: i32, len: NonZeroU32, out: &mut [(i32, i32); 2]) -> usize {
+    let end = start.wrapping_add(len.get().saturating_sub(1).cast_signed());
     if start <= end {
         out[0] = (start, end);
         1
@@ -132,8 +131,8 @@ impl DragSession {
             let ly = e.orig_pos.y.wrapping_sub(anchor.1) as i64;
             min_x = min_x.min(lx);
             min_y = min_y.min(ly);
-            max_x = max_x.max(lx + i64::from(e.orig_dims.width) - 1);
-            max_y = max_y.max(ly + i64::from(e.orig_dims.height) - 1);
+            max_x = max_x.max(lx + i64::from(e.orig_dims.width.get()) - 1);
+            max_y = max_y.max(ly + i64::from(e.orig_dims.height.get()) - 1);
             e.rx2 = 2 * lx;
             e.ry2 = 2 * ly;
         }
@@ -238,14 +237,14 @@ impl DragSession {
             let ly = ny - i64::from(self.anchor.1);
             min_x = min_x.min(lx);
             min_y = min_y.min(ly);
-            max_x = max_x.max(lx + i64::from(dims.width) - 1);
-            max_y = max_y.max(ly + i64::from(dims.height) - 1);
+            max_x = max_x.max(lx + i64::from(dims.width.get()) - 1);
+            max_y = max_y.max(ly + i64::from(dims.height.get()) - 1);
         }
         let world_min_x = (i64::from(self.anchor.0) + min_x) as i32;
         let world_min_y = (i64::from(self.anchor.1) + min_y) as i32;
         let world_dims = Rect {
-            width: (max_x - min_x + 1) as u32,
-            height: (max_y - min_y + 1) as u32,
+            width: NonZeroU32::new((max_x - min_x + 1) as u32).unwrap_or(NonZeroU32::MIN),
+            height: NonZeroU32::new((max_y - min_y + 1) as u32).unwrap_or(NonZeroU32::MIN),
         };
         element_aabbs(
             TilePos {
@@ -632,14 +631,14 @@ mod tests {
 
     fn fabricated_session(
         id: InstanceId,
-        w: u32,
-        h: u32,
+        w: NonZeroU32,
+        h: NonZeroU32,
         rot: Rotation,
         pos: TilePos,
     ) -> DragSession {
         let pivot = (
-            2 * i64::from(pos.x) + i64::from(w) - 1,
-            2 * i64::from(pos.y) + i64::from(h) - 1,
+            2 * i64::from(pos.x) + i64::from(w.get()) - 1,
+            2 * i64::from(pos.y) + i64::from(h.get()) - 1,
         );
         let entry = SessionEntry {
             instance_id: id,
@@ -649,8 +648,8 @@ mod tests {
                 width: w,
                 height: h,
             },
-            rx2: -(i64::from(w) - 1),
-            ry2: -(i64::from(h) - 1),
+            rx2: -(i64::from(w.get()) - 1),
+            ry2: -(i64::from(h.get()) - 1),
         };
         DragSession {
             moving_ids: vec![id],
@@ -672,15 +671,42 @@ mod tests {
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("a");
         let dims_pairs = [
-            (1u32, 1u32),
-            (2, 3),
-            (3, 3),
-            (4, 3),
-            (4, 4),
-            (5, 2),
-            (1, 4),
-            (3, 5),
-            (5, 5),
+            (
+                NonZeroU32::new(1).expect("nonzero"),
+                NonZeroU32::new(1).expect("nonzero"),
+            ),
+            (
+                NonZeroU32::new(2).expect("nonzero"),
+                NonZeroU32::new(3).expect("nonzero"),
+            ),
+            (
+                NonZeroU32::new(3).expect("nonzero"),
+                NonZeroU32::new(3).expect("nonzero"),
+            ),
+            (
+                NonZeroU32::new(4).expect("nonzero"),
+                NonZeroU32::new(3).expect("nonzero"),
+            ),
+            (
+                NonZeroU32::new(4).expect("nonzero"),
+                NonZeroU32::new(4).expect("nonzero"),
+            ),
+            (
+                NonZeroU32::new(5).expect("nonzero"),
+                NonZeroU32::new(2).expect("nonzero"),
+            ),
+            (
+                NonZeroU32::new(1).expect("nonzero"),
+                NonZeroU32::new(4).expect("nonzero"),
+            ),
+            (
+                NonZeroU32::new(3).expect("nonzero"),
+                NonZeroU32::new(5).expect("nonzero"),
+            ),
+            (
+                NonZeroU32::new(5).expect("nonzero"),
+                NonZeroU32::new(5).expect("nonzero"),
+            ),
         ];
         let orig_rots = [Rotation::Zero, Rotation::R90];
         for &(w, h) in &dims_pairs {
@@ -744,13 +770,17 @@ mod panic_tests {
 
     #[test]
     fn rotate_offset_does_not_panic_for_steps_beyond_four() {
-        let _: (i64, i64, Rect) = rotate_offset(0, 0, 4, 3, 5);
-        let _: (i64, i64, Rect) = rotate_offset(0, 0, 4, 3, 255);
+        let w = NonZeroU32::new(4).expect("nonzero");
+        let h = NonZeroU32::new(3).expect("nonzero");
+        let _: (i64, i64, Rect) = rotate_offset(0, 0, w, h, 5);
+        let _: (i64, i64, Rect) = rotate_offset(0, 0, w, h, 255);
     }
 
     #[test]
     fn rotate_offset_steps_beyond_four_match_modulo_four() {
-        assert_eq!(rotate_offset(0, 0, 4, 3, 3), rotate_offset(0, 0, 4, 3, 7));
-        assert_eq!(rotate_offset(0, 0, 4, 3, 1), rotate_offset(0, 0, 4, 3, 5));
+        let w = NonZeroU32::new(4).expect("nonzero");
+        let h = NonZeroU32::new(3).expect("nonzero");
+        assert_eq!(rotate_offset(0, 0, w, h, 3), rotate_offset(0, 0, w, h, 7));
+        assert_eq!(rotate_offset(0, 0, w, h, 1), rotate_offset(0, 0, w, h, 5));
     }
 }

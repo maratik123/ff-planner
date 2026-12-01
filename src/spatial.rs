@@ -1,5 +1,7 @@
 use rstar::{AABB, RTreeObject};
 
+use std::num::NonZeroU32;
+
 use crate::placement::{InstanceId, TilePos};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,15 +18,12 @@ impl RTreeObject for IndexedSlice {
     }
 }
 
-fn axis_segments(start: i32, len: u32) -> Vec<(i32, i32)> {
-    if len == 0 {
-        return Vec::new();
-    }
+fn axis_segments(start: i32, len: NonZeroU32) -> Vec<(i32, i32)> {
     #[expect(
         clippy::cast_possible_wrap,
         reason = "wrapping_add is the intended torus semantics"
     )]
-    let end = (start as u32).wrapping_add(len - 1) as i32;
+    let end = (start as u32).wrapping_add(len.get() - 1) as i32;
     if start <= end {
         vec![(start, end)]
     } else {
@@ -65,8 +64,8 @@ fn slices_for(id: InstanceId, building: &PlacedBuilding) -> Vec<IndexedSlice> {
 
 pub(crate) fn torus_cells(pos: TilePos, dims: Rect) -> Vec<TilePos> {
     let mut cells = Vec::new();
-    for dy in 0..dims.height {
-        for dx in 0..dims.width {
+    for dy in 0..dims.height.get() {
+        for dx in 0..dims.width.get() {
             cells.push(TilePos {
                 x: pos.x.wrapping_add(dx.cast_signed()),
                 y: pos.y.wrapping_add(dy.cast_signed()),
@@ -240,15 +239,15 @@ mod tests {
         let a = to_i32_torus_aabbs(
             TilePos { x: 0, y: 0 },
             Rect {
-                width: 2,
-                height: 2,
+                width: NonZeroU32::new(2).expect("nonzero"),
+                height: NonZeroU32::new(2).expect("nonzero"),
             },
         );
         let b = to_i32_torus_aabbs(
             TilePos { x: 2, y: 0 },
             Rect {
-                width: 2,
-                height: 2,
+                width: NonZeroU32::new(2).expect("nonzero"),
+                height: NonZeroU32::new(2).expect("nonzero"),
             },
         );
         assert_eq!(a.len(), 1);
@@ -266,15 +265,15 @@ mod tests {
         let a = to_i32_torus_aabbs(
             TilePos { x: 0, y: 0 },
             Rect {
-                width: 2,
-                height: 2,
+                width: NonZeroU32::new(2).expect("nonzero"),
+                height: NonZeroU32::new(2).expect("nonzero"),
             },
         );
         let b = to_i32_torus_aabbs(
             TilePos { x: 0, y: 2 },
             Rect {
-                width: 2,
-                height: 2,
+                width: NonZeroU32::new(2).expect("nonzero"),
+                height: NonZeroU32::new(2).expect("nonzero"),
             },
         );
         assert_eq!(a.len(), 1);
@@ -292,8 +291,8 @@ mod tests {
         let aabbs = to_i32_torus_aabbs(
             TilePos { x: -2, y: 0 },
             Rect {
-                width: 4,
-                height: 1,
+                width: NonZeroU32::new(4).expect("nonzero"),
+                height: NonZeroU32::new(1).expect("nonzero"),
             },
         );
         assert_eq!(aabbs.len(), 1);
@@ -309,8 +308,8 @@ mod tests {
                 y: 0,
             },
             Rect {
-                width: 3,
-                height: 1,
+                width: NonZeroU32::new(3).expect("nonzero"),
+                height: NonZeroU32::new(1).expect("nonzero"),
             },
         );
         assert_eq!(aabbs.len(), 2);
@@ -330,8 +329,8 @@ mod tests {
                 y: i32::MAX - 1,
             },
             Rect {
-                width: 3,
-                height: 3,
+                width: NonZeroU32::new(3).expect("nonzero"),
+                height: NonZeroU32::new(3).expect("nonzero"),
             },
         );
         assert_eq!(aabbs.len(), 4);
@@ -350,8 +349,8 @@ mod tests {
                 y: i32::MAX,
             },
             Rect {
-                width: 2,
-                height: 2,
+                width: NonZeroU32::new(2).expect("nonzero"),
+                height: NonZeroU32::new(2).expect("nonzero"),
             },
         );
         assert_eq!(aabbs.len(), 4);
@@ -360,18 +359,6 @@ mod tests {
             let (y0, y1) = aabb_y_range(a);
             assert!(x0 <= x1 && y0 <= y1);
         }
-    }
-
-    #[test]
-    fn zero_dimension_returns_empty() {
-        let aabbs = to_i32_torus_aabbs(
-            TilePos { x: 0, y: 0 },
-            Rect {
-                width: 0,
-                height: 2,
-            },
-        );
-        assert_eq!(aabbs, [], "expected no AABBs");
     }
 
     #[test]
@@ -425,8 +412,8 @@ mod index_tests {
             idx.get_collisions(
                 TilePos { x: 4, y: 0 },
                 Rect {
-                    width: 2,
-                    height: 2
+                    width: NonZeroU32::new(2).expect("nonzero"),
+                    height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
             []
@@ -436,8 +423,8 @@ mod index_tests {
             idx.get_collisions(
                 TilePos { x: 5, y: 0 },
                 Rect {
-                    width: 2,
-                    height: 2
+                    width: NonZeroU32::new(2).expect("nonzero"),
+                    height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
             []
@@ -446,8 +433,8 @@ mod index_tests {
             idx.get_collisions(
                 TilePos { x: 0, y: 4 },
                 Rect {
-                    width: 2,
-                    height: 2
+                    width: NonZeroU32::new(2).expect("nonzero"),
+                    height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
             []
@@ -474,8 +461,8 @@ mod index_tests {
             idx.get_collisions(
                 TilePos { x: i32::MIN, y: 0 },
                 Rect {
-                    width: 2,
-                    height: 2
+                    width: NonZeroU32::new(2).expect("nonzero"),
+                    height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
             []
@@ -488,8 +475,8 @@ mod index_tests {
                     y: 0
                 },
                 Rect {
-                    width: 2,
-                    height: 2
+                    width: NonZeroU32::new(2).expect("nonzero"),
+                    height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
             []
@@ -504,8 +491,8 @@ mod index_tests {
         let collisions = idx.get_collisions(
             TilePos { x: 4, y: 0 },
             Rect {
-                width: 2,
-                height: 2,
+                width: NonZeroU32::new(2).expect("nonzero"),
+                height: NonZeroU32::new(2).expect("nonzero"),
             },
         );
         assert_eq!(collisions, vec![id]);
@@ -536,8 +523,8 @@ mod index_tests {
                     y: i32::MAX - 1
                 },
                 Rect {
-                    width: 3,
-                    height: 3
+                    width: NonZeroU32::new(3).expect("nonzero"),
+                    height: NonZeroU32::new(3).expect("nonzero"),
                 }
             ),
             []
@@ -558,8 +545,8 @@ mod index_tests {
             idx.get_collisions(
                 TilePos { x: 0, y: 0 },
                 Rect {
-                    width: 2,
-                    height: 2
+                    width: NonZeroU32::new(2).expect("nonzero"),
+                    height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
             []
@@ -568,8 +555,8 @@ mod index_tests {
             idx.get_collisions(
                 TilePos { x: 100, y: 100 },
                 Rect {
-                    width: 2,
-                    height: 2
+                    width: NonZeroU32::new(2).expect("nonzero"),
+                    height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
             []

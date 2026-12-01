@@ -50,7 +50,7 @@ fn compute_stats(layout: &Layout) -> Stats {
             let dims = b.rotation.dimensions(def.grid);
             *by_category.entry(def.category).or_insert(0) += 1;
             total += 1;
-            total_cells += dims.width * dims.height;
+            total_cells += dims.width.get() * dims.height.get();
         }
     }
     let mut cat_list: Vec<(Category, u32)> = by_category.into_iter().collect();

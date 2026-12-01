@@ -135,7 +135,10 @@ impl TemplateApp {
             let p = geometry::grid_to_screen(rect, pan, zoom, pos);
             let br = egui::Rect::from_min_size(
                 p,
-                vec2(dims.width as f32 * cell, dims.height as f32 * cell),
+                vec2(
+                    dims.width.get() as f32 * cell,
+                    dims.height.get() as f32 * cell,
+                ),
             );
             painter.rect_filled(br, CornerRadius::ZERO, color);
             painter.rect_stroke(
@@ -180,8 +183,8 @@ impl TemplateApp {
         };
         let Some(def) = all().get(&sel) else { return };
         let place = TilePos {
-            x: grid.x - grid_dim(def.grid.width) / 2,
-            y: grid.y - grid_dim(def.grid.height) / 2,
+            x: grid.x - grid_dim(def.grid.width.get()) / 2,
+            y: grid.y - grid_dim(def.grid.height.get()) / 2,
         };
         if self.layout.can_place(&sel, place, Rotation::Zero, None) {
             let placed = PlacedBuilding {

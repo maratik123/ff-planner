@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use slotmap::{SlotMap, new_key_type};
 
-use crate::buildings::{Rect, all, dims_valid};
+use crate::buildings::{Rect, all};
 use crate::spatial::{SpatialIndex, torus_cells};
 
 new_key_type! {
@@ -56,11 +56,7 @@ pub struct PlacedBuilding {
 
 pub(crate) fn rotation_dims(building_identifier: &str, rotation: Rotation) -> Option<Rect> {
     let def = all().get(building_identifier)?;
-    let dims = rotation.dimensions(def.grid);
-    if !dims_valid(dims) {
-        return None;
-    }
-    Some(dims)
+    Some(rotation.dimensions(def.grid))
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -245,6 +241,8 @@ impl Layout {
 
 #[cfg(test)]
 mod tests {
+    use std::num::NonZeroU32;
+
     use super::*;
     use std::assert_matches;
 
@@ -260,23 +258,23 @@ mod tests {
     #[test]
     fn rotation_dimensions() {
         let grid = Rect {
-            width: 5,
-            height: 4,
+            width: NonZeroU32::new(5).expect("nonzero"),
+            height: NonZeroU32::new(4).expect("nonzero"),
         };
         assert_eq!(Rotation::Zero.dimensions(grid), grid);
         assert_eq!(Rotation::R180.dimensions(grid), grid);
         assert_eq!(
             Rotation::R90.dimensions(grid),
             Rect {
-                width: 4,
-                height: 5
+                width: NonZeroU32::new(4).expect("nonzero"),
+                height: NonZeroU32::new(5).expect("nonzero")
             }
         );
         assert_eq!(
             Rotation::R270.dimensions(grid),
             Rect {
-                width: 4,
-                height: 5
+                width: NonZeroU32::new(4).expect("nonzero"),
+                height: NonZeroU32::new(5).expect("nonzero")
             }
         );
     }
@@ -459,6 +457,8 @@ mod tests {
 
 #[cfg(test)]
 mod spatial_integration_tests {
+    use std::num::NonZeroU32;
+
     use super::*;
 
     #[test]
@@ -533,8 +533,8 @@ mod spatial_integration_tests {
             layout.get_collisions(
                 TilePos { x: 4, y: 0 },
                 Rect {
-                    width: 2,
-                    height: 2
+                    width: NonZeroU32::new(2).expect("nonzero"),
+                    height: NonZeroU32::new(2).expect("nonzero")
                 }
             ),
             []
@@ -543,8 +543,8 @@ mod spatial_integration_tests {
             layout.get_collisions(
                 TilePos { x: 5, y: 0 },
                 Rect {
-                    width: 2,
-                    height: 2
+                    width: NonZeroU32::new(2).expect("nonzero"),
+                    height: NonZeroU32::new(2).expect("nonzero")
                 }
             ),
             []
@@ -564,8 +564,8 @@ mod spatial_integration_tests {
             back.get_collisions(
                 TilePos { x: 4, y: 0 },
                 Rect {
-                    width: 2,
-                    height: 2
+                    width: NonZeroU32::new(2).expect("nonzero"),
+                    height: NonZeroU32::new(2).expect("nonzero")
                 }
             ),
             []
