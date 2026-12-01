@@ -1,6 +1,7 @@
 mod geometry;
 
 use egui::{Color32, CornerRadius, Pos2, Stroke, Vec2, vec2};
+use std::collections::HashMap;
 
 use crate::app::TemplateApp;
 use crate::buildings::BUILDING_DEFS;
@@ -63,8 +64,9 @@ impl TemplateApp {
     }
 
     fn paint_buildings(&self, painter: &egui::Painter, rect: egui::Rect) {
+        let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
         for (id, b) in self.layout.iter() {
-            let Some(def) = BUILDING_DEFS.get(&b.building_identifier) else {
+            let Some(def) = building_defs.get(&b.building_identifier) else {
                 continue;
             };
             let dims = b.rotation.dimensions(def.grid);

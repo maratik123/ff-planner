@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use slotmap::{SlotMap, new_key_type};
+use std::collections::HashMap;
 
 use crate::buildings::{BUILDING_DEFS, Rect};
 use crate::spatial::{SpatialIndex, torus_cells};
@@ -210,12 +211,13 @@ impl Layout {
 
     pub fn get_collisions(&self, pos: TilePos, dims: Rect) -> Vec<(InstanceId, Vec<TilePos>)> {
         let candidate_cells = torus_cells(pos, dims);
+        let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
         self.spatial
             .get_collisions(pos, dims)
             .into_iter()
             .filter_map(|id| {
                 let building = self.get(id)?;
-                let def = BUILDING_DEFS.get(&building.building_identifier)?;
+                let def = building_defs.get(&building.building_identifier)?;
                 let occupied: std::collections::HashSet<TilePos> =
                     torus_cells(building.pos, building.rotation.dimensions(def.grid))
                         .into_iter()

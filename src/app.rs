@@ -174,13 +174,10 @@ impl TemplateApp {
         let Some(value) = storage.get_string(eframe::APP_KEY) else {
             return Self::default();
         };
-        match ron::from_str::<Self>(&value) {
-            Ok(app) => app,
-            Err(err) => {
-                log::warn!("Failed to decode saved app state: {err}; starting fresh");
-                Self::default()
-            }
-        }
+        ron::from_str::<Self>(&value).unwrap_or_else(|err| {
+            log::warn!("Failed to decode saved app state: {err}; starting fresh");
+            Self::default()
+        })
     }
 
     fn undo(&mut self) {
@@ -315,17 +312,19 @@ mod tests {
         assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
     }
 
+    struct MockStorage(Option<String>);
+
+    impl eframe::Storage for MockStorage {
+        fn get_string(&self, _key: &str) -> Option<String> {
+            self.0.clone()
+        }
+        fn set_string(&mut self, _key: &str, _value: String) {}
+        fn remove_string(&mut self, _key: &str) {}
+        fn flush(&mut self) {}
+    }
+
     #[test]
     fn corrupted_save_yields_default_app() {
-        struct MockStorage(Option<String>);
-        impl eframe::Storage for MockStorage {
-            fn get_string(&self, _key: &str) -> Option<String> {
-                self.0.clone()
-            }
-            fn set_string(&mut self, _key: &str, _value: String) {}
-            fn remove_string(&mut self, _key: &str) {}
-            fn flush(&mut self) {}
-        }
         let storage = MockStorage(Some("not valid ron {{{".to_owned()));
         let app = TemplateApp::load_from_storage(Some(&storage));
         assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
@@ -337,15 +336,6 @@ mod tests {
         let messages = crate::test_logging::capture();
         messages.lock().expect("messages lock").clear();
 
-        struct MockStorage(Option<String>);
-        impl eframe::Storage for MockStorage {
-            fn get_string(&self, _key: &str) -> Option<String> {
-                self.0.clone()
-            }
-            fn set_string(&mut self, _key: &str, _value: String) {}
-            fn remove_string(&mut self, _key: &str) {}
-            fn flush(&mut self) {}
-        }
         let storage = MockStorage(Some("not valid ron {{{".to_owned()));
         let _app = TemplateApp::load_from_storage(Some(&storage));
 
@@ -434,10 +424,10 @@ mod tests {
     #[test]
     fn undo_remove_remaps_selected_id_to_new_id() {
         let mut app = TemplateApp::default();
-        let placed = crate::placement::PlacedBuilding {
+        let placed = PlacedBuilding {
             building_identifier: "Academy".to_owned(),
-            pos: crate::placement::TilePos { x: 0, y: 0 },
-            rotation: crate::placement::Rotation::Zero,
+            pos: TilePos { x: 0, y: 0 },
+            rotation: Rotation::Zero,
         };
         let id = app
             .history
@@ -446,7 +436,7 @@ mod tests {
                 &mut app.layout,
             )
             .expect("add");
-        app.selected = crate::selection::Selection::from([id].as_slice());
+        app.selected = Selection::from([id].as_slice());
         let placed = app.layout.get(id).cloned().expect("placed");
         app.history.exec(
             crate::history::Command::Remove { placed, id },
@@ -454,19 +444,16 @@ mod tests {
         );
         app.undo();
         let new_id = app.layout.iter().next().expect("one building").0;
-        assert_eq!(
-            app.selected,
-            crate::selection::Selection::from([new_id].as_slice())
-        );
+        assert_eq!(app.selected, Selection::from([new_id].as_slice()));
     }
 
     #[test]
     fn redo_add_remaps_selected_id_to_new_id() {
         let mut app = TemplateApp::default();
-        let placed = crate::placement::PlacedBuilding {
+        let placed = PlacedBuilding {
             building_identifier: "Academy".to_owned(),
-            pos: crate::placement::TilePos { x: 0, y: 0 },
-            rotation: crate::placement::Rotation::Zero,
+            pos: TilePos { x: 0, y: 0 },
+            rotation: Rotation::Zero,
         };
         let old_id = app
             .history
@@ -476,12 +463,9 @@ mod tests {
             )
             .expect("add");
         app.undo();
-        app.selected = crate::selection::Selection::from([old_id].as_slice());
+        app.selected = Selection::from([old_id].as_slice());
         app.redo();
         let new_id = app.layout.iter().next().expect("one building").0;
-        assert_eq!(
-            app.selected,
-            crate::selection::Selection::from([new_id].as_slice())
-        );
+        assert_eq!(app.selected, Selection::from([new_id].as_slice()));
     }
 }

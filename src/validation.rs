@@ -75,8 +75,9 @@ fn overlap_issues(layout: &Layout) -> Vec<Issue> {
 
 fn prereq_issues(layout: &Layout, identifiers: &HashSet<String>) -> Vec<Issue> {
     let mut issues = Vec::new();
+    let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
     for (id, b) in layout.iter() {
-        let Some(def) = BUILDING_DEFS.get(&b.building_identifier) else {
+        let Some(def) = building_defs.get(&b.building_identifier) else {
             continue;
         };
         let mut prereqs: Vec<&Prerequisite> = def.prerequisites.iter().collect();
@@ -86,7 +87,7 @@ fn prereq_issues(layout: &Layout, identifiers: &HashSet<String>) -> Vec<Issue> {
             let has_known = prereq
                 .alternatives
                 .iter()
-                .any(|alt| BUILDING_DEFS.contains_key(alt));
+                .any(|alt| building_defs.contains_key(alt));
             if !has_known {
                 continue;
             }
@@ -104,8 +105,9 @@ fn prereq_issues(layout: &Layout, identifiers: &HashSet<String>) -> Vec<Issue> {
 
 fn max_issues(layout: &Layout) -> Vec<Issue> {
     let mut counts: HashMap<&str, Vec<InstanceId>> = HashMap::new();
+    let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
     for (id, b) in layout.iter() {
-        if let Some(def) = BUILDING_DEFS.get(&b.building_identifier)
+        if let Some(def) = building_defs.get(&b.building_identifier)
             && def.enforce_max_allowed
         {
             counts
@@ -119,7 +121,7 @@ fn max_issues(layout: &Layout) -> Vec<Issue> {
     counts_list.sort_by_key(|(k, _)| *k);
     let mut issues = Vec::new();
     for (identifier, ids) in counts_list {
-        let Some(def) = BUILDING_DEFS.get(identifier) else {
+        let Some(def) = building_defs.get(identifier) else {
             continue;
         };
         let max = def.max_allowed;
@@ -149,8 +151,9 @@ pub fn validate_layout(layout: &Layout) -> Vec<Issue> {
         .map(|(_, b)| b.building_identifier.clone())
         .collect();
 
+    let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
     for (id, b) in layout.iter() {
-        if !BUILDING_DEFS.contains_key(&b.building_identifier) {
+        if !building_defs.contains_key(&b.building_identifier) {
             issues.push(Issue {
                 kind: IssueKind::UnknownBuilding,
                 instance_id: id,
@@ -169,8 +172,9 @@ mod tests {
     fn overlap_issues_reference(layout: &Layout) -> Vec<Issue> {
         let mut seen_cells: HashMap<TilePos, InstanceId> = HashMap::new();
         let mut overlap_cells: HashMap<(InstanceId, InstanceId), Vec<TilePos>> = HashMap::new();
+        let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
         for (id, b) in layout.iter() {
-            if !BUILDING_DEFS.contains_key(&b.building_identifier) {
+            if !building_defs.contains_key(&b.building_identifier) {
                 continue;
             }
             let Some(dims) = crate::placement::rotation_dims(&b.building_identifier, b.rotation)
@@ -396,11 +400,12 @@ mod tests {
         let new = overlap_issues(&layout);
         let reference = overlap_issues_reference(&layout);
         assert!(new.len() > reference.len());
+        let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
         // Every reported pair in `new` must be a genuine pair of overlapping buildings.
         for issue in &new {
             let id = issue.instance_id;
             let b = layout.get(id).expect("building");
-            let def = BUILDING_DEFS.get(&b.building_identifier).expect("def");
+            let def = building_defs.get(&b.building_identifier).expect("def");
             let dims = b.rotation.dimensions(def.grid);
             let collisions = layout.get_collisions(b.pos, dims);
             assert!(collisions.iter().any(|(other, _)| {
