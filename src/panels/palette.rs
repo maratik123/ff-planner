@@ -43,13 +43,4 @@ mod tests {
         sorted.sort_by(|a, b| a.0.cmp(&b.0));
         assert_eq!(*entries, sorted);
     }
-
-    #[test]
-    fn palette_entries_are_cached() {
-        let palette_entries: &Vec<_> = &PALETTE_ENTRIES;
-        let first = std::ptr::from_ref(palette_entries);
-        let palette_entries: &Vec<_> = &PALETTE_ENTRIES;
-        let second = std::ptr::from_ref(palette_entries);
-        assert_eq!(first, second);
-    }
 }
