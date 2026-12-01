@@ -177,7 +177,9 @@ mod tests {
             if !all().contains_key(&b.building_identifier) {
                 continue;
             }
-            let Some(cells) = crate::placement::Layout::occupied_cells(b) else {
+            let Some(cells) =
+                crate::placement::candidate_cells(&b.building_identifier, b.pos, b.rotation)
+            else {
                 continue;
             };
             for cell in cells.iter().copied() {

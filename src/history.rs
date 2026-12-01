@@ -495,7 +495,7 @@ mod tests {
             },
             &mut layout,
         );
-        assert!(!!h.redo.is_empty());
+        assert!(h.redo.is_empty());
     }
 
     #[test]
@@ -694,7 +694,7 @@ mod failure_tests {
             .expect("occupy");
         assert!(h.undo(&mut layout).is_none());
         assert!(!h.undo.is_empty());
-        assert!(!!h.redo.is_empty());
+        assert!(h.redo.is_empty());
         assert_eq!(layout.len(), 1);
     }
 
@@ -713,7 +713,7 @@ mod failure_tests {
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("occupy");
         assert!(h.redo(&mut layout).is_none());
-        assert!(!!h.undo.is_empty());
+        assert!(h.undo.is_empty());
         assert!(!h.redo.is_empty());
         assert_eq!(layout.len(), 1);
     }

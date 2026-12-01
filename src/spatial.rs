@@ -421,36 +421,36 @@ mod index_tests {
         let mut idx = SpatialIndex::new();
         idx.insert(id, &academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
         // Overlapping candidate
-        assert!(
-            !idx.get_collisions(
+        assert_ne!(
+            idx.get_collisions(
                 TilePos { x: 4, y: 0 },
                 Rect {
                     width: 2,
                     height: 2
                 }
-            )
-            .is_empty()
+            ),
+            [] as [InstanceId; 0]
         );
         // Abutting candidate (touching edge, no cell overlap)
-        assert!(
+        assert_eq!(
             idx.get_collisions(
                 TilePos { x: 5, y: 0 },
                 Rect {
                     width: 2,
                     height: 2
                 }
-            )
-            .is_empty()
+            ),
+            [] as [InstanceId; 0]
         );
-        assert!(
+        assert_eq!(
             idx.get_collisions(
                 TilePos { x: 0, y: 4 },
                 Rect {
                     width: 2,
                     height: 2
                 }
-            )
-            .is_empty()
+            ),
+            [] as [InstanceId; 0]
         );
     }
 
@@ -470,18 +470,18 @@ mod index_tests {
             ),
         );
         // Candidate at i32::MIN overlapping the wrapped tail
-        assert!(
-            !idx.get_collisions(
+        assert_ne!(
+            idx.get_collisions(
                 TilePos { x: i32::MIN, y: 0 },
                 Rect {
                     width: 2,
                     height: 2
                 }
-            )
-            .is_empty()
+            ),
+            [] as [InstanceId; 0]
         );
         // Candidate abutting the tail from the other side (building occupies MIN..MIN+2)
-        assert!(
+        assert_eq!(
             idx.get_collisions(
                 TilePos {
                     x: i32::MIN + 3,
@@ -491,8 +491,8 @@ mod index_tests {
                     width: 2,
                     height: 2
                 }
-            )
-            .is_empty()
+            ),
+            [] as [InstanceId; 0]
         );
     }
 
@@ -529,7 +529,7 @@ mod index_tests {
         idx.remove(id);
         assert_eq!(idx.find_at_point(i32::MAX, i32::MAX), [] as [InstanceId; 0]);
         assert_eq!(idx.find_at_point(i32::MIN, i32::MIN), [] as [InstanceId; 0]);
-        assert!(
+        assert_eq!(
             idx.get_collisions(
                 TilePos {
                     x: i32::MAX - 1,
@@ -539,8 +539,8 @@ mod index_tests {
                     width: 3,
                     height: 3
                 }
-            )
-            .is_empty()
+            ),
+            [] as [InstanceId; 0]
         );
     }
 
@@ -554,25 +554,25 @@ mod index_tests {
         idx.update(id, &new);
         assert!(!idx.find_at_point(0, 0).contains(&id));
         assert!(idx.find_at_point(100, 100).contains(&id));
-        assert!(
+        assert_eq!(
             idx.get_collisions(
                 TilePos { x: 0, y: 0 },
                 Rect {
                     width: 2,
                     height: 2
                 }
-            )
-            .is_empty()
+            ),
+            [] as [InstanceId; 0]
         );
-        assert!(
-            !idx.get_collisions(
+        assert_ne!(
+            idx.get_collisions(
                 TilePos { x: 100, y: 100 },
                 Rect {
                     width: 2,
                     height: 2
                 }
-            )
-            .is_empty()
+            ),
+            [] as [InstanceId; 0]
         );
     }
 }

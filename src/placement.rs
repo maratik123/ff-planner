@@ -55,7 +55,7 @@ pub struct PlacedBuilding {
 }
 
 #[cfg(test)]
-fn candidate_cells(
+pub(crate) fn candidate_cells(
     building_identifier: &str,
     pos: TilePos,
     rotation: Rotation,
@@ -126,15 +126,6 @@ impl PartialEq for Layout {
 impl Eq for Layout {}
 
 impl Layout {
-    #[cfg(test)]
-    pub fn occupied_cells(building: &PlacedBuilding) -> Option<Vec<TilePos>> {
-        candidate_cells(
-            &building.building_identifier,
-            building.pos,
-            building.rotation,
-        )
-    }
-
     pub fn can_place(
         &self,
         building_identifier: &str,
@@ -306,6 +297,14 @@ mod tests {
         assert_eq!(back, Rotation::R90);
     }
 
+    fn occupied_cells(building: &PlacedBuilding) -> Option<Vec<TilePos>> {
+        candidate_cells(
+            &building.building_identifier,
+            building.pos,
+            building.rotation,
+        )
+    }
+
     #[test]
     fn occupied_cells_respects_rotation() {
         let b = PlacedBuilding {
@@ -313,7 +312,7 @@ mod tests {
             pos: TilePos { x: 1, y: 2 },
             rotation: Rotation::R90, // becomes 4x5
         };
-        let cells = Layout::occupied_cells(&b).expect("cells");
+        let cells = occupied_cells(&b).expect("cells");
         assert_eq!(cells.len(), 20);
         assert!(cells.contains(&TilePos { x: 4, y: 6 }));
         assert!(cells.contains(&TilePos { x: 1, y: 6 }));
@@ -326,7 +325,7 @@ mod tests {
             pos: TilePos { x: 0, y: 0 },
             rotation: Rotation::Zero,
         };
-        assert!(Layout::occupied_cells(&b).is_none());
+        assert!(occupied_cells(&b).is_none());
     }
 
     #[test]
@@ -538,27 +537,25 @@ mod spatial_integration_tests {
         layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
-        assert!(
-            !layout
-                .get_collisions(
-                    TilePos { x: 4, y: 0 },
-                    Rect {
-                        width: 2,
-                        height: 2
-                    }
-                )
-                .is_empty()
+        assert_ne!(
+            layout.get_collisions(
+                TilePos { x: 4, y: 0 },
+                Rect {
+                    width: 2,
+                    height: 2
+                }
+            ),
+            [] as [(InstanceId, Vec<TilePos>); 0]
         );
-        assert!(
-            layout
-                .get_collisions(
-                    TilePos { x: 5, y: 0 },
-                    Rect {
-                        width: 2,
-                        height: 2
-                    }
-                )
-                .is_empty()
+        assert_eq!(
+            layout.get_collisions(
+                TilePos { x: 5, y: 0 },
+                Rect {
+                    width: 2,
+                    height: 2
+                }
+            ),
+            [] as [(InstanceId, Vec<TilePos>); 0]
         );
     }
 
@@ -571,16 +568,15 @@ mod spatial_integration_tests {
         let json = serde_json::to_string(&layout).expect("serialize");
         let back: Layout = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(back.find_at_point(0, 0).len(), 1);
-        assert!(
-            !back
-                .get_collisions(
-                    TilePos { x: 4, y: 0 },
-                    Rect {
-                        width: 2,
-                        height: 2
-                    }
-                )
-                .is_empty()
+        assert_ne!(
+            back.get_collisions(
+                TilePos { x: 4, y: 0 },
+                Rect {
+                    width: 2,
+                    height: 2
+                }
+            ),
+            [] as [(InstanceId, Vec<TilePos>); 0]
         );
     }
 }
