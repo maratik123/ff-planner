@@ -361,6 +361,27 @@ impl TemplateApp {
             self.handle_click(ui, rect, click);
         }
 
+        if response.hovered()
+            && let Some(pos) = response.hover_pos()
+            && let Some(id) = self.hit_building(rect, pos)
+            && let Some(b) = self.layout.get(id)
+            && let Some(dims) = crate::placement::rotation_dims(&b.building_identifier, b.rotation)
+        {
+            let building_rect = building_rect(rect, self.pan, self.zoom, b, dims);
+            let text = format!(
+                "{} — {}×{}",
+                b.building_identifier,
+                dims.width.get(),
+                dims.height.get()
+            );
+            let hover_resp = ui.interact(
+                building_rect,
+                ui.scope_id().with(("building_tooltip", id)),
+                egui::Sense::hover(),
+            );
+            hover_resp.on_hover_text(text);
+        }
+
         self.handle_drag_rotation(ui);
     }
 }

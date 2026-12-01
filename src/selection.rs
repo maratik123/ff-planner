@@ -4,7 +4,7 @@ use tinyvec::TinyVec;
 
 use crate::drag_session::DragSession;
 use crate::history::Command;
-use crate::placement::{InstanceId, Layout};
+use crate::placement::{InstanceId, Layout, TilePos};
 
 pub(crate) type Selection = TinyVec<[InstanceId; 1]>;
 
@@ -111,6 +111,36 @@ pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> 
                 to: pos,
                 from_rotation: b.rotation,
                 to_rotation: rotation,
+            });
+        }
+    }
+    if cmds.is_empty() {
+        None
+    } else {
+        Some(Command::Batch(cmds))
+    }
+}
+
+/// Build a single Batch command moving every selected building by `delta`.
+/// Returns None if anything fails (missing building or any placement would
+/// overlap another building or another selected building).
+pub(crate) fn batch_move(layout: &Layout, ids: &Selection, delta: TilePos) -> Option<Command> {
+    let id_vec: Vec<InstanceId> = ids.iter().copied().collect();
+    let mut session = DragSession::new(layout, &id_vec)?;
+    if !session.batch_move_preview(layout, delta, 0) {
+        return None;
+    }
+    let mut cmds = Vec::new();
+    for &id in &id_vec {
+        let b = layout.get(id)?;
+        let (pos, _dims) = session.target_pos_for(id, 0, delta)?;
+        if pos != b.pos {
+            cmds.push(Command::Move {
+                instance_id: id,
+                from: b.pos,
+                to: pos,
+                from_rotation: b.rotation,
+                to_rotation: b.rotation,
             });
         }
     }
@@ -324,5 +354,71 @@ mod tests {
             Command::Batch(cmds) => assert_eq!(cmds.len(), 1),
             _ => panic!("expected Batch"),
         }
+    }
+
+    #[test]
+    fn batch_move_empty_selection_returns_none() {
+        let layout = Layout::default();
+        assert_matches!(
+            batch_move(&layout, &Selection::new(), TilePos { x: 1, y: 0 }),
+            None
+        );
+    }
+
+    #[test]
+    fn batch_move_moves_all_selected() {
+        let (layout, a, b) = add_two();
+        let mut cmd = batch_move(
+            &layout,
+            &Selection::from([a, b].as_slice()),
+            TilePos { x: 1, y: 0 },
+        )
+        .expect("batch");
+        let mut l = layout.clone();
+        cmd.apply(&mut l);
+        assert_eq!(l.get(a).expect("a").pos, TilePos { x: 1, y: 0 });
+        assert_eq!(l.get(b).expect("b").pos, TilePos { x: 11, y: 0 });
+    }
+
+    #[test]
+    fn batch_move_none_when_target_overlaps() {
+        let (layout, a, _b) = add_two();
+        // Move a by +10 in x: would land exactly on b (x 10..15).
+        assert_matches!(
+            batch_move(
+                &layout,
+                &Selection::from([a].as_slice()),
+                TilePos { x: 10, y: 0 }
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn batch_move_none_when_selection_missing() {
+        let layout = Layout::default();
+        let missing = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
+        assert_matches!(
+            batch_move(
+                &layout,
+                &Selection::from([missing].as_slice()),
+                TilePos { x: 1, y: 0 }
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn batch_move_shift_step_moves_five_cells() {
+        let (layout, a, _b) = add_two();
+        let mut cmd = batch_move(
+            &layout,
+            &Selection::from([a].as_slice()),
+            TilePos { x: 5, y: 0 },
+        )
+        .expect("batch");
+        let mut l = layout.clone();
+        cmd.apply(&mut l);
+        assert_eq!(l.get(a).expect("a").pos, TilePos { x: 5, y: 0 });
     }
 }

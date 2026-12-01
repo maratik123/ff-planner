@@ -130,6 +130,7 @@ impl RawApp {
             share_url_dialog_open: false,
             share_url_input: String::new(),
             share_url_focus_pending: false,
+            shortcuts_dialog_open: false,
         }
     }
 }
@@ -169,6 +170,8 @@ pub struct TemplateApp {
     share_url_input: String,
     #[serde(skip)]
     share_url_focus_pending: bool,
+    #[serde(skip)]
+    shortcuts_dialog_open: bool,
 }
 
 impl<'de> serde::Deserialize<'de> for TemplateApp {
@@ -203,6 +206,7 @@ impl Default for TemplateApp {
             share_url_dialog_open: false,
             share_url_input: String::new(),
             share_url_focus_pending: false,
+            shortcuts_dialog_open: false,
         }
     }
 }
@@ -314,6 +318,53 @@ impl TemplateApp {
             Ok(imported) => self.apply_imported(imported),
             Err(err) => self.status_message = Some(format!("Import failed: {err}")),
         }
+    }
+
+    fn shortcuts_dialog(&mut self, ctx: &egui::Context) {
+        let mut open = self.shortcuts_dialog_open;
+        egui::Window::new("Keyboard shortcuts")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                egui::Grid::new("shortcuts_grid")
+                    .num_columns(2)
+                    .spacing([16.0, 6.0])
+                    .show(ui, |ui| {
+                        ui.label("Ctrl/Cmd+Z");
+                        ui.label("Undo");
+                        ui.end_row();
+                        ui.label("Ctrl/Cmd+Shift+Z");
+                        ui.label("Redo");
+                        ui.end_row();
+                        ui.label("Delete / Backspace");
+                        ui.label("Remove selection");
+                        ui.end_row();
+                        ui.label("R");
+                        ui.label("Rotate selection 90°");
+                        ui.end_row();
+                        ui.label("Shift+R");
+                        ui.label("Rotate selection 90° (drag mode)");
+                        ui.end_row();
+                        ui.label("Arrows");
+                        ui.label("Move selection 1 cell");
+                        ui.end_row();
+                        ui.label("Shift+Arrows");
+                        ui.label("Move selection 5 cells");
+                        ui.end_row();
+                        ui.label("Ctrl/Cmd+A");
+                        ui.label("Select all");
+                        ui.end_row();
+                        ui.label("Escape");
+                        ui.label("Cancel drag / clear selection");
+                        ui.end_row();
+                    });
+                ui.separator();
+                if ui.button("Close").clicked() {
+                    open = false;
+                }
+            });
+        self.shortcuts_dialog_open = open;
     }
 
     fn share_url_dialog(&mut self, ctx: &egui::Context) {
@@ -449,10 +500,24 @@ impl TemplateApp {
         let y = ui.input(|i| i.key_pressed(egui::Key::Y));
         let delete = ui.input(|i| i.key_pressed(egui::Key::Delete));
         let backspace = ui.input(|i| i.key_pressed(egui::Key::Backspace));
+        let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        let a = ui.input(|i| i.key_pressed(egui::Key::A));
+        let text_focused = ui.memory(|m| m.focused().is_some());
+        if escape {
+            if self.shortcuts_dialog_open {
+                self.shortcuts_dialog_open = false;
+                return;
+            }
+            self.drag = None;
+            self.selected.clear();
+            return;
+        }
         if mods.command && z && mods.shift {
             self.redo();
         } else if mods.command && (z || y) {
             self.undo();
+        } else if mods.command && a && !text_focused && self.drag.is_none() {
+            self.selected = self.layout.iter().map(|(id, _)| id).collect();
         } else if (delete || backspace)
             && self.drag.is_none()
             && !self.selected.is_empty()
@@ -460,6 +525,24 @@ impl TemplateApp {
         {
             self.history.exec(cmd, &mut self.layout);
             self.selected.clear();
+        } else if !text_focused && self.drag.is_none() && !mods.command {
+            let step = if mods.shift { 5 } else { 1 };
+            let mut delta = None;
+            if ui.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
+                delta = Some(TilePos { x: 0, y: -step });
+            } else if ui.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
+                delta = Some(TilePos { x: 0, y: step });
+            } else if ui.input(|i| i.key_pressed(egui::Key::ArrowLeft)) {
+                delta = Some(TilePos { x: -step, y: 0 });
+            } else if ui.input(|i| i.key_pressed(egui::Key::ArrowRight)) {
+                delta = Some(TilePos { x: step, y: 0 });
+            }
+            if let Some(delta) = delta
+                && !self.selected.is_empty()
+                && let Some(cmd) = selection::batch_move(&self.layout, &self.selected, delta)
+            {
+                self.history.exec(cmd, &mut self.layout);
+            }
         }
     }
 
@@ -483,6 +566,12 @@ impl eframe::App for TemplateApp {
         self.handle_shortcuts(ui);
         egui::Panel::top("file_menu").show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
+                ui.menu_button("Help", |ui| {
+                    if ui.button("Keyboard shortcuts…").clicked() {
+                        self.shortcuts_dialog_open = true;
+                        ui.close();
+                    }
+                });
                 ui.menu_button("File", |ui| {
                     if ui.button("Export…").clicked() {
                         let json = crate::transfer::export_json(self);
@@ -529,6 +618,9 @@ impl eframe::App for TemplateApp {
         });
         if self.share_url_dialog_open {
             self.share_url_dialog(ui.ctx());
+        }
+        if self.shortcuts_dialog_open {
+            self.shortcuts_dialog(ui.ctx());
         }
     }
 
