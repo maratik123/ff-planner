@@ -23,6 +23,10 @@ rstar = "0.14"
 slotmap = { version = "1", features = ["serde"] }
 tinyvec = { version = "1", features = ["alloc", "serde"] }
 ron = "0.12"
+base64 = "0.23"
+miniz_oxide = "0.9"
+rfd = "0.18"
+egui-async = "0.8"
 
 # native:
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

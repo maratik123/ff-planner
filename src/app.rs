@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use egui::Vec2;
+use egui_async::Bind;
 
 use crate::canvas::DragState;
 use crate::frame_cache::FrameCache;
@@ -109,6 +110,9 @@ impl RawApp {
             history: LayoutHistory::default(),
             drag: None,
             frame_cache: FrameCache::default(),
+            import_bind: Bind::new(false),
+            export_bind: Bind::new(false),
+            status_message: None,
         }
     }
 }
@@ -132,6 +136,12 @@ pub struct TemplateApp {
     pub(crate) drag: Option<DragState>,
     #[serde(skip)]
     pub(crate) frame_cache: FrameCache,
+    #[serde(skip)]
+    import_bind: Bind<Option<String>, String>,
+    #[serde(skip)]
+    export_bind: Bind<Option<String>, String>,
+    #[serde(skip)]
+    status_message: Option<String>,
 }
 
 impl<'de> serde::Deserialize<'de> for TemplateApp {
@@ -156,15 +166,121 @@ impl Default for TemplateApp {
             history: LayoutHistory::default(),
             drag: None,
             frame_cache: FrameCache::default(),
+            import_bind: Bind::new(false),
+            export_bind: Bind::new(false),
+            status_message: None,
         }
     }
 }
 
+async fn export_file(json: String) -> Result<Option<String>, String> {
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .add_filter("ffplan", &["ffplan"])
+        .set_file_name("plan.ffplan")
+        .save_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    file.write(json.as_bytes())
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(Some(file.file_name()))
+}
+
+async fn import_file() -> Result<Option<String>, String> {
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .add_filter("ffplan", &["ffplan", "json"])
+        .pick_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    let bytes = file.read().await;
+    let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
+    Ok(Some(text))
+}
+
 impl TemplateApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        if let Some(mut app) = Self::load_from_url_hash() {
+            app.migrate();
+            return app;
+        }
         let mut app = Self::load_from_storage(cc.storage);
         app.migrate();
         app
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn load_from_url_hash() -> Option<Self> {
+        let window = web_sys::window()?;
+        let hash = window.location().hash().ok()?;
+        if hash.is_empty() {
+            return None;
+        }
+        match crate::transfer::decode_url_hash(&hash) {
+            Ok(app) => Some(app),
+            Err(err) => {
+                log::warn!("Failed to decode URL hash: {err}; starting fresh");
+                None
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn load_from_url_hash() -> Option<Self> {
+        None
+    }
+
+    fn share_url(&self) -> String {
+        let hash = crate::transfer::encode_url_hash(self);
+        #[cfg(target_arch = "wasm32")]
+        {
+            if let Some(window) = web_sys::window() {
+                if let Ok(href) = window.location().href() {
+                    // Strip any existing hash and append ours.
+                    let base = href.split('#').next().unwrap_or(&href).to_owned();
+                    return format!("{base}#{hash}");
+                }
+            }
+        }
+        format!("#{hash}")
+    }
+
+    fn apply_import(&mut self, text: &str) -> Result<(), crate::transfer::ImportError> {
+        let imported = crate::transfer::import_json(text)?;
+        self.schema_version = imported.schema_version;
+        self.layout = imported.layout;
+        self.selected = imported.selected;
+        self.palette_selection = imported.palette_selection;
+        self.pan = imported.pan;
+        self.zoom = imported.zoom;
+        self.history = LayoutHistory::default();
+        self.drag = None;
+        self.frame_cache = FrameCache::default();
+        self.status_message = Some("Plan imported".to_owned());
+        Ok(())
+    }
+
+    fn handle_binds(&mut self) {
+        if let Some(result) = self.import_bind.take() {
+            match result {
+                Ok(Some(text)) => match self.apply_import(&text) {
+                    Ok(()) => {}
+                    Err(err) => self.status_message = Some(format!("Import failed: {err}")),
+                },
+                Ok(None) => {}
+                Err(err) => self.status_message = Some(format!("Import failed: {err}")),
+            }
+        }
+        if let Some(result) = self.export_bind.take() {
+            match result {
+                Ok(Some(name)) => self.status_message = Some(format!("Exported to {name}")),
+                Ok(None) => {}
+                Err(err) => self.status_message = Some(format!("Export failed: {err}")),
+            }
+        }
     }
 
     fn load_from_storage(storage: Option<&dyn eframe::Storage>) -> Self {
@@ -225,6 +341,10 @@ impl TemplateApp {
                     ),
                 );
             }
+            if let Some(msg) = &self.status_message {
+                ui.separator();
+                ui.label(msg);
+            }
         });
     }
 
@@ -249,7 +369,7 @@ impl TemplateApp {
     }
 
     /// Lift a loaded save up to the current schema version. Returns true if any migration ran.
-    fn migrate(&mut self) -> bool {
+    pub(crate) fn migrate(&mut self) -> bool {
         if self.schema_version >= CURRENT_SCHEMA_VERSION {
             return false;
         }
@@ -263,7 +383,30 @@ impl TemplateApp {
 
 impl eframe::App for TemplateApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        ui.ctx().plugin_or_default::<egui_async::EguiAsyncPlugin>();
+        self.handle_binds();
         self.handle_shortcuts(ui);
+        egui::Panel::top("file_menu").show(ui, |ui| {
+            egui::MenuBar::new().ui(ui, |ui| {
+                ui.menu_button("File", |ui| {
+                    if ui.button("Export…").clicked() {
+                        let json = crate::transfer::export_json(self);
+                        self.export_bind.request(export_file(json));
+                        ui.close();
+                    }
+                    if ui.button("Import…").clicked() {
+                        self.import_bind.request(import_file());
+                        ui.close();
+                    }
+                    if ui.button("Copy share URL").clicked() {
+                        let url = self.share_url();
+                        ui.ctx().copy_text(url);
+                        self.status_message = Some("Share URL copied to clipboard".to_owned());
+                        ui.close();
+                    }
+                });
+            });
+        });
         egui::Panel::left("palette_panel")
             .default_size(220.0)
             .show(ui, |ui| {

@@ -13,5 +13,6 @@ mod selection;
 pub(crate) mod spatial;
 #[cfg(test)]
 pub(crate) mod test_logging;
+mod transfer;
 pub(crate) mod validation;
 pub use app::TemplateApp;

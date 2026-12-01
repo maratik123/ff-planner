@@ -1,0 +1,174 @@
+//! Export/import of plans and URL-sharing via hash encoding.
+
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+
+use crate::app::{CURRENT_SCHEMA_VERSION, TemplateApp};
+use crate::buildings::BUILDING_DEFS;
+
+/// Errors that can occur when importing a plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImportError {
+    /// Input is not valid JSON in the expected format.
+    InvalidJson(String),
+    /// The plan was saved with a newer schema version than this build supports.
+    UnsupportedVersion(u32),
+    /// The plan references buildings that do not exist in the embedded dump.
+    UnknownBuildings(Vec<String>),
+}
+
+impl std::fmt::Display for ImportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidJson(msg) => write!(f, "Invalid plan file: {msg}"),
+            Self::UnsupportedVersion(v) => write!(
+                f,
+                "Plan was saved with schema version {v}, this build supports up to {CURRENT_SCHEMA_VERSION}"
+            ),
+            Self::UnknownBuildings(ids) => {
+                write!(f, "Unknown buildings: {}", ids.join(", "))
+            }
+        }
+    }
+}
+
+impl std::error::Error for ImportError {}
+
+/// Serialize the app state (`schema_version` + layout + selection + view) to JSON.
+pub fn export_json(app: &TemplateApp) -> String {
+    serde_json::to_string(app).unwrap_or_else(|_| "{}".to_owned())
+}
+
+/// Parse and validate a plan from JSON.
+pub fn import_json(input: &str) -> Result<TemplateApp, ImportError> {
+    let mut app: TemplateApp =
+        serde_json::from_str(input).map_err(|e| ImportError::InvalidJson(e.to_string()))?;
+    if app.schema_version > CURRENT_SCHEMA_VERSION {
+        return Err(ImportError::UnsupportedVersion(app.schema_version));
+    }
+    let unknown: Vec<String> = app
+        .layout
+        .iter()
+        .filter_map(|(_, b)| {
+            if BUILDING_DEFS.contains_key(&b.building_identifier) {
+                None
+            } else {
+                Some(b.building_identifier.clone())
+            }
+        })
+        .collect();
+    if !unknown.is_empty() {
+        return Err(ImportError::UnknownBuildings(unknown));
+    }
+    app.migrate();
+    Ok(app)
+}
+
+/// Encode the app state into a URL-safe hash string (deflate + base64).
+pub fn encode_url_hash(app: &TemplateApp) -> String {
+    let json = export_json(app);
+    let compressed = miniz_oxide::deflate::compress_to_vec(json.as_bytes(), 6);
+    URL_SAFE_NO_PAD.encode(compressed)
+}
+
+/// Decode a URL hash back into an app state.
+#[cfg(any(target_arch = "wasm32", test))]
+pub fn decode_url_hash(hash: &str) -> Result<TemplateApp, ImportError> {
+    let hash = hash.strip_prefix('#').unwrap_or(hash);
+    let compressed = URL_SAFE_NO_PAD
+        .decode(hash)
+        .map_err(|e| ImportError::InvalidJson(format!("base64 decode failed: {e}")))?;
+    let json = miniz_oxide::inflate::decompress_to_vec(&compressed)
+        .map_err(|e| ImportError::InvalidJson(format!("decompress failed: {e}")))?;
+    let json = String::from_utf8(json)
+        .map_err(|e| ImportError::InvalidJson(format!("utf8 decode failed: {e}")))?;
+    import_json(&json)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::placement::{PlacedBuilding, Rotation, TilePos};
+    use crate::selection::Selection;
+
+    fn sample_app() -> TemplateApp {
+        let mut app = TemplateApp::default();
+        let id = app
+            .layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        app.selected = Selection::from([id].as_slice());
+        app
+    }
+
+    #[test]
+    fn export_import_roundtrip() {
+        let app = sample_app();
+        let json = export_json(&app);
+        let back = import_json(&json).expect("import");
+        assert_eq!(back.layout, app.layout);
+        assert_eq!(back.selected, app.selected);
+        assert_eq!(back.schema_version, CURRENT_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn url_hash_roundtrip() {
+        let app = sample_app();
+        let hash = encode_url_hash(&app);
+        let back = decode_url_hash(&hash).expect("decode");
+        assert_eq!(back.layout, app.layout);
+        assert_eq!(back.selected, app.selected);
+    }
+
+    #[test]
+    fn url_hash_decode_with_leading_hash_prefix() {
+        let app = sample_app();
+        let hash = encode_url_hash(&app);
+        let back = decode_url_hash(&format!("#{hash}")).expect("decode");
+        assert_eq!(back.layout, app.layout);
+    }
+
+    #[test]
+    fn import_rejects_garbage() {
+        let err = import_json("not json").err().expect("must fail");
+        assert!(matches!(err, ImportError::InvalidJson(_)));
+    }
+
+    #[test]
+    fn import_rejects_newer_schema_version() {
+        let json = r#"{"schema_version":999,"layout":{"buildings":[]},"selected":[]}"#;
+        let err = import_json(json).err().expect("must fail");
+        assert!(matches!(err, ImportError::UnsupportedVersion(999)));
+    }
+
+    #[test]
+    fn import_rejects_unknown_buildings() {
+        let mut app = sample_app();
+        // Corrupt the identifier directly.
+        let _id = app.layout.insert_unchecked(&PlacedBuilding {
+            building_identifier: "NoSuchBuilding".to_owned(),
+            pos: TilePos { x: 50, y: 0 },
+            rotation: Rotation::Zero,
+        });
+        let json = export_json(&app);
+        let err = import_json(&json).err().expect("must fail");
+        assert!(
+            matches!(err, ImportError::UnknownBuildings(ids) if ids.contains(&"NoSuchBuilding".to_owned()))
+        );
+    }
+
+    #[test]
+    fn decode_rejects_garbage() {
+        let err = decode_url_hash("!!!not-base64!!!")
+            .err()
+            .expect("must fail");
+        assert!(matches!(err, ImportError::InvalidJson(_)));
+    }
+
+    #[test]
+    fn export_is_valid_json() {
+        let app = sample_app();
+        let json = export_json(&app);
+        let parsed: serde_json::Value = serde_json::from_str(&json).expect("valid json");
+        assert!(parsed.get("schema_version").is_some());
+    }
+}
