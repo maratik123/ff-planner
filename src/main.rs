@@ -1,14 +1,15 @@
 #![warn(clippy::all, rust_2018_idioms)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // hide console window on Windows in release
 
+mod loading_error;
+
 #[cfg(not(target_arch = "wasm32"))]
 fn load_icon() -> Option<egui::IconData> {
     eframe::icon_data::from_png_bytes(&include_bytes!("../assets/favicon-512x512.png")[..]).ok()
 }
 
-// When compiling natively:
 #[cfg(not(target_arch = "wasm32"))]
-fn main() -> eframe::Result {
+fn native_main() -> eframe::Result {
     env_logger::init(); // Log to stderr (if you run with `RUST_LOG=debug`).
 
     let mut viewport = egui::ViewportBuilder::default()
@@ -28,31 +29,10 @@ fn main() -> eframe::Result {
     )
 }
 
-#[cfg(any(target_arch = "wasm32", test))]
-fn escape_html(message: &str) -> String {
-    message
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
-#[cfg(any(target_arch = "wasm32", test))]
-fn loading_text_error_html(message: &str) -> String {
-    format!("<p>{}</p>", escape_html(message))
-}
-
 #[cfg(target_arch = "wasm32")]
-fn show_loading_error(document: &web_sys::Document, message: &str) {
-    if let Some(loading_text) = document.get_element_by_id("loading_text") {
-        loading_text.set_inner_html(&loading_text_error_html(message));
-    }
-}
-
-// When compiling to web using trunk:
-#[cfg(target_arch = "wasm32")]
-fn main() {
+fn wasm_main() {
     use eframe::wasm_bindgen::JsCast as _;
+    use loading_error::{loading_text_error_html, show_loading_error};
 
     // Redirect `log` message to `console.log` and friends:
     if let Err(e) = eframe::WebLogger::init(log::LevelFilter::Debug) {
@@ -101,6 +81,18 @@ fn main() {
     });
 }
 
+// When compiling natively:
+#[cfg(not(target_arch = "wasm32"))]
+fn main() -> eframe::Result {
+    native_main()
+}
+
+// When compiling to web using trunk:
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    wasm_main()
+}
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::load_icon;
@@ -109,24 +101,5 @@ mod tests {
     #[test]
     fn embedded_icon_loads() {
         assert_matches!(load_icon(), Some(_));
-    }
-}
-
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod panic_tests {
-    use super::loading_text_error_html;
-
-    #[test]
-    fn loading_text_error_html_wraps_message() {
-        assert_eq!(loading_text_error_html("boom"), "<p>boom</p>");
-    }
-
-    #[test]
-    fn loading_text_error_html_escapes_html() {
-        assert_eq!(
-            loading_text_error_html("<script>alert(\"x\")</script>"),
-            "<p>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;</p>"
-        );
-        assert_eq!(loading_text_error_html("a & b"), "<p>a &amp; b</p>");
     }
 }
