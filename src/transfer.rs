@@ -5,6 +5,12 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use crate::app::{CURRENT_SCHEMA_VERSION, TemplateApp};
 use crate::buildings::BUILDING_DEFS;
 
+/// Maximum size of a compressed URL-hash blob (before decompression).
+#[cfg(any(target_arch = "wasm32", test))]
+pub const MAX_COMPRESSED_BYTES: usize = 16 * 1024;
+/// Maximum size of the decompressed JSON payload (also applied to file import).
+pub const MAX_DECOMPRESSED_BYTES: usize = 10 * 1024 * 1024;
+
 /// Errors that can occur when importing a plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImportError {
@@ -14,6 +20,8 @@ pub enum ImportError {
     UnsupportedVersion(u32),
     /// The plan references buildings that do not exist in the embedded dump.
     UnknownBuildings(Vec<String>),
+    /// The payload exceeds the size limits.
+    TooLarge(&'static str),
 }
 
 impl std::fmt::Display for ImportError {
@@ -27,6 +35,7 @@ impl std::fmt::Display for ImportError {
             Self::UnknownBuildings(ids) => {
                 write!(f, "Unknown buildings: {}", ids.join(", "))
             }
+            Self::TooLarge(detail) => write!(f, "Plan too large: {detail}"),
         }
     }
 }
@@ -40,6 +49,9 @@ pub fn export_json(app: &TemplateApp) -> String {
 
 /// Parse and validate a plan from JSON.
 pub fn import_json(input: &str) -> Result<TemplateApp, ImportError> {
+    if input.len() > MAX_DECOMPRESSED_BYTES {
+        return Err(ImportError::TooLarge("decompressed JSON exceeds 10 MB"));
+    }
     let mut app: TemplateApp =
         serde_json::from_str(input).map_err(|e| ImportError::InvalidJson(e.to_string()))?;
     if app.schema_version > CURRENT_SCHEMA_VERSION {
@@ -77,8 +89,18 @@ pub fn decode_url_hash(hash: &str) -> Result<TemplateApp, ImportError> {
     let compressed = URL_SAFE_NO_PAD
         .decode(hash)
         .map_err(|e| ImportError::InvalidJson(format!("base64 decode failed: {e}")))?;
-    let json = miniz_oxide::inflate::decompress_to_vec(&compressed)
-        .map_err(|e| ImportError::InvalidJson(format!("decompress failed: {e}")))?;
+    if compressed.len() > MAX_COMPRESSED_BYTES {
+        return Err(ImportError::TooLarge("compressed blob exceeds 16 KB"));
+    }
+    let json =
+        miniz_oxide::inflate::decompress_to_vec_with_limit(&compressed, MAX_DECOMPRESSED_BYTES)
+            .map_err(|e| {
+                if e.status == miniz_oxide::inflate::TINFLStatus::HasMoreOutput {
+                    ImportError::TooLarge("decompressed JSON exceeds 10 MB")
+                } else {
+                    ImportError::InvalidJson(format!("decompress failed: {e}"))
+                }
+            })?;
     let json = String::from_utf8(json)
         .map_err(|e| ImportError::InvalidJson(format!("utf8 decode failed: {e}")))?;
     import_json(&json)
@@ -162,6 +184,40 @@ mod tests {
             .err()
             .expect("must fail");
         assert!(matches!(err, ImportError::InvalidJson(_)));
+    }
+
+    #[test]
+    fn export_is_minified() {
+        let app = sample_app();
+        let json = export_json(&app);
+        assert!(!json.contains('\n'));
+        assert!(!json.contains('\t'));
+        assert!(!json.contains(": "));
+    }
+
+    #[test]
+    fn import_rejects_oversized_json() {
+        let big = "x".repeat(MAX_DECOMPRESSED_BYTES + 1);
+        let err = import_json(&big).err().expect("must fail");
+        assert!(matches!(err, ImportError::TooLarge(_)));
+    }
+
+    #[test]
+    fn decode_rejects_oversized_compressed_blob() {
+        let big = vec![0u8; MAX_COMPRESSED_BYTES + 1];
+        let hash = URL_SAFE_NO_PAD.encode(&big);
+        let err = decode_url_hash(&hash).err().expect("must fail");
+        assert!(matches!(err, ImportError::TooLarge(_)));
+    }
+
+    #[test]
+    fn decode_rejects_oversized_decompressed_payload() {
+        // Highly compressible payload that expands beyond the limit.
+        let payload = "a".repeat(MAX_DECOMPRESSED_BYTES + 1);
+        let compressed = miniz_oxide::deflate::compress_to_vec(payload.as_bytes(), 6);
+        let hash = URL_SAFE_NO_PAD.encode(&compressed);
+        let err = decode_url_hash(&hash).err().expect("must fail");
+        assert!(matches!(err, ImportError::TooLarge(_)));
     }
 
     #[test]
