@@ -1213,6 +1213,7 @@ dependencies = [
  "egui",
  "egui-async",
  "env_logger",
+ "itertools",
  "log",
  "miniz_oxide 0.9.1",
  "rfd",

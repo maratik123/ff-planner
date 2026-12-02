@@ -1,18 +1,19 @@
 use std::collections::{HashMap, HashSet};
+
+use itertools::Itertools as _;
 use std::sync::LazyLock;
 
 use crate::buildings::{BUILDING_DEFS, Building};
 
 fn compute_direct_prerequisites(def: &Building) -> Vec<String> {
-    let mut out: HashSet<String> = HashSet::new();
-    for prereq in def.prerequisites.iter().collect::<Vec<_>>() {
-        for alt in &prereq.alternatives {
-            out.insert(alt.clone());
-        }
-    }
-    let mut v: Vec<String> = out.into_iter().collect();
-    v.sort();
-    v
+    def.prerequisites
+        .iter()
+        .flat_map(|prereq| prereq.alternatives.iter())
+        .cloned()
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .sorted()
+        .collect()
 }
 
 #[expect(

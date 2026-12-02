@@ -1,5 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
+use itertools::Itertools as _;
+
 use crate::buildings::{Prerequisite, building_def};
 use crate::placement::{InstanceId, Layout, TilePos};
 
@@ -31,11 +33,11 @@ pub struct Issue {
 
 fn overlap_issues_from_pairs(
     layout: &Layout,
-    mut overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)>,
+    overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)>,
 ) -> Vec<Issue> {
-    overlap_pairs.sort_by_key(|(id, other, _)| (*id, *other));
     overlap_pairs
         .into_iter()
+        .sorted_by_key(|(id, other, _)| (*id, *other))
         .map(|(id, other, cells)| overlap_issue(layout, id, other, cells))
         .collect()
 }
@@ -50,7 +52,6 @@ fn overlap_issue(
     let cell_list = cells
         .iter()
         .map(|c| format!("({}, {})", c.x, c.y))
-        .collect::<Vec<_>>()
         .join(", ");
     let other_desc = layout
         .get(other)
@@ -127,11 +128,8 @@ fn max_issues(layout: &Layout) -> Vec<Issue> {
                 .push(id);
         }
     }
-    let mut counts_list: Vec<(&str, &Vec<InstanceId>)> =
-        counts.iter().map(|(k, v)| (*k, v)).collect();
-    counts_list.sort_by_key(|(k, _)| *k);
     let mut issues = Vec::new();
-    for (identifier, ids) in counts_list {
+    for (identifier, ids) in counts.iter().sorted_by_key(|(k, _)| *k) {
         let Some(def) = building_def(identifier) else {
             continue;
         };

@@ -1,3 +1,4 @@
+use itertools::Itertools as _;
 use rstar::{AABB, RTreeObject};
 
 use std::num::NonZeroU32;
@@ -37,13 +38,10 @@ pub(crate) fn to_i32_torus_aabbs(pos: TilePos, dims: Rect) -> Vec<AABB<[i32; 2]>
     if xs.is_empty() || ys.is_empty() {
         return Vec::new();
     }
-    let mut out = Vec::with_capacity(xs.len() * ys.len());
-    for &(x0, x1) in &xs {
-        for &(y0, y1) in &ys {
-            out.push(AABB::from_corners([x0, y0], [x1, y1]));
-        }
-    }
-    out
+    xs.iter()
+        .cartesian_product(ys.iter())
+        .map(|(&(x0, x1), &(y0, y1))| AABB::from_corners([x0, y0], [x1, y1]))
+        .collect()
 }
 
 use rstar::RTree;
@@ -127,16 +125,13 @@ impl SpatialIndex {
 
     pub(crate) fn get_collisions(&self, pos: TilePos, dims: Rect) -> Vec<InstanceId> {
         let aabbs = to_i32_torus_aabbs(pos, dims);
-        let mut ids: Vec<InstanceId> = Vec::new();
-        let mut seen: std::collections::HashSet<InstanceId> = std::collections::HashSet::new();
-        for aabb in &aabbs {
-            for slice in self.tree.locate_in_envelope_intersecting(*aabb) {
-                if seen.insert(slice.id) {
-                    ids.push(slice.id);
-                }
-            }
-        }
-        ids
+        aabbs
+            .iter()
+            .flat_map(|aabb| self.tree.locate_in_envelope_intersecting(*aabb))
+            .map(|slice| slice.id)
+            .collect::<std::collections::HashSet<_>>()
+            .into_iter()
+            .collect()
     }
 
     /// Collect all candidate slices (id + envelope) whose envelopes intersect
@@ -166,14 +161,12 @@ impl SpatialIndex {
 
     pub(crate) fn find_at_point(&self, x: i32, y: i32) -> Vec<InstanceId> {
         let aabb = AABB::from_corners([x, y], [x, y]);
-        let mut ids: Vec<InstanceId> = Vec::new();
-        let mut seen: std::collections::HashSet<InstanceId> = std::collections::HashSet::new();
-        for slice in self.tree.locate_in_envelope_intersecting(aabb) {
-            if seen.insert(slice.id) {
-                ids.push(slice.id);
-            }
-        }
-        ids
+        self.tree
+            .locate_in_envelope_intersecting(aabb)
+            .map(|slice| slice.id)
+            .collect::<std::collections::HashSet<_>>()
+            .into_iter()
+            .collect()
     }
 }
 

@@ -1,4 +1,6 @@
 use std::collections::{HashMap, HashSet};
+
+use itertools::Itertools as _;
 use std::fmt::Write as _;
 use std::num::NonZeroU32;
 use std::sync::LazyLock;
@@ -311,15 +313,14 @@ pub(crate) fn format_building_tooltip(id: &str, size: &str, def: Option<&Buildin
         write!(text, "\nWork: {}", def.work_required_to_construct)
             .expect("write to String is infallible");
         if !def.materials.is_empty() {
-            let mut mats: Vec<(&String, &u32)> = def.materials.iter().collect();
-            mats.sort_by(|a, b| a.0.cmp(b.0));
-            let list: Vec<String> = mats
+            let list = def
+                .materials
                 .iter()
+                .sorted_by(|a, b| a.0.cmp(b.0))
                 .take(5)
                 .map(|(k, v)| format!("{k}×{v}"))
-                .collect();
-            write!(text, "\nMaterials: {}", list.join(", "))
-                .expect("write to String is infallible");
+                .join(", ");
+            write!(text, "\nMaterials: {list}").expect("write to String is infallible");
         }
     }
     text
