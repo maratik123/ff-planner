@@ -1,16 +1,18 @@
 use rstar::{AABB, Envelope as _};
-
-use std::num::NonZeroU32;
+use std::collections::BTreeMap;
 
 use crate::buildings::Rect;
 use crate::placement::{InstanceId, Layout, Rotation, TilePos};
+use itertools::Itertools as _;
+use std::num::NonZeroU32;
+use std::ops::Bound::{Excluded, Unbounded};
+use tinyvec::{TinyVec, tiny_vec};
 
 /// One element of a drag/rotation session, with its local offset from the
 /// group pivot. `rx2`/`ry2` are doubled-cell i64 offsets (half-cell units),
 /// contiguous (no torus wrapping).
 #[derive(Debug, Clone)]
 pub(crate) struct SessionEntry {
-    pub(crate) instance_id: InstanceId,
     pub(crate) orig_pos: TilePos,
     pub(crate) orig_rotation: Rotation,
     pub(crate) orig_dims: Rect,
@@ -51,47 +53,66 @@ fn rotate_offset(
 
 /// Compute the torus segments for one axis into `out` (max 2 segments).
 /// Returns the number of segments written.
-fn torus_range(start: i32, len: NonZeroU32, out: &mut [(i32, i32); 2]) -> usize {
+fn torus_range(start: i32, len: NonZeroU32) -> TinyVec<[(i32, i32); 1]> {
     let end = start.wrapping_add(len.get().saturating_sub(1).cast_signed());
     if start <= end {
-        out[0] = (start, end);
-        1
+        tiny_vec!([(i32, i32); 1] => (start, end))
     } else {
-        out[0] = (start, i32::MAX);
-        out[1] = (i32::MIN, end);
-        2
+        tiny_vec!([(i32, i32); 1] => (start, i32::MAX), (i32::MIN, end))
     }
 }
 
-/// Compute the torus AABBs for a rect into `out` (max 4). Returns the count.
-fn element_aabbs(pos: TilePos, dims: Rect, out: &mut [AABB<[i32; 2]>; 4]) -> usize {
-    let mut xs = [(0, 0); 2];
-    let mut ys = [(0, 0); 2];
-    let nx = torus_range(pos.x, dims.width, &mut xs);
-    let ny = torus_range(pos.y, dims.height, &mut ys);
-    let mut count = 0;
-    for &(x0, x1) in xs.iter().take(nx) {
-        for &(y0, y1) in ys.iter().take(ny) {
-            out[count] = AABB::from_corners([x0, y0], [x1, y1]);
-            count += 1;
+#[derive(Clone, Debug, Copy, PartialEq, Eq, Ord, PartialOrd, Hash)]
+struct AABBWrapper(AABB<[i32; 2]>);
+
+impl Default for AABBWrapper {
+    fn default() -> Self {
+        AABB::from_corners([0, 0], [0, 0]).into()
+    }
+}
+
+impl From<AABB<[i32; 2]>> for AABBWrapper {
+    fn from(value: AABB<[i32; 2]>) -> Self {
+        Self(value)
+    }
+}
+
+impl From<AABBWrapper> for AABB<[i32; 2]> {
+    fn from(AABBWrapper(value): AABBWrapper) -> Self {
+        value
+    }
+}
+
+/// Compute the torus AABBs for a rect (max 4)
+fn element_aabbs(pos: TilePos, dims: Rect) -> TinyVec<[AABBWrapper; 1]> {
+    let xs = torus_range(pos.x, dims.width);
+    let ys = torus_range(pos.y, dims.height);
+    let mut out = TinyVec::with_capacity(xs.len() * ys.len());
+    for &(x0, x1) in &xs {
+        for &(y0, y1) in &ys {
+            out.push(AABB::from_corners([x0, y0], [x1, y1]).into());
         }
     }
-    count
+    out
 }
 
-/// Anchor is the first entry's origin (local-coords reference).
-fn compute_anchor(entries: &[SessionEntry]) -> (i32, i32) {
-    (entries[0].orig_pos.x, entries[0].orig_pos.y)
+/// Anchor is the origin of the entry with the lowest instance id (local-coords reference).
+fn compute_anchor<'a>(mut entries: impl Iterator<Item = &'a SessionEntry>) -> Option<(i32, i32)> {
+    let first = entries.next()?;
+    Some((first.orig_pos.x, first.orig_pos.y))
 }
 
 /// Set each entry's local doubled-cell offset relative to `anchor` and return
 /// the world-space pivot (doubled coords): the center of the group AABB.
-fn compute_pivot(entries: &mut [SessionEntry], anchor: (i32, i32)) -> (i64, i64) {
+fn compute_pivot<'a>(
+    entries: impl Iterator<Item = &'a mut SessionEntry>,
+    anchor: (i32, i32),
+) -> (i64, i64) {
     let mut min_x = i64::MAX;
     let mut min_y = i64::MAX;
     let mut max_x = i64::MIN;
     let mut max_y = i64::MIN;
-    for e in entries.iter_mut() {
+    for e in entries {
         let lx = e.orig_pos.x.wrapping_sub(anchor.0) as i64;
         let ly = e.orig_pos.y.wrapping_sub(anchor.1) as i64;
         min_x = min_x.min(lx);
@@ -109,8 +130,11 @@ fn compute_pivot(entries: &mut [SessionEntry], anchor: (i32, i32)) -> (i64, i64)
 }
 
 /// Shift local doubled-cell offsets so the pivot sits at (0, 0).
-fn shift_to_pivot(entries: &mut [SessionEntry], pivot_local2: (i64, i64)) {
-    for e in entries.iter_mut() {
+fn shift_to_pivot<'a>(
+    entries: impl Iterator<Item = &'a mut SessionEntry>,
+    pivot_local2: (i64, i64),
+) {
+    for e in entries {
         e.rx2 -= pivot_local2.0;
         e.ry2 -= pivot_local2.1;
     }
@@ -119,13 +143,11 @@ fn shift_to_pivot(entries: &mut [SessionEntry], pivot_local2: (i64, i64)) {
 /// A rigid-body drag/rotation session for a group of buildings.
 ///
 /// The group rotates around the center of its bounding AABB (the pivot).
-/// `moving_ids` is sorted for binary-search lookups. The session is cached in
-/// `DragState` so the preview loop does not allocate.
+/// The session is cached in `DragState` so the preview loop does not allocate.
 pub(crate) struct DragSession {
-    moving_ids: Vec<InstanceId>,
+    entries: BTreeMap<InstanceId, SessionEntry>,
     anchor: (i32, i32),
     pivot: (i64, i64),
-    entries: Vec<SessionEntry>,
     candidates_buf: Vec<(InstanceId, AABB<[i32; 2]>)>,
 }
 
@@ -134,35 +156,33 @@ impl DragSession {
         if ids.is_empty() {
             return None;
         }
-        let mut entries = Vec::with_capacity(ids.len());
+        let mut entries = BTreeMap::new();
         for &id in ids {
             let b = layout.get(id)?;
             let orig_dims = crate::placement::rotation_dims(&b.building_identifier, b.rotation)?;
-            entries.push(SessionEntry {
-                instance_id: id,
-                orig_pos: b.pos,
-                orig_rotation: b.rotation,
-                orig_dims,
-                rx2: 0,
-                ry2: 0,
-            });
+            entries.insert(
+                id,
+                SessionEntry {
+                    orig_pos: b.pos,
+                    orig_rotation: b.rotation,
+                    orig_dims,
+                    rx2: 0,
+                    ry2: 0,
+                },
+            );
         }
-        let anchor = compute_anchor(&entries);
-        let pivot = compute_pivot(&mut entries, anchor);
+        let anchor = compute_anchor(entries.values())?;
+        let pivot = compute_pivot(entries.values_mut(), anchor);
         let pivot_local2 = (
             pivot.0 - 2 * i64::from(anchor.0),
             pivot.1 - 2 * i64::from(anchor.1),
         );
-        shift_to_pivot(&mut entries, pivot_local2);
-
-        let mut moving_ids: Vec<InstanceId> = entries.iter().map(|e| e.instance_id).collect();
-        moving_ids.sort();
+        shift_to_pivot(entries.values_mut(), pivot_local2);
 
         Some(Self {
-            moving_ids,
+            entries,
             anchor,
             pivot,
-            entries,
             candidates_buf: Vec::new(),
         })
     }
@@ -225,17 +245,12 @@ impl DragSession {
         clippy::cast_possible_truncation,
         reason = "wrapping cast is the intended torus semantics"
     )]
-    fn group_aabbs_inline(
-        &self,
-        steps: Rotation,
-        delta: TilePos,
-        out: &mut [AABB<[i32; 2]>; 4],
-    ) -> usize {
+    fn group_aabbs_inline(&self, steps: Rotation, delta: TilePos) -> TinyVec<[AABBWrapper; 1]> {
         let mut min_x = i64::MAX;
         let mut min_y = i64::MAX;
         let mut max_x = i64::MIN;
         let mut max_y = i64::MIN;
-        for entry in &self.entries {
+        for entry in self.entries.values() {
             let (nx, ny, dims) = self.target_i64(entry, steps, delta);
             let lx = nx - i64::from(self.anchor.0);
             let ly = ny - i64::from(self.anchor.1);
@@ -256,7 +271,6 @@ impl DragSession {
                 y: world_min_y,
             },
             world_dims,
-            out,
         )
     }
 
@@ -267,24 +281,22 @@ impl DragSession {
         delta: TilePos,
         steps: Rotation,
     ) -> bool {
-        let mut aabbs = [AABB::from_corners([0, 0], [0, 0]); 4];
-        let n = self.group_aabbs_inline(steps, delta, &mut aabbs);
+        let aabbs = self.group_aabbs_inline(steps, delta);
         self.candidates_buf.clear();
         layout
             .spatial()
-            .collect_candidates(&aabbs[..n], &mut self.candidates_buf);
+            .collect_candidates(aabbs.into_iter().map_into(), &mut self.candidates_buf);
         self.candidates_buf
-            .retain(|(id, _)| self.moving_ids.binary_search(id).is_err());
+            .retain(|(id, _)| !self.entries.contains_key(id));
         if self.candidates_buf.is_empty() {
             return true;
         }
         // Narrow phase: per-element AABB vs each candidate.
-        for entry in &self.entries {
+        for entry in self.entries.values() {
             let (pos, dims) = self.target_pos(entry, steps, delta);
-            let mut e_aabbs = [AABB::from_corners([0, 0], [0, 0]); 4];
-            let m = element_aabbs(pos, dims, &mut e_aabbs);
+            let e_aabbs = element_aabbs(pos, dims);
             for &cand in &self.candidates_buf {
-                for &aabb in e_aabbs.iter().take(m) {
+                for &AABBWrapper(aabb) in &e_aabbs {
                     if aabb.intersects(&cand.1) {
                         return false;
                     }
@@ -305,16 +317,14 @@ impl DragSession {
             return false;
         }
         // Internal collision: per-pair AABB intersection.
-        for i in 0..self.entries.len() {
-            for j in (i + 1)..self.entries.len() {
-                let (pos_i, dims_i) = self.target_pos(&self.entries[i], steps, delta);
-                let (pos_j, dims_j) = self.target_pos(&self.entries[j], steps, delta);
-                let mut a = [AABB::from_corners([0, 0], [0, 0]); 4];
-                let mut b = [AABB::from_corners([0, 0], [0, 0]); 4];
-                let ni = element_aabbs(pos_i, dims_i, &mut a);
-                let nj = element_aabbs(pos_j, dims_j, &mut b);
-                for &aabb in a.iter().take(ni) {
-                    for &bb in b.iter().take(nj) {
+        for (i_key, i_value) in &self.entries {
+            for (_, j_value) in self.entries.range((Excluded(i_key), Unbounded)) {
+                let (pos_i, dims_i) = self.target_pos(i_value, steps, delta);
+                let (pos_j, dims_j) = self.target_pos(j_value, steps, delta);
+                let a = element_aabbs(pos_i, dims_i);
+                let b = element_aabbs(pos_j, dims_j);
+                for &AABBWrapper(aabb) in &a {
+                    for &AABBWrapper(bb) in &b {
                         if aabb.intersects(&bb) {
                             return false;
                         }
@@ -337,19 +347,20 @@ impl DragSession {
         steps: Rotation,
         delta: TilePos,
     ) -> Option<(TilePos, Rect)> {
-        let entry = self.entries.iter().find(|e| e.instance_id == instance_id)?;
+        let entry = self.entries.get(&instance_id)?;
         Some(self.target_pos(entry, steps, delta))
     }
 
     /// Compute the target (pos, rotation) for each entry after `steps`
     /// quarter-turns. Used by `batch_rotate` to build a command.
     pub(crate) fn rotate_targets(&self, steps: Rotation) -> Vec<(InstanceId, TilePos, Rotation)> {
-        let mut out = Vec::with_capacity(self.entries.len());
-        for entry in &self.entries {
-            let (pos, _dims) = self.target_pos(entry, steps, TilePos { x: 0, y: 0 });
-            out.push((entry.instance_id, pos, entry.orig_rotation + steps));
-        }
-        out
+        self.entries
+            .iter()
+            .map(|(&id, entry)| {
+                let (pos, _dims) = self.target_pos(entry, steps, TilePos { x: 0, y: 0 });
+                (id, pos, entry.orig_rotation + steps)
+            })
+            .collect()
     }
 }
 
@@ -379,7 +390,6 @@ mod tests {
                 crate::placement::rotation_dims(&building.building_identifier, building.rotation)
                     .expect("dims");
             entries.push(SessionEntry {
-                instance_id: id,
                 orig_pos: building.pos,
                 orig_rotation: building.rotation,
                 orig_dims,
@@ -387,15 +397,15 @@ mod tests {
                 ry2: 0,
             });
         }
-        let anchor = compute_anchor(&entries);
+        let anchor = compute_anchor(entries.iter()).expect("entries nonempty");
         assert_eq!(anchor, (0, 0));
-        let pivot = compute_pivot(&mut entries, anchor);
+        let pivot = compute_pivot(entries.iter_mut(), anchor);
         assert_eq!(pivot, (14, 3));
         let pivot_local2 = (
             pivot.0 - 2 * i64::from(anchor.0),
             pivot.1 - 2 * i64::from(anchor.1),
         );
-        shift_to_pivot(&mut entries, pivot_local2);
+        shift_to_pivot(entries.iter_mut(), pivot_local2);
         // Entry a (top-left 0,0, 5x4): rx2 = 0 - 14 = -14, ry2 = 0 - 3 = -3.
         assert_eq!((entries[0].rx2, entries[0].ry2), (-14, -3));
         // Entry b (top-left 10,0, 5x4): rx2 = 20 - 14 = 6, ry2 = -3.
@@ -406,7 +416,7 @@ mod tests {
     fn new_builds_sorted_moving_ids_and_offsets() {
         let (layout, a, b) = make_layout();
         let session = DragSession::new(&layout, &[b, a]).expect("session");
-        assert_eq!(session.moving_ids, vec![a, b]);
+        assert_eq!(session.entries.keys().collect::<Vec<_>>(), vec![&a, &b]);
         // Pivot is center of group AABB (doubled coords). Academy is 5x4:
         // group AABB spans x 0..=14, y 0..=3, so pivot = (0+14, 0+3) = (14, 3).
         let (px, py) = session.pivot;
@@ -679,7 +689,6 @@ mod tests {
             2 * i64::from(pos.y) + i64::from(h.get()) - 1,
         );
         let entry = SessionEntry {
-            instance_id: id,
             orig_pos: pos,
             orig_rotation: rot,
             orig_dims: Rect {
@@ -690,10 +699,9 @@ mod tests {
             ry2: -(i64::from(h.get()) - 1),
         };
         DragSession {
-            moving_ids: vec![id],
             anchor: (pos.x, pos.y),
             pivot,
-            entries: vec![entry],
+            entries: BTreeMap::from_iter([(id, entry)]),
             candidates_buf: Vec::new(),
         }
     }
@@ -755,7 +763,7 @@ mod tests {
                 let mut cur_pos = TilePos { x: 0, y: 0 };
                 for _ in 0..4 {
                     let session = fabricated_session(id, cur_w, cur_h, cur_rot, cur_pos);
-                    let entry = &session.entries[0];
+                    let entry = &session.entries[&id];
                     let (nx, ny, new_dims) =
                         session.target_i64(entry, Rotation::R90, TilePos { x: 0, y: 0 });
                     cur_pos = TilePos {

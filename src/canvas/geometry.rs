@@ -170,8 +170,7 @@ pub(crate) fn hit_building(
     pos: Pos2,
 ) -> Option<InstanceId> {
     let grid = screen_to_grid(rect, pan, zoom, pos);
-    let ids: std::collections::HashSet<InstanceId> =
-        layout.find_at_point(grid.x, grid.y).into_iter().collect();
+    let ids = layout.find_at_point(grid.x, grid.y);
     if ids.is_empty() {
         return None;
     }

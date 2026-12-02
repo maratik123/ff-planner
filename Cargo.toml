@@ -224,4 +224,3 @@ map_unwrap_or = "allow" # so is this one
 # We keep them to record our intent in case we ever enable those groups.
 self_named_module_files = "allow" # Disabled waiting on https://github.com/rust-lang/rust-clippy/issues/9602
 significant_drop_tightening = "allow" # Too many false positives
-

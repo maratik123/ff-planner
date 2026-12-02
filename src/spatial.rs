@@ -1,5 +1,6 @@
 use itertools::Itertools as _;
 use rstar::{AABB, RTreeObject};
+use std::collections::HashSet;
 
 use std::num::NonZeroU32;
 
@@ -129,7 +130,7 @@ impl SpatialIndex {
             .iter()
             .flat_map(|aabb| self.tree.locate_in_envelope_intersecting(*aabb))
             .map(|slice| slice.id)
-            .collect::<std::collections::HashSet<_>>()
+            .collect::<HashSet<_>>()
             .into_iter()
             .collect()
     }
@@ -144,13 +145,12 @@ impl SpatialIndex {
     /// kept. No collision is lost by the dedup.
     pub(crate) fn collect_candidates(
         &self,
-        aabbs: &[AABB<[i32; 2]>],
+        aabbs: impl Iterator<Item = AABB<[i32; 2]>>,
         out: &mut Vec<(InstanceId, AABB<[i32; 2]>)>,
     ) {
-        let mut seen: std::collections::HashSet<(InstanceId, AABB<[i32; 2]>)> =
-            std::collections::HashSet::new();
+        let mut seen: HashSet<(InstanceId, AABB<[i32; 2]>)> = HashSet::new();
         for aabb in aabbs {
-            for slice in self.tree.locate_in_envelope_intersecting(*aabb) {
+            for slice in self.tree.locate_in_envelope_intersecting(aabb) {
                 let key = (slice.id, slice.envelope);
                 if seen.insert(key) {
                     out.push(key);
@@ -159,13 +159,11 @@ impl SpatialIndex {
         }
     }
 
-    pub(crate) fn find_at_point(&self, x: i32, y: i32) -> Vec<InstanceId> {
+    pub(crate) fn find_at_point(&self, x: i32, y: i32) -> HashSet<InstanceId> {
         let aabb = AABB::from_corners([x, y], [x, y]);
         self.tree
             .locate_in_envelope_intersecting(aabb)
             .map(|slice| slice.id)
-            .collect::<std::collections::HashSet<_>>()
-            .into_iter()
             .collect()
     }
 }
@@ -202,7 +200,7 @@ mod tests {
             AABB::from_corners([i32::MIN, 0], [i32::MIN + 3, 3]),
         ];
         let mut out = Vec::new();
-        spatial.collect_candidates(&aabbs, &mut out);
+        spatial.collect_candidates(aabbs.into_iter(), &mut out);
         assert_eq!(out.len(), 2);
     }
 
@@ -223,7 +221,7 @@ mod tests {
         spatial.tree.insert(IndexedSlice { id: id2, envelope });
         let aabbs = [AABB::from_corners([0, 0], [1, 1])];
         let mut out = Vec::new();
-        spatial.collect_candidates(&aabbs, &mut out);
+        spatial.collect_candidates(aabbs.into_iter(), &mut out);
         assert_eq!(out.len(), 2);
     }
 
@@ -507,8 +505,8 @@ mod index_tests {
         );
         assert!(idx.find_at_point(i32::MAX, i32::MAX).contains(&id));
         idx.remove(id);
-        assert_eq!(idx.find_at_point(i32::MAX, i32::MAX), []);
-        assert_eq!(idx.find_at_point(i32::MIN, i32::MIN), []);
+        assert_eq!(idx.find_at_point(i32::MAX, i32::MAX), HashSet::new());
+        assert_eq!(idx.find_at_point(i32::MIN, i32::MIN), HashSet::new());
         assert_eq!(
             idx.get_collisions(
                 TilePos {

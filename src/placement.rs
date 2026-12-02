@@ -3,6 +3,7 @@ use crate::spatial::{SpatialIndex, torus_cells};
 use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
 use slotmap::{SlotMap, new_key_type};
+use std::collections::HashSet;
 use std::ops::{Add, AddAssign, Sub, SubAssign};
 
 new_key_type! {
@@ -159,8 +160,7 @@ impl Layout {
         rotation: Rotation,
         ignore_instance_id: Option<InstanceId>,
     ) -> bool {
-        let ignore: std::collections::HashSet<InstanceId> =
-            ignore_instance_id.into_iter().collect();
+        let ignore = HashSet::from_iter(ignore_instance_id);
         self.can_place_ignoring(building_identifier, pos, rotation, &ignore)
     }
 
@@ -169,7 +169,7 @@ impl Layout {
         building_identifier: &str,
         pos: TilePos,
         rotation: Rotation,
-        ignore: &std::collections::HashSet<InstanceId>,
+        ignore: &HashSet<InstanceId>,
     ) -> bool {
         let Some(dims) = rotation_dims(building_identifier, rotation) else {
             return false;
@@ -226,7 +226,7 @@ impl Layout {
             return false;
         };
         let identifier = b.building_identifier.clone();
-        let ignore: std::collections::HashSet<InstanceId> = std::iter::once(id).collect();
+        let ignore: HashSet<InstanceId> = std::iter::once(id).collect();
         if !self.can_place_ignoring(&identifier, pos, rotation, &ignore) {
             return false;
         }
@@ -260,7 +260,7 @@ impl Layout {
             .filter_map(|id| {
                 let building = self.get(id)?;
                 let def = building_def(&building.building_identifier)?;
-                let occupied: std::collections::HashSet<TilePos> =
+                let occupied: HashSet<TilePos> =
                     torus_cells(building.pos, building.rotation.dimensions(def.grid))
                         .into_iter()
                         .collect();
@@ -274,7 +274,7 @@ impl Layout {
             .collect()
     }
 
-    pub fn find_at_point(&self, x: i32, y: i32) -> Vec<InstanceId> {
+    pub fn find_at_point(&self, x: i32, y: i32) -> HashSet<InstanceId> {
         self.spatial.find_at_point(x, y)
     }
 
@@ -523,7 +523,7 @@ mod spatial_integration_tests {
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
         assert!(layout.remove(id));
-        assert_eq!(layout.find_at_point(0, 0), []);
+        assert_eq!(layout.find_at_point(0, 0), HashSet::new());
     }
 
     #[test]

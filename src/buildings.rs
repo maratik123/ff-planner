@@ -118,7 +118,7 @@ impl Prerequisite {
     /// dropped; a string that yields no alternatives produces an empty
     /// `Prerequisite`, which is never satisfied.
     pub fn from_alternated(s: &str) -> Self {
-        let mut alternatives: Vec<String> = s
+        let mut alternatives: Vec<_> = s
             .split('|')
             .filter(|alt| !alt.is_empty())
             .map(str::to_owned)
