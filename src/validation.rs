@@ -29,6 +29,29 @@ pub struct Issue {
     pub detail: String,
 }
 
+fn overlap_issue(
+    layout: &Layout,
+    id: InstanceId,
+    other: InstanceId,
+    mut cells: Vec<TilePos>,
+) -> Issue {
+    cells.sort_by_key(|c| (c.y, c.x));
+    let cell_list = cells
+        .iter()
+        .map(|c| format!("({}, {})", c.x, c.y))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let other_desc = layout
+        .get(other)
+        .map(|b| format!("{} at ({}, {})", b.building_identifier, b.pos.x, b.pos.y))
+        .unwrap_or_else(|| "unknown".to_owned());
+    Issue {
+        kind: IssueKind::Overlap,
+        instance_id: id,
+        detail: format!("cells {cell_list} also used by {other_desc}"),
+    }
+}
+
 fn overlap_issues(layout: &Layout) -> Vec<Issue> {
     let ids: Vec<InstanceId> = layout.iter().map(|(id, _)| id).collect();
     let id_positions: HashMap<InstanceId, usize> =
@@ -46,30 +69,13 @@ fn overlap_issues(layout: &Layout) -> Vec<Issue> {
             if i <= other_idx {
                 continue;
             }
-            let mut cells = cells;
-            cells.sort_by_key(|c| (c.y, c.x));
             overlap_pairs.push((id, other_id, cells));
         }
     }
     overlap_pairs.sort_by_key(|(id, other, _)| (*id, *other));
     overlap_pairs
         .into_iter()
-        .map(|(id, other, cells)| {
-            let cell_list = cells
-                .iter()
-                .map(|c| format!("({}, {})", c.x, c.y))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let other_desc = layout
-                .get(other)
-                .map(|b| format!("{} at ({}, {})", b.building_identifier, b.pos.x, b.pos.y))
-                .unwrap_or_else(|| "unknown".to_owned());
-            Issue {
-                kind: IssueKind::Overlap,
-                instance_id: id,
-                detail: format!("cells {cell_list} also used by {other_desc}"),
-            }
-        })
+        .map(|(id, other, cells)| overlap_issue(layout, id, other, cells))
         .collect()
 }
 
@@ -190,30 +196,12 @@ mod tests {
         }
         let mut overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)> = overlap_cells
             .into_iter()
-            .map(|((id, other), mut cells)| {
-                cells.sort_by_key(|c| (c.y, c.x));
-                (id, other, cells)
-            })
+            .map(|((id, other), cells)| (id, other, cells))
             .collect();
         overlap_pairs.sort_by_key(|(id, other, _)| (*id, *other));
         overlap_pairs
             .into_iter()
-            .map(|(id, other, cells)| {
-                let cell_list = cells
-                    .iter()
-                    .map(|c| format!("({}, {})", c.x, c.y))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let other_desc = layout
-                    .get(other)
-                    .map(|b| format!("{} at ({}, {})", b.building_identifier, b.pos.x, b.pos.y))
-                    .unwrap_or_else(|| "unknown".to_owned());
-                Issue {
-                    kind: IssueKind::Overlap,
-                    instance_id: id,
-                    detail: format!("cells {cell_list} also used by {other_desc}"),
-                }
-            })
+            .map(|(id, other, cells)| overlap_issue(layout, id, other, cells))
             .collect()
     }
 
