@@ -1,7 +1,6 @@
 mod geometry;
 
 use egui::{Color32, CornerRadius, Pos2, Stroke, Vec2, vec2};
-use std::fmt::Write as _;
 
 use crate::app::TemplateApp;
 use crate::buildings::building_def;
@@ -335,27 +334,11 @@ impl TemplateApp {
             return;
         };
         let building_rect = building_rect(rect, self.pan, self.zoom, b, dims);
-        let mut text = format!(
-            "{} — {}×{}",
-            b.building_identifier,
-            dims.width.get(),
-            dims.height.get()
+        let text = crate::buildings::format_building_tooltip(
+            &b.building_identifier,
+            &format!("{}×{}", dims.width.get(), dims.height.get()),
+            building_def(&b.building_identifier),
         );
-        if let Some(def) = building_def(&b.building_identifier) {
-            write!(text, "\nWork: {}", def.work_required_to_construct)
-                .expect("write to String is infallible");
-            if !def.materials.is_empty() {
-                let mut mats: Vec<(&String, &u32)> = def.materials.iter().collect();
-                mats.sort_by(|a, b| a.0.cmp(b.0));
-                let list: Vec<String> = mats
-                    .iter()
-                    .take(5)
-                    .map(|(k, v)| format!("{k}×{v}"))
-                    .collect();
-                write!(text, "\nMaterials: {}", list.join(", "))
-                    .expect("write to String is infallible");
-            }
-        }
         let hover_resp = ui.interact(
             building_rect,
             ui.scope_id().with(("building_tooltip", id)),

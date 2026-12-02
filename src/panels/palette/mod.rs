@@ -4,7 +4,6 @@ use crate::app::TemplateApp;
 use crate::buildings::{Building, Category};
 use crate::selection::Selection;
 use filter::{PaletteFilter, PaletteSort};
-use std::fmt::Write as _;
 
 impl TemplateApp {
     pub(crate) fn palette_panel(&mut self, ui: &mut egui::Ui) {
@@ -115,25 +114,12 @@ fn palette_row(
 ) {
     let is_selected = palette_selection.as_deref() == Some(id);
     let size = format!(
-        "{}x{}",
+        "{}×{}",
         building.grid.width.get(),
         building.grid.height.get()
     );
     let btn = egui::Button::new(format!("{id}  {size}")).selected(is_selected);
-    let mut tooltip = format!(
-        "{} — {}\nWork: {}",
-        id, size, building.work_required_to_construct
-    );
-    if !building.materials.is_empty() {
-        let mut mats: Vec<(&String, &u32)> = building.materials.iter().collect();
-        mats.sort_by(|a, b| a.0.cmp(b.0));
-        let list: Vec<String> = mats
-            .iter()
-            .take(5)
-            .map(|(k, v)| format!("{k}×{v}"))
-            .collect();
-        write!(tooltip, "\nMaterials: {}", list.join(", ")).expect("write to String is infallible");
-    }
+    let tooltip = crate::buildings::format_building_tooltip(id, &size, Some(building));
     let resp = ui.add(btn).on_hover_text(tooltip);
     if resp.clicked() {
         *palette_selection = if is_selected {

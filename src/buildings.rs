@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
 use std::num::NonZeroU32;
 use std::sync::LazyLock;
 
@@ -301,6 +302,29 @@ pub(crate) fn building_def(id: &str) -> Option<&'static Building> {
     BUILDING_DEFS.get(id)
 }
 
+/// Build the hover tooltip text for a building: identifier, size, work to
+/// construct and (up to 5, sorted) materials. With `None` only the base line
+/// is produced.
+pub(crate) fn format_building_tooltip(id: &str, size: &str, def: Option<&Building>) -> String {
+    let mut text = format!("{id} — {size}");
+    if let Some(def) = def {
+        write!(text, "\nWork: {}", def.work_required_to_construct)
+            .expect("write to String is infallible");
+        if !def.materials.is_empty() {
+            let mut mats: Vec<(&String, &u32)> = def.materials.iter().collect();
+            mats.sort_by(|a, b| a.0.cmp(b.0));
+            let list: Vec<String> = mats
+                .iter()
+                .take(5)
+                .map(|(k, v)| format!("{k}×{v}"))
+                .collect();
+            write!(text, "\nMaterials: {}", list.join(", "))
+                .expect("write to String is infallible");
+        }
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -464,6 +488,51 @@ mod tests {
                 height: NonZeroU32::new(1).expect("nonzero")
             })
         );
+    }
+
+    #[test]
+    fn tooltip_without_def_has_only_base_line() {
+        let text = format_building_tooltip("Academy", "2×2", None);
+        assert_eq!(text, "Academy — 2×2");
+    }
+
+    #[test]
+    fn tooltip_includes_work_and_sorted_materials() {
+        let def = building_def("Academy").expect("Academy must exist");
+        let text = format_building_tooltip("Academy", "2×2", Some(def));
+        assert!(text.starts_with("Academy — 2×2\nWork: "));
+        let materials_line = text.lines().find(|l| l.starts_with("Materials: "));
+        if def.materials.is_empty() {
+            assert!(materials_line.is_none());
+        } else {
+            let line = materials_line.expect("materials line must exist");
+            let items: Vec<&str> = line.trim_start_matches("Materials: ").split(", ").collect();
+            let mut keys: Vec<&str> = items
+                .iter()
+                .map(|i| i.split('×').next().expect("key"))
+                .collect();
+            let sorted = keys.clone();
+            keys.sort_unstable();
+            assert_eq!(keys, sorted);
+            assert!(items.len() <= 5);
+        }
+    }
+
+    #[test]
+    fn tooltip_limits_materials_to_five() {
+        let mut def = building_def("Academy").expect("Academy must exist").clone();
+        def.materials = (0..8)
+            .map(|i| (format!("Item{i:02}"), u32::try_from(i).expect("small") + 1))
+            .collect();
+        let text = format_building_tooltip("Academy", "2×2", Some(&def));
+        let line = text
+            .lines()
+            .find(|l| l.starts_with("Materials: "))
+            .expect("materials line");
+        let items: Vec<&str> = line.trim_start_matches("Materials: ").split(", ").collect();
+        assert_eq!(items.len(), 5);
+        assert!(items[0].starts_with("Item00×"));
+        assert!(items[4].starts_with("Item04×"));
     }
 }
 
