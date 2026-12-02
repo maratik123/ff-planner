@@ -2,7 +2,6 @@ use crate::buildings::{Category, building_def};
 use crate::placement::Layout;
 use crate::validation::{Issue, validate_layout};
 use std::collections::{BTreeMap, BTreeSet};
-use std::hash::{Hash as _, Hasher as _};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Stats {
@@ -19,31 +18,9 @@ pub struct Stats {
 
 #[derive(Debug, Clone, Default)]
 pub struct FrameCache {
-    hash: Option<u64>,
+    layout: Layout,
     issues: BTreeSet<Issue>,
     stats: Stats,
-}
-
-/// Cache key for a layout. This is not a correctness check: a u64 hash can
-/// collide, in which case the cache would serve stale results. That is
-/// acceptable here because the cache is only a performance hint — any change
-/// to the layout that matters (added/removed/moved buildings) changes the
-/// hash with overwhelming probability, and a collision would only make the
-/// cache stale, never incorrect-by-design. A salt and the full content
-/// (order, ids, positions, rotations) are hashed to make accidental
-/// collisions unlikely.
-fn hash_layout(layout: &Layout) -> u64 {
-    use std::collections::hash_map::DefaultHasher;
-    let mut hasher = DefaultHasher::new();
-    0x9e37_79b9_7f4a_7c15u64.hash(&mut hasher); // salt
-    layout.len().hash(&mut hasher);
-    for (id, b) in layout.iter() {
-        id.hash(&mut hasher);
-        b.building_identifier.hash(&mut hasher);
-        b.pos.hash(&mut hasher);
-        b.rotation.hash(&mut hasher);
-    }
-    hasher.finish()
 }
 
 fn sum_materials(
@@ -96,11 +73,10 @@ fn compute_stats(layout: &Layout) -> Stats {
 
 impl FrameCache {
     pub fn ensure(&mut self, layout: &Layout) {
-        let hash = hash_layout(layout);
-        if self.hash == Some(hash) {
+        if self.layout == *layout {
             return;
         }
-        self.hash = Some(hash);
+        self.layout = layout.clone();
         self.issues = validate_layout(layout);
         self.stats = compute_stats(layout);
     }
@@ -164,23 +140,23 @@ mod tests {
     }
 
     #[test]
-    fn hash_distinguishes_different_layouts() {
+    fn layout_equality_distinguishes_different_layouts() {
         let mut a = layout_with_academy();
         let mut b = layout_with_academy();
-        assert_eq!(hash_layout(&a), hash_layout(&b));
+        assert_eq!(a, b);
         a.add("School", TilePos { x: 10, y: 10 }, Rotation::Zero)
             .expect("add valid");
-        assert_ne!(hash_layout(&a), hash_layout(&b));
+        assert_ne!(a, b);
         b.add("School", TilePos { x: 10, y: 10 }, Rotation::Zero)
             .expect("add valid");
-        assert_eq!(hash_layout(&a), hash_layout(&b));
-        // Same content, different insertion order: conservative (different hash).
+        assert_eq!(a, b);
+        // Same content, different insertion order.
         let mut c = Layout::default();
         c.add("School", TilePos { x: 10, y: 10 }, Rotation::Zero)
             .expect("add valid");
         c.add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add valid");
-        assert_ne!(hash_layout(&a), hash_layout(&c));
+        assert_eq!(a, c);
     }
 
     #[test]
