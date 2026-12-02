@@ -1,5 +1,6 @@
 use crate::buildings::{Rect, building_def};
 use crate::spatial::{SpatialIndex, torus_cells};
+use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
 use slotmap::{SlotMap, new_key_type};
 use std::ops::{Add, AddAssign, Sub, SubAssign};
@@ -142,11 +143,9 @@ impl PartialEq for Layout {
         fn key(b: &PlacedBuilding) -> (&str, TilePos, Rotation) {
             (&b.building_identifier, b.pos, b.rotation)
         }
-        let mut a: Vec<_> = self.buildings.values().map(key).collect();
-        let mut b: Vec<_> = other.buildings.values().map(key).collect();
-        a.sort_unstable();
-        b.sort_unstable();
-        a == b
+        let a = self.buildings.values().map(key).sorted_unstable();
+        let b = other.buildings.values().map(key).sorted_unstable();
+        a.eq(b)
     }
 }
 
