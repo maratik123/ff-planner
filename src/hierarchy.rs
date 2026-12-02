@@ -1,54 +1,43 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
-use itertools::Itertools as _;
 use std::sync::LazyLock;
 
 use crate::buildings::{BUILDING_DEFS, Building};
 
-fn compute_direct_prerequisites(def: &Building) -> Vec<String> {
+fn compute_direct_prerequisites(def: &Building) -> BTreeSet<String> {
     def.prerequisites
         .iter()
         .flat_map(|prereq| prereq.alternatives.iter())
         .cloned()
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .sorted()
         .collect()
 }
 
-#[expect(
-    clippy::iter_over_hash_type,
-    reason = "order of iteration does not affect the result; values are sorted before returning"
-)]
-fn compute_dependents() -> HashMap<String, Vec<String>> {
-    let mut map: HashMap<String, Vec<String>> = HashMap::new();
+fn compute_dependents() -> BTreeMap<String, BTreeSet<String>> {
+    let mut map: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
     for (id, def) in BUILDING_DEFS.iter() {
         for lower in &def.lower_tier_identifiers {
-            map.entry(lower.clone()).or_default().push(id.clone());
+            map.entry(lower.clone()).or_default().insert(id.clone());
         }
-    }
-    for v in map.values_mut() {
-        v.sort();
     }
     map
 }
 
-static DIRECT_PREREQS: LazyLock<HashMap<String, Vec<String>>> = LazyLock::new(|| {
+static DIRECT_PREREQS: LazyLock<BTreeMap<String, BTreeSet<String>>> = LazyLock::new(|| {
     BUILDING_DEFS
         .iter()
         .map(|(id, def)| (id.clone(), compute_direct_prerequisites(def)))
         .collect()
 });
 
-static DEPENDENTS: LazyLock<HashMap<String, Vec<String>>> = LazyLock::new(compute_dependents);
+static DEPENDENTS: LazyLock<BTreeMap<String, BTreeSet<String>>> = LazyLock::new(compute_dependents);
 
 /// Flattened, deduplicated, sorted list of direct prerequisite alternatives.
-pub(crate) fn direct_prerequisites(identifier: &str) -> Vec<String> {
+pub(crate) fn direct_prerequisites(identifier: &str) -> BTreeSet<String> {
     DIRECT_PREREQS.get(identifier).cloned().unwrap_or_default()
 }
 
 /// Identifiers of buildings whose `lower_tier_identifiers` contains `identifier`.
-pub(crate) fn dependents(identifier: &str) -> Vec<String> {
+pub(crate) fn dependents(identifier: &str) -> BTreeSet<String> {
     DEPENDENTS.get(identifier).cloned().unwrap_or_default()
 }
 
@@ -60,7 +49,7 @@ mod tests {
     fn academy_direct_prerequisites() {
         assert_eq!(
             direct_prerequisites("Academy"),
-            vec!["School".to_owned(), "TownCenter_Tier2".to_owned()]
+            BTreeSet::from(["School".to_owned(), "TownCenter_Tier2".to_owned()])
         );
     }
 
@@ -68,22 +57,25 @@ mod tests {
     fn school_direct_prerequisites() {
         assert_eq!(
             direct_prerequisites("School"),
-            vec!["TownCenter_Tier2".to_owned()]
+            BTreeSet::from(["TownCenter_Tier2".to_owned()])
         );
     }
 
     #[test]
     fn academy_dependents_include_academy_tier2() {
-        assert_eq!(dependents("Academy"), vec!["Academy_Tier2".to_owned()]);
+        assert_eq!(
+            dependents("Academy"),
+            BTreeSet::from(["Academy_Tier2".to_owned()])
+        );
     }
 
     #[test]
     fn school_dependents_include_academy() {
-        assert_eq!(dependents("School"), Vec::<String>::new());
+        assert_eq!(dependents("School"), BTreeSet::default());
     }
 
     #[test]
     fn academy_prerequisites_include_school() {
-        assert!(direct_prerequisites("Academy").contains(&"School".to_owned()));
+        assert!(direct_prerequisites("Academy").contains("School"));
     }
 }

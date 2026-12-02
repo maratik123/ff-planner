@@ -1,27 +1,26 @@
-use std::collections::HashMap;
-use std::hash::{Hash as _, Hasher as _};
-
 use crate::buildings::{Category, building_def};
 use crate::placement::Layout;
 use crate::validation::{Issue, validate_layout};
+use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{Hash as _, Hasher as _};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Stats {
     pub total: u32,
     pub total_cells: u32,
-    pub by_category: Vec<(Category, u32)>,
+    pub by_category: BTreeMap<Category, u32>,
     pub total_work: u32,
     pub total_gold_relocate: u32,
     pub total_builders: u32,
     pub total_workers: u32,
-    pub materials: Vec<(String, u32)>,
-    pub materials_after_construction: Vec<(String, u32)>,
+    pub materials: BTreeMap<String, u32>,
+    pub materials_after_construction: BTreeMap<String, u32>,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct FrameCache {
     hash: Option<u64>,
-    issues: Vec<Issue>,
+    issues: BTreeSet<Issue>,
     stats: Stats,
 }
 
@@ -47,15 +46,11 @@ fn hash_layout(layout: &Layout) -> u64 {
     hasher.finish()
 }
 
-#[expect(
-    clippy::iter_over_hash_type,
-    reason = "order of iteration does not affect the sum; results are sorted before returning"
-)]
 fn sum_materials(
     layout: &Layout,
-    pick: fn(&crate::buildings::Building) -> &HashMap<String, u32>,
-) -> Vec<(String, u32)> {
-    let mut totals: HashMap<String, u32> = HashMap::new();
+    pick: fn(&crate::buildings::Building) -> &BTreeMap<String, u32>,
+) -> BTreeMap<String, u32> {
+    let mut totals: BTreeMap<String, u32> = BTreeMap::new();
     for (_, b) in layout.iter() {
         if let Some(def) = building_def(&b.building_identifier) {
             for (item, qty) in pick(def) {
@@ -63,13 +58,11 @@ fn sum_materials(
             }
         }
     }
-    let mut list: Vec<(String, u32)> = totals.into_iter().collect();
-    list.sort_by(|a, b| a.0.cmp(&b.0));
-    list
+    totals
 }
 
 fn compute_stats(layout: &Layout) -> Stats {
-    let mut by_category: HashMap<Category, u32> = HashMap::new();
+    let mut by_category: BTreeMap<Category, u32> = BTreeMap::new();
     let mut total_cells = 0u32;
     let mut total = 0u32;
     let mut total_work = 0u32;
@@ -88,12 +81,10 @@ fn compute_stats(layout: &Layout) -> Stats {
             total_workers += def.max_workers;
         }
     }
-    let mut cat_list: Vec<(Category, u32)> = by_category.into_iter().collect();
-    cat_list.sort_by_key(|(c, _)| *c);
     Stats {
         total,
         total_cells,
-        by_category: cat_list,
+        by_category,
         total_work,
         total_gold_relocate,
         total_builders,
@@ -114,7 +105,7 @@ impl FrameCache {
         self.stats = compute_stats(layout);
     }
 
-    pub fn issues(&self) -> &[Issue] {
+    pub fn issues(&self) -> &BTreeSet<Issue> {
         &self.issues
     }
 
@@ -144,7 +135,10 @@ mod tests {
         let stats = cache.stats();
         assert_eq!(stats.total, 1);
         assert_eq!(stats.total_cells, 20);
-        assert_eq!(stats.by_category, vec![(Category::AmenitiesAndServices, 1)]);
+        assert_eq!(
+            stats.by_category,
+            BTreeMap::from([(Category::AmenitiesAndServices, 1)])
+        );
     }
 
     #[test]
@@ -152,7 +146,7 @@ mod tests {
         let layout = layout_with_academy();
         let mut cache = FrameCache::default();
         cache.ensure(&layout);
-        assert_eq!(cache.issues(), validate_layout(&layout).as_slice());
+        assert_eq!(cache.issues(), &validate_layout(&layout));
     }
 
     #[test]
@@ -201,16 +195,13 @@ mod tests {
         assert_eq!(stats.total_workers, 6);
         assert_eq!(
             stats.materials,
-            vec![
+            BTreeMap::from([
                 ("ItemGoldIngot".to_owned(), 500),
                 ("ItemPlanks".to_owned(), 50),
                 ("ItemStone".to_owned(), 120),
-            ]
+            ])
         );
-        assert_eq!(
-            stats.materials_after_construction,
-            Vec::<(String, u32)>::new()
-        );
+        assert_eq!(stats.materials_after_construction, BTreeMap::new());
     }
 
     #[test]
@@ -218,8 +209,9 @@ mod tests {
         let layout = layout_with_academy();
         let mut cache = FrameCache::default();
         cache.ensure(&layout);
-        let issues_ptr = cache.issues().as_ptr();
+        let issues_ptr1 = std::ptr::from_ref(cache.issues());
         cache.ensure(&layout);
-        assert_eq!(cache.issues().as_ptr(), issues_ptr);
+        let issues_ptr2 = std::ptr::from_ref(cache.issues());
+        assert_eq!(issues_ptr1, issues_ptr2);
     }
 }

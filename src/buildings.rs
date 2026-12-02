@@ -1,11 +1,11 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use itertools::Itertools as _;
 use std::fmt::Write as _;
 use std::num::NonZeroU32;
 use std::sync::LazyLock;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 const RAW: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -58,9 +58,7 @@ impl<'de> Deserialize<'de> for Rect {
     }
 }
 
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, Deserialize,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Category {
     AmenitiesAndServices,
@@ -108,9 +106,9 @@ pub enum BuildsiteClearingMode {
 
 /// One prerequisite entry: one or more alternative identifiers (OR).
 /// A single-element set is the Single case.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Ord, PartialOrd)]
 pub struct Prerequisite {
-    pub alternatives: Vec<String>,
+    pub alternatives: BTreeSet<String>,
 }
 
 impl Prerequisite {
@@ -118,27 +116,23 @@ impl Prerequisite {
     /// dropped; a string that yields no alternatives produces an empty
     /// `Prerequisite`, which is never satisfied.
     pub fn from_alternated(s: &str) -> Self {
-        let mut alternatives: Vec<_> = s
+        let alternatives = s
             .split('|')
             .filter(|alt| !alt.is_empty())
             .map(str::to_owned)
             .collect();
-        alternatives.sort();
-        alternatives.dedup();
         Self { alternatives }
     }
 
     /// True if any alternative is present in the provided identifier set.
-    pub fn is_satisfied(&self, identifiers: &HashSet<String>) -> bool {
-        self.alternatives
-            .iter()
-            .any(|alt| identifiers.contains(alt))
+    pub fn is_satisfied(&self, identifiers: &BTreeSet<String>) -> bool {
+        self.alternatives.intersection(identifiers).next().is_some()
     }
 }
 
 impl std::fmt::Display for Prerequisite {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.alternatives.join(" or "))
+        write!(f, "{}", self.alternatives.iter().join(" or "))
     }
 }
 
@@ -194,10 +188,10 @@ pub struct Building {
     pub highlight_similar_buildings_on_select: bool,
     pub materials_list_dirty: bool,
     pub grid: Rect,
-    pub prerequisites: HashSet<Prerequisite>,
-    pub materials: HashMap<String, u32>,
-    pub materials_after_construction: HashMap<String, u32>,
-    pub lower_tier_identifiers: HashSet<String>,
+    pub prerequisites: BTreeSet<Prerequisite>,
+    pub materials: BTreeMap<String, u32>,
+    pub materials_after_construction: BTreeMap<String, u32>,
+    pub lower_tier_identifiers: BTreeSet<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -226,12 +220,12 @@ struct RawBuilding {
     grid_w: f32,
     grid_h: f32,
     #[serde(default)]
-    prerequisites: Vec<String>,
-    materials: HashMap<String, u32>,
+    prerequisites: BTreeSet<String>,
+    materials: BTreeMap<String, u32>,
     #[serde(default)]
-    materials_after_construction: HashMap<String, u32>,
+    materials_after_construction: BTreeMap<String, u32>,
     #[serde(default)]
-    lower_tier_identifiers: HashSet<String>,
+    lower_tier_identifiers: BTreeSet<String>,
 }
 
 impl Building {
@@ -275,7 +269,7 @@ struct BuildingDump {
     buildings: Vec<RawBuilding>,
 }
 
-fn parse_dump(raw: &str) -> Option<HashMap<String, Building>> {
+fn parse_dump(raw: &str) -> Option<BTreeMap<String, Building>> {
     let dump: BuildingDump = serde_json::from_str(raw).ok()?;
     Some(
         dump.buildings
@@ -292,10 +286,10 @@ fn parse_dump(raw: &str) -> Option<HashMap<String, Building>> {
 /// use, not at startup. On parse failure the error is logged and an empty
 /// map is returned; all call sites must handle missing keys (validation
 /// reports `UnknownBuilding`, UI skips the building).
-pub static BUILDING_DEFS: LazyLock<HashMap<String, Building>> = LazyLock::new(|| {
+pub static BUILDING_DEFS: LazyLock<BTreeMap<String, Building>> = LazyLock::new(|| {
     parse_dump(RAW).unwrap_or_else(|| {
         log::error!("embedded building dump failed to parse; returning empty map");
-        HashMap::new()
+        BTreeMap::new()
     })
 });
 
@@ -337,17 +331,20 @@ mod tests {
     #[test]
     fn from_alternated_filters_empty_alternatives() {
         let p = Prerequisite::from_alternated("");
-        assert_eq!(p.alternatives, Vec::<String>::new());
+        assert_eq!(p.alternatives, BTreeSet::new());
         let p = Prerequisite::from_alternated("a||b");
-        assert_eq!(p.alternatives, vec!["a".to_owned(), "b".to_owned()]);
+        assert_eq!(
+            p.alternatives,
+            BTreeSet::from(["a".to_owned(), "b".to_owned()])
+        );
         let p = Prerequisite::from_alternated("||");
-        assert_eq!(p.alternatives, Vec::<String>::new());
+        assert_eq!(p.alternatives, BTreeSet::new());
     }
 
     #[test]
     fn parses_without_failure() {
-        let building_defs: &HashMap<_, _> = &BUILDING_DEFS;
-        assert_ne!(building_defs, &HashMap::new());
+        let building_defs: &BTreeMap<_, _> = &BUILDING_DEFS;
+        assert_ne!(building_defs, &BTreeMap::new());
     }
 
     #[test]
@@ -385,7 +382,7 @@ mod tests {
     #[test]
     fn identifiers_are_unique() {
         let dump = raw_dump();
-        let mut seen = HashSet::new();
+        let mut seen = BTreeSet::new();
         for raw in &dump.buildings {
             assert!(
                 seen.insert(&raw.identifier),

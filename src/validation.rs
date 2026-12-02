@@ -1,11 +1,11 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 use itertools::Itertools as _;
 
-use crate::buildings::{Prerequisite, building_def};
+use crate::buildings::building_def;
 use crate::placement::{InstanceId, Layout, TilePos};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd)]
 pub enum IssueKind {
     Overlap,
     WithoutPrerequisite,
@@ -24,7 +24,7 @@ impl IssueKind {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Ord, PartialOrd)]
 pub struct Issue {
     pub kind: IssueKind,
     pub instance_id: InstanceId,
@@ -34,7 +34,7 @@ pub struct Issue {
 fn overlap_issues_from_pairs(
     layout: &Layout,
     overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)>,
-) -> Vec<Issue> {
+) -> BTreeSet<Issue> {
     overlap_pairs
         .into_iter()
         .sorted_by_key(|(id, other, _)| (*id, *other))
@@ -64,7 +64,7 @@ fn overlap_issue(
     }
 }
 
-fn overlap_issues(layout: &Layout) -> Vec<Issue> {
+fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
     let id_positions: HashMap<InstanceId, usize> = layout
         .iter()
         .enumerate()
@@ -89,15 +89,13 @@ fn overlap_issues(layout: &Layout) -> Vec<Issue> {
     overlap_issues_from_pairs(layout, overlap_pairs)
 }
 
-fn prereq_issues(layout: &Layout, identifiers: &HashSet<String>) -> Vec<Issue> {
-    let mut issues = Vec::new();
+fn prereq_issues(layout: &Layout, identifiers: &BTreeSet<String>) -> BTreeSet<Issue> {
+    let mut issues = BTreeSet::new();
     for (id, b) in layout.iter() {
         let Some(def) = building_def(&b.building_identifier) else {
             continue;
         };
-        let mut prereqs: Vec<&Prerequisite> = def.prerequisites.iter().collect();
-        prereqs.sort_by_key(|p| p.to_string());
-        for prereq in prereqs {
+        for prereq in &def.prerequisites {
             // Skip prereqs with no known building identifiers (e.g. Tech_NNN entries).
             let has_known = prereq
                 .alternatives
@@ -107,7 +105,7 @@ fn prereq_issues(layout: &Layout, identifiers: &HashSet<String>) -> Vec<Issue> {
                 continue;
             }
             if !prereq.is_satisfied(identifiers) {
-                issues.push(Issue {
+                issues.insert(Issue {
                     kind: IssueKind::WithoutPrerequisite,
                     instance_id: id,
                     detail: format!("requires {prereq}"),
@@ -118,7 +116,7 @@ fn prereq_issues(layout: &Layout, identifiers: &HashSet<String>) -> Vec<Issue> {
     issues
 }
 
-fn max_issues(layout: &Layout) -> Vec<Issue> {
+fn max_issues(layout: &Layout) -> BTreeSet<Issue> {
     let mut counts: HashMap<&str, Vec<InstanceId>> = HashMap::new();
     for (id, b) in layout.iter() {
         if let Some(def) = building_def(&b.building_identifier)
@@ -130,7 +128,7 @@ fn max_issues(layout: &Layout) -> Vec<Issue> {
                 .push(id);
         }
     }
-    let mut issues = Vec::new();
+    let mut issues = BTreeSet::new();
     for (identifier, ids) in counts.iter().sorted_by_key(|(k, _)| *k) {
         let Some(def) = building_def(identifier) else {
             continue;
@@ -145,7 +143,7 @@ fn max_issues(layout: &Layout) -> Vec<Issue> {
         ids.sort_by_key(|(id, (y, x))| (*y, *x, *id));
         let ids: Vec<InstanceId> = ids.into_iter().map(|(id, _)| id).collect();
         for instance_id in ids.into_iter().skip(max as usize) {
-            issues.push(Issue {
+            issues.insert(Issue {
                 kind: IssueKind::ExceedsMax,
                 instance_id,
                 detail: format!("{identifier} (max {max})"),
@@ -155,16 +153,16 @@ fn max_issues(layout: &Layout) -> Vec<Issue> {
     issues
 }
 
-pub fn validate_layout(layout: &Layout) -> Vec<Issue> {
-    let mut issues = Vec::new();
-    let identifiers: HashSet<String> = layout
+pub fn validate_layout(layout: &Layout) -> BTreeSet<Issue> {
+    let mut issues = BTreeSet::new();
+    let identifiers: BTreeSet<String> = layout
         .iter()
         .map(|(_, b)| b.building_identifier.clone())
         .collect();
 
     for (id, b) in layout.iter() {
         if building_def(&b.building_identifier).is_none() {
-            issues.push(Issue {
+            issues.insert(Issue {
                 kind: IssueKind::UnknownBuilding,
                 instance_id: id,
                 detail: b.building_identifier.clone(),
@@ -179,7 +177,7 @@ pub fn validate_layout(layout: &Layout) -> Vec<Issue> {
 
 #[cfg(test)]
 mod tests {
-    fn overlap_issues_reference(layout: &Layout) -> Vec<Issue> {
+    fn overlap_issues_reference(layout: &Layout) -> BTreeSet<Issue> {
         let mut seen_cells: HashMap<TilePos, InstanceId> = HashMap::new();
         let mut overlap_cells: HashMap<(InstanceId, InstanceId), Vec<TilePos>> = HashMap::new();
         for (id, b) in layout.iter() {
@@ -229,7 +227,7 @@ mod tests {
     #[test]
     fn empty_layout_has_no_issues() {
         let layout = Layout::default();
-        assert_eq!(validate_layout(&layout), vec![]);
+        assert_eq!(validate_layout(&layout), BTreeSet::new());
     }
 
     #[test]

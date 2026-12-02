@@ -117,7 +117,7 @@ impl TemplateApp {
 
     fn issues_panel(&mut self, ui: &mut egui::Ui) {
         // Clone issues so the ScrollArea closure can borrow self.layout.
-        let issues = self.frame_cache().issues().to_vec();
+        let issues = self.frame_cache().issues().clone();
         if issues.is_empty() {
             ui.label("No issues.");
         } else {
