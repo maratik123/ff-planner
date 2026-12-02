@@ -29,6 +29,17 @@ pub struct Issue {
     pub detail: String,
 }
 
+fn overlap_issues_from_pairs(
+    layout: &Layout,
+    mut overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)>,
+) -> Vec<Issue> {
+    overlap_pairs.sort_by_key(|(id, other, _)| (*id, *other));
+    overlap_pairs
+        .into_iter()
+        .map(|(id, other, cells)| overlap_issue(layout, id, other, cells))
+        .collect()
+}
+
 fn overlap_issue(
     layout: &Layout,
     id: InstanceId,
@@ -72,11 +83,7 @@ fn overlap_issues(layout: &Layout) -> Vec<Issue> {
             overlap_pairs.push((id, other_id, cells));
         }
     }
-    overlap_pairs.sort_by_key(|(id, other, _)| (*id, *other));
-    overlap_pairs
-        .into_iter()
-        .map(|(id, other, cells)| overlap_issue(layout, id, other, cells))
-        .collect()
+    overlap_issues_from_pairs(layout, overlap_pairs)
 }
 
 fn prereq_issues(layout: &Layout, identifiers: &HashSet<String>) -> Vec<Issue> {
@@ -194,15 +201,11 @@ mod tests {
                 }
             }
         }
-        let mut overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)> = overlap_cells
+        let overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)> = overlap_cells
             .into_iter()
             .map(|((id, other), cells)| (id, other, cells))
             .collect();
-        overlap_pairs.sort_by_key(|(id, other, _)| (*id, *other));
-        overlap_pairs
-            .into_iter()
-            .map(|(id, other, cells)| overlap_issue(layout, id, other, cells))
-            .collect()
+        overlap_issues_from_pairs(layout, overlap_pairs)
     }
 
     use super::*;
