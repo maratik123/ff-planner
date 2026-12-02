@@ -5,10 +5,10 @@ pub(crate) type PaletteGroups = Vec<(Category, Vec<(String, Building)>)>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub(crate) enum PaletteSort {
-    #[default]
-    Id,
-    Category,
     Size,
+    #[default]
+    #[serde(other)]
+    Id,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -105,6 +105,14 @@ mod tests {
         for (_, entries) in &groups {
             assert_ne!(entries.as_slice(), []);
         }
+    }
+
+    #[test]
+    fn legacy_category_sort_deserializes_as_id() {
+        assert_eq!(
+            serde_json::from_str::<PaletteSort>("\"CATEGORY\"").expect("legacy CATEGORY variant"),
+            PaletteSort::Id
+        );
     }
 
     #[test]

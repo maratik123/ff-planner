@@ -44,7 +44,7 @@ impl TemplateApp {
             egui::ComboBox::from_id_salt("palette_sort")
                 .selected_text(format!("{:?}", self.palette_sort))
                 .show_ui(ui, |ui| {
-                    for sort in [PaletteSort::Id, PaletteSort::Category, PaletteSort::Size] {
+                    for sort in [PaletteSort::Id, PaletteSort::Size] {
                         if ui
                             .selectable_label(self.palette_sort == sort, format!("{sort:?}"))
                             .clicked()
