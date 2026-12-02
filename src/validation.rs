@@ -65,9 +65,11 @@ fn overlap_issue(
 }
 
 fn overlap_issues(layout: &Layout) -> Vec<Issue> {
-    let ids: Vec<InstanceId> = layout.iter().map(|(id, _)| id).collect();
-    let id_positions: HashMap<InstanceId, usize> =
-        ids.iter().enumerate().map(|(i, &id)| (id, i)).collect();
+    let id_positions: HashMap<InstanceId, usize> = layout
+        .iter()
+        .enumerate()
+        .map(|(i, (id, _))| (id, i))
+        .collect();
     let mut overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)> = Vec::new();
     for (i, (id, b)) in layout.iter().enumerate() {
         let Some(dims) = crate::placement::rotation_dims(&b.building_identifier, b.rotation) else {
