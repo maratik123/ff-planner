@@ -48,13 +48,8 @@ impl PaletteFilter {
             if entries.is_empty() {
                 continue;
             }
-            match self.sort {
-                PaletteSort::Id | PaletteSort::Category => {
-                    entries.sort_by(|a, b| a.0.cmp(&b.0));
-                }
-                PaletteSort::Size => {
-                    entries.sort_by(|a, b| size_key(&a.1).cmp(&size_key(&b.1)).then(a.0.cmp(&b.0)));
-                }
+            if self.sort == PaletteSort::Size {
+                entries.sort_by(|a, b| size_key(&a.1).cmp(&size_key(&b.1)).then(a.0.cmp(&b.0)));
             }
             groups.push((cat, entries));
         }

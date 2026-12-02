@@ -136,12 +136,12 @@ fn max_issues(layout: &Layout) -> BTreeSet<Issue> {
         let max = def.max_allowed;
         // Sort by position (not instance id) so the flagged set does not depend
         // on creation order; overflow instances are the tail.
-        let mut ids: Vec<(InstanceId, (i32, i32))> = ids
+        let ids: Vec<InstanceId> = ids
             .iter()
             .filter_map(|id| layout.get(*id).map(|b| (*id, (b.pos.y, b.pos.x))))
+            .sorted_by_key(|(id, (y, x))| (*y, *x, *id))
+            .map(|(id, _)| id)
             .collect();
-        ids.sort_by_key(|(id, (y, x))| (*y, *x, *id));
-        let ids: Vec<InstanceId> = ids.into_iter().map(|(id, _)| id).collect();
         for instance_id in ids.into_iter().skip(max as usize) {
             issues.insert(Issue {
                 kind: IssueKind::ExceedsMax,
