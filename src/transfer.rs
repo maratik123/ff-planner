@@ -236,6 +236,25 @@ mod tests {
     }
 
     #[test]
+    fn url_hash_roundtrip_for_large_app() {
+        let mut app = TemplateApp::default();
+        let mut ids = Vec::new();
+        for i in 0..30 {
+            let pos = TilePos {
+                x: (i % 5) * 6,
+                y: (i / 5) * 5,
+            };
+            let id = app.layout.add("Academy", pos, Rotation::Zero).expect("add");
+            ids.push(id);
+        }
+        app.selected = Selection::from(ids.as_slice());
+        let hash = encode_url_hash(&app).expect("encode");
+        let back = decode_url_hash(&hash).expect("decode");
+        assert_eq!(back.layout, app.layout);
+        assert_eq!(back.selected, app.selected);
+    }
+
+    #[test]
     fn export_is_valid_json() {
         let app = sample_app();
         let json = export_json(&app).expect("export");

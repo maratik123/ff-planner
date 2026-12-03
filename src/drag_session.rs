@@ -459,23 +459,21 @@ mod tests {
 
     #[test]
     fn batch_move_preview_false_on_internal_collision() {
-        // Two buildings side by side; rotating 90° around the group pivot
-        // makes them overlap.
-        let mut layout = Layout::default();
-        let a = layout
-            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
-            .expect("a");
-        let b = layout
-            .add("Academy", TilePos { x: 5, y: 0 }, Rotation::Zero)
-            .expect("b");
+        // Rotation/move of a valid group preserves relative positions, so
+        // internal overlap cannot arise from a real layout. Force one by
+        // mutating the session entries directly, then assert the internal
+        // collision check rejects it.
+        let (layout, a, b) = make_layout();
         let mut session = DragSession::new(&layout, &[a, b]).expect("session");
-        // 90° rotation: a at (2,-3) dims (4,5), b at (2,2) dims (4,5) — no overlap.
-        // Use a 4x4-ish scenario instead: verify internal collision detection
-        // by checking the function returns false for a group that overlaps.
-        // We construct this directly: two buildings at the same spot is invalid,
-        // so instead verify that the internal check runs (no panic) and the
-        // result is a bool.
-        session.batch_rotate_preview(&layout, Rotation::R90);
+        let entry_a = session.entries.get(&a).expect("a").clone();
+        let (pos_a, _) = session.target_pos(&entry_a, Rotation::Zero, TilePos { x: 0, y: 0 });
+        let (ax, ay) = (pos_a.x, pos_a.y);
+        if let Some(entry) = session.entries.get_mut(&b) {
+            // Make b land on a: target = pivot + rx2 + shift (steps=Zero, shift=1).
+            entry.rx2 = 2 * i64::from(ax) - session.pivot.0 - 1;
+            entry.ry2 = 2 * i64::from(ay) - session.pivot.1 - 1;
+        }
+        assert!(!session.batch_move_preview(&layout, TilePos { x: 0, y: 0 }, Rotation::Zero));
     }
 
     #[test]

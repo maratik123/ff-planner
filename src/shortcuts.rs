@@ -185,6 +185,48 @@ mod tests {
     }
 
     #[test]
+    fn redo_runs_via_shift_z_when_not_text_focused() {
+        let mut app = app_with_history_add();
+        app.handle_undo_redo(
+            false,
+            egui::Modifiers {
+                command: true,
+                ..Default::default()
+            },
+            true,
+            false,
+        );
+        assert_eq!(app.layout.iter().count(), 0);
+        app.handle_undo_redo(
+            false,
+            egui::Modifiers {
+                command: true,
+                shift: true,
+                ..Default::default()
+            },
+            true,
+            false,
+        );
+        assert_eq!(app.layout.iter().count(), 1);
+    }
+
+    #[test]
+    fn undo_runs_via_y_when_not_text_focused() {
+        let mut app = app_with_history_add();
+        let before = app.layout.iter().count();
+        app.handle_undo_redo(
+            false,
+            egui::Modifiers {
+                command: true,
+                ..Default::default()
+            },
+            false,
+            true,
+        );
+        assert_eq!(app.layout.iter().count(), before - 1);
+    }
+
+    #[test]
     fn rotation_step_rotates_drag() {
         let mut app = TemplateApp::default();
         let id = app

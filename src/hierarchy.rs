@@ -62,6 +62,19 @@ mod tests {
     }
 
     #[test]
+    fn shelter_dependents_include_all_tiers() {
+        assert_eq!(
+            dependents("Shelter"),
+            BTreeSet::from([
+                "Shelter_Tier2".to_owned(),
+                "Shelter_Tier3".to_owned(),
+                "Shelter_Tier4".to_owned(),
+                "Shelter_Tier5".to_owned(),
+            ])
+        );
+    }
+
+    #[test]
     fn academy_dependents_include_academy_tier2() {
         assert_eq!(
             dependents("Academy"),
