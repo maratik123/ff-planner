@@ -52,7 +52,7 @@ fn rotate_offset(
     )
 }
 
-/// Anchor is the origin of the entry with the lowest instance id (local-coords reference).
+/// Anchor is the `orig_pos` of the first entry in iteration order (lowest instance id, since entries are a `BTreeMap`).
 fn compute_anchor<'a>(mut entries: impl Iterator<Item = &'a SessionEntry>) -> Option<(i32, i32)> {
     let first = entries.next()?;
     Some((first.orig_pos.x, first.orig_pos.y))
@@ -202,6 +202,9 @@ impl DragSession {
         reason = "wrapping cast is the intended torus semantics"
     )]
     fn group_aabbs_inline(&self, steps: Rotation, delta: TilePos) -> TinyVec<[AABBWrapper; 1]> {
+        if self.entries.is_empty() {
+            return TinyVec::new();
+        }
         let mut min_x = i64::MAX;
         let mut min_y = i64::MAX;
         let mut max_x = i64::MIN;
@@ -334,6 +337,46 @@ mod tests {
             .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
             .expect("b");
         (layout, a, b)
+    }
+
+    #[test]
+    fn compute_anchor_returns_first_entry_in_iteration_order() {
+        let (layout, a, b) = make_layout();
+        let mut entries = BTreeMap::new();
+        for &id in &[a, b] {
+            let building = layout.get(id).expect("building");
+            let orig_dims =
+                crate::placement::rotation_dims(&building.building_identifier, building.rotation)
+                    .expect("dims");
+            entries.insert(
+                id,
+                SessionEntry {
+                    orig_pos: building.pos,
+                    orig_rotation: building.rotation,
+                    orig_dims,
+                    rx2: 0,
+                    ry2: 0,
+                },
+            );
+        }
+        let anchor = compute_anchor(entries.values()).expect("entries nonempty");
+        // Lowest instance id (a) is first in BTreeMap iteration order.
+        assert_eq!(anchor, (0, 0));
+    }
+
+    #[test]
+    fn group_aabbs_inline_empty_entries_returns_empty() {
+        let session = DragSession {
+            anchor: (0, 0),
+            pivot: (0, 0),
+            entries: BTreeMap::new(),
+            candidates_buf: Vec::new(),
+        };
+        assert!(
+            session
+                .group_aabbs_inline(Rotation::Zero, TilePos { x: 0, y: 0 })
+                .is_empty()
+        );
     }
 
     #[test]
