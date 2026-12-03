@@ -22,10 +22,14 @@ pub(crate) fn grid_dim(v: u32) -> i32 {
     i32::try_from(v).unwrap_or(i32::MAX)
 }
 
-/// Truncate a bounded grid coordinate to i32 (expects bounded values).
-#[expect(clippy::cast_possible_truncation, reason = "bounded grid coordinates")]
+/// Truncate a grid coordinate to i32, clamping to the i32 range and mapping NaN to 0.
+#[expect(clippy::cast_possible_truncation, reason = "clamped to i32 range")]
 pub(crate) fn clamp_to_i32(v: f32) -> i32 {
-    v as i32
+    if v.is_nan() {
+        0
+    } else {
+        v.clamp(i32::MIN as f32, i32::MAX as f32) as i32
+    }
 }
 
 pub(crate) fn cell_size(zoom: f32) -> f32 {
@@ -354,6 +358,29 @@ mod tests {
         assert_eq!(next_rotation_steps(Rotation::R270, false), Rotation::Zero);
         assert_eq!(next_rotation_steps(Rotation::Zero, true), Rotation::R270);
         assert_eq!(next_rotation_steps(Rotation::R270, true), Rotation::R180);
+    }
+
+    #[test]
+    fn clamp_to_i32_handles_nan() {
+        assert_eq!(clamp_to_i32(f32::NAN), 0);
+    }
+
+    #[test]
+    fn clamp_to_i32_preserves_negative_values() {
+        assert_eq!(clamp_to_i32(-3.7), -3);
+        assert_eq!(clamp_to_i32(-1.0), -1);
+    }
+
+    #[test]
+    fn clamp_to_i32_clamps_huge_values() {
+        assert_eq!(clamp_to_i32(1e30), i32::MAX);
+        assert_eq!(clamp_to_i32(-1e30), i32::MIN);
+    }
+
+    #[test]
+    fn clamp_to_i32_preserves_valid_values() {
+        assert_eq!(clamp_to_i32(42.9), 42);
+        assert_eq!(clamp_to_i32(0.0), 0);
     }
 
     #[test]
