@@ -88,10 +88,14 @@ fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
     overlap_issues_from_pairs(layout, overlap_pairs)
 }
 
-fn prereq_issues(layout: &Layout, identifiers: &BTreeSet<String>) -> BTreeSet<Issue> {
+fn prereq_issues(
+    layout: &Layout,
+    identifiers: &BTreeSet<String>,
+    defs: &HashMap<&str, &crate::buildings::Building>,
+) -> BTreeSet<Issue> {
     let mut issues = BTreeSet::new();
     for (id, b) in layout.iter() {
-        let Some(def) = building_def(&b.building_identifier) else {
+        let Some(def) = defs.get(b.building_identifier.as_str()) else {
             continue;
         };
         for prereq in &def.prerequisites {
@@ -115,10 +119,13 @@ fn prereq_issues(layout: &Layout, identifiers: &BTreeSet<String>) -> BTreeSet<Is
     issues
 }
 
-fn max_issues(layout: &Layout) -> BTreeSet<Issue> {
+fn max_issues(
+    layout: &Layout,
+    defs: &HashMap<&str, &crate::buildings::Building>,
+) -> BTreeSet<Issue> {
     let mut counts: HashMap<&str, Vec<InstanceId>> = HashMap::new();
     for (id, b) in layout.iter() {
-        if let Some(def) = building_def(&b.building_identifier)
+        if let Some(def) = defs.get(b.building_identifier.as_str())
             && def.enforce_max_allowed
         {
             counts
@@ -129,7 +136,7 @@ fn max_issues(layout: &Layout) -> BTreeSet<Issue> {
     }
     let mut issues = BTreeSet::new();
     for (identifier, ids) in counts.iter().sorted_by_key(|(k, _)| *k) {
-        let Some(def) = building_def(identifier) else {
+        let Some(def) = defs.get(identifier) else {
             continue;
         };
         let max = def.max_allowed;
@@ -152,15 +159,32 @@ fn max_issues(layout: &Layout) -> BTreeSet<Issue> {
     issues
 }
 
-pub fn validate_layout(layout: &Layout) -> BTreeSet<Issue> {
-    let mut issues = BTreeSet::new();
-    let identifiers: BTreeSet<String> = layout
+pub(crate) fn identifiers_of(layout: &Layout) -> BTreeSet<String> {
+    layout
         .iter()
         .map(|(_, b)| b.building_identifier.clone())
-        .collect();
+        .collect()
+}
+
+pub(crate) fn defs_of(layout: &Layout) -> HashMap<&str, &crate::buildings::Building> {
+    let mut defs = HashMap::new();
+    for (_, b) in layout.iter() {
+        if let Some(def) = building_def(&b.building_identifier) {
+            defs.entry(b.building_identifier.as_str()).or_insert(def);
+        }
+    }
+    defs
+}
+
+pub(crate) fn validate_layout_with(
+    layout: &Layout,
+    identifiers: &BTreeSet<String>,
+    defs: &HashMap<&str, &crate::buildings::Building>,
+) -> BTreeSet<Issue> {
+    let mut issues = BTreeSet::new();
 
     for (id, b) in layout.iter() {
-        if building_def(&b.building_identifier).is_none() {
+        if defs.get(b.building_identifier.as_str()).is_none() {
             issues.insert(Issue {
                 kind: IssueKind::UnknownBuilding,
                 instance_id: id,
@@ -169,9 +193,16 @@ pub fn validate_layout(layout: &Layout) -> BTreeSet<Issue> {
         }
     }
     issues.extend(overlap_issues(layout));
-    issues.extend(prereq_issues(layout, &identifiers));
-    issues.extend(max_issues(layout));
+    issues.extend(prereq_issues(layout, identifiers, defs));
+    issues.extend(max_issues(layout, defs));
     issues
+}
+
+#[cfg(test)]
+pub fn validate_layout(layout: &Layout) -> BTreeSet<Issue> {
+    let identifiers = identifiers_of(layout);
+    let defs = defs_of(layout);
+    validate_layout_with(layout, &identifiers, &defs)
 }
 
 #[cfg(test)]
@@ -395,6 +426,19 @@ mod tests {
                 issue.detail.contains(&other_b.building_identifier)
             }));
         }
+    }
+
+    #[test]
+    fn wrapper_matches_with() {
+        let mut layout = Layout::default();
+        add(&mut layout, "Academy", 0, 0);
+        add(&mut layout, "School", 20, 0);
+        let identifiers = identifiers_of(&layout);
+        let defs = defs_of(&layout);
+        assert_eq!(
+            validate_layout(&layout),
+            validate_layout_with(&layout, &identifiers, &defs)
+        );
     }
 
     #[test]
