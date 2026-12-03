@@ -221,8 +221,10 @@ impl DragSession {
         let world_min_x = (i64::from(self.anchor.0) + min_x) as i32;
         let world_min_y = (i64::from(self.anchor.1) + min_y) as i32;
         let world_dims = Rect {
-            width: NonZeroU32::new((max_x - min_x + 1) as u32).unwrap_or(NonZeroU32::MIN),
-            height: NonZeroU32::new((max_y - min_y + 1) as u32).unwrap_or(NonZeroU32::MIN),
+            width: NonZeroU32::new((max_x - min_x + 1) as u32)
+                .expect("group AABB is at least 1x1 for nonempty entries"),
+            height: NonZeroU32::new((max_y - min_y + 1) as u32)
+                .expect("group AABB is at least 1x1 for nonempty entries"),
         };
         to_i32_torus_aabbs(
             TilePos {
@@ -362,6 +364,18 @@ mod tests {
         let anchor = compute_anchor(entries.values()).expect("entries nonempty");
         // Lowest instance id (a) is first in BTreeMap iteration order.
         assert_eq!(anchor, (0, 0));
+    }
+
+    #[test]
+    fn group_aabbs_inline_nonempty_group_returns_correct_dims() {
+        let (layout, a, b) = make_layout();
+        let session = DragSession::new(&layout, &[a, b]).expect("session");
+        let aabbs = session.group_aabbs_inline(Rotation::Zero, TilePos { x: 0, y: 0 });
+        assert_eq!(aabbs.len(), 1);
+        let aabb = aabbs[0].0;
+        // Group AABB spans x 0..=14, y 0..=3 (two 5x4 academies at x=0 and x=10).
+        assert_eq!((aabb.lower()[0], aabb.upper()[0]), (0, 14));
+        assert_eq!((aabb.lower()[1], aabb.upper()[1]), (0, 3));
     }
 
     #[test]
