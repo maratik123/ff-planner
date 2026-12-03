@@ -224,7 +224,9 @@ impl Layout {
         if !self.can_place_ignoring(&identifier, pos, rotation, Some(id)) {
             return false;
         }
-        let b = self.buildings.get_mut(id).expect("id checked above");
+        let Some(b) = self.buildings.get_mut(id) else {
+            return false;
+        };
         b.pos = pos;
         b.rotation = rotation;
         let new = b.clone();
