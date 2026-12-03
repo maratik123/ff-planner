@@ -467,7 +467,7 @@ mod tests {
     #[test]
     fn corrupted_save_logs_warning() {
         let messages = crate::test_logging::capture();
-        messages.lock().expect("messages lock").clear();
+        crate::test_logging::reset();
 
         let storage = MockStorage(Some("not valid ron {{{".to_owned()));
         let _app = TemplateApp::load_from_storage(Some(&storage));

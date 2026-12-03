@@ -33,3 +33,23 @@ pub(crate) fn capture() -> &'static Mutex<Vec<String>> {
     log::set_max_level(log::LevelFilter::Warn);
     &MESSAGES
 }
+
+/// Clears the captured message buffer. Call at the start (or end) of any
+/// test that asserts on `capture()` output.
+pub(crate) fn reset() {
+    MESSAGES.lock().expect("messages lock").clear();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reset_clears_buffer() {
+        let messages = capture();
+        log::warn!("test message");
+        assert!(!messages.lock().expect("messages lock").is_empty());
+        reset();
+        assert!(messages.lock().expect("messages lock").is_empty());
+    }
+}
