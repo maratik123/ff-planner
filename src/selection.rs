@@ -28,16 +28,9 @@ pub(crate) fn extend_selection_range(layout: &Layout, selected: &mut Selection, 
         }
         return;
     };
-    let mut a = None;
-    let mut b = None;
-    for (i, (iid, _)) in layout.iter().enumerate() {
-        if iid == anchor {
-            a = Some(i);
-        }
-        if iid == id {
-            b = Some(i);
-        }
-    }
+    let ids: Vec<InstanceId> = layout.iter().map(|(iid, _)| iid).collect();
+    let a = ids.iter().position(|&x| x == anchor);
+    let b = ids.iter().position(|&x| x == id);
     let (Some(a), Some(b)) = (a, b) else {
         if !selected.contains(&id) {
             selected.push(id);
@@ -45,7 +38,7 @@ pub(crate) fn extend_selection_range(layout: &Layout, selected: &mut Selection, 
         return;
     };
     let (lo, hi) = (a.min(b), a.max(b));
-    for (_, (iid, _)) in layout.iter().enumerate().take(hi + 1).skip(lo) {
+    for &iid in &ids[lo..=hi] {
         if !selected.contains(&iid) {
             selected.push(iid);
         }
@@ -102,7 +95,7 @@ pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> 
         return None;
     }
     let targets = session.rotate_targets(Rotation::R90);
-    build_batch_move_command(layout, &id_vec, preview_ok, targets)
+    build_batch_move_command(layout, preview_ok, targets)
 }
 
 /// Build a single Batch command moving every selected building by `delta`.
@@ -121,7 +114,7 @@ pub(crate) fn batch_move(layout: &Layout, ids: &Selection, delta: TilePos) -> Op
         let (pos, _dims) = session.target_pos_for(id, Rotation::Zero, delta)?;
         targets.push((id, pos, b.rotation));
     }
-    build_batch_move_command(layout, &id_vec, preview_ok, targets)
+    build_batch_move_command(layout, preview_ok, targets)
 }
 
 /// Shared tail of the batch builders: turn `targets` into a single Batch
@@ -129,7 +122,6 @@ pub(crate) fn batch_move(layout: &Layout, ids: &Selection, delta: TilePos) -> Op
 /// no move is needed.
 fn build_batch_move_command(
     layout: &Layout,
-    _ids: &[InstanceId],
     preview_ok: bool,
     targets: Vec<(InstanceId, TilePos, Rotation)>,
 ) -> Option<Command> {
