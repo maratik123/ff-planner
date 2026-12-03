@@ -114,19 +114,19 @@ impl TemplateApp {
         None
     }
 
-    fn share_url(&self) -> String {
-        let hash = crate::transfer::encode_url_hash(self);
+    fn share_url(&self) -> Result<String, crate::transfer::ImportError> {
+        let hash = crate::transfer::encode_url_hash(self)?;
         #[cfg(target_arch = "wasm32")]
         {
             if let Some(window) = web_sys::window() {
                 if let Ok(href) = window.location().href() {
                     // Strip any existing hash and append ours.
                     let base = href.split('#').next().unwrap_or(&href).to_owned();
-                    return format!("{base}#{hash}");
+                    return Ok(format!("{base}#{hash}"));
                 }
             }
         }
-        format!("#{hash}")
+        Ok(format!("#{hash}"))
     }
 
     fn new_document(&mut self) {
@@ -284,8 +284,10 @@ impl eframe::App for TemplateApp {
                         ui.close();
                     }
                     if ui.button("Export…").clicked() {
-                        let json = crate::transfer::export_json(self);
-                        self.export_bind.request(export_file(json));
+                        match crate::transfer::export_json(self) {
+                            Ok(json) => self.export_bind.request(export_file(json)),
+                            Err(err) => self.status_message = Some(format!("Export failed: {err}")),
+                        }
                         ui.close();
                     }
                     if ui.button("Import…").clicked() {
@@ -299,9 +301,16 @@ impl eframe::App for TemplateApp {
                         ui.close();
                     }
                     if ui.button("Copy share URL").clicked() {
-                        let url = self.share_url();
-                        ui.ctx().copy_text(url);
-                        self.status_message = Some("Share URL copied to clipboard".to_owned());
+                        match self.share_url() {
+                            Ok(url) => {
+                                ui.ctx().copy_text(url);
+                                self.status_message =
+                                    Some("Share URL copied to clipboard".to_owned());
+                            }
+                            Err(err) => {
+                                self.status_message = Some(format!("Export failed: {err}"));
+                            }
+                        }
                         ui.close();
                     }
                     #[cfg(not(target_arch = "wasm32"))]
@@ -370,7 +379,7 @@ mod tests {
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
         app.selected = Selection::from([id].as_slice());
-        let hash = crate::transfer::encode_url_hash(&app);
+        let hash = crate::transfer::encode_url_hash(&app).expect("encode");
         let url = format!("https://example.com/app/#{hash}");
 
         let mut fresh = TemplateApp::default();
@@ -386,7 +395,7 @@ mod tests {
         app.layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
-        let hash = crate::transfer::encode_url_hash(&app);
+        let hash = crate::transfer::encode_url_hash(&app).expect("encode");
 
         let mut fresh = TemplateApp::default();
         fresh.import_share_url(&hash);

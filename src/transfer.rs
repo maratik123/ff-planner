@@ -21,6 +21,8 @@ pub enum ImportError {
     UnknownBuildings(Vec<String>),
     /// The payload exceeds the size limits.
     TooLarge(&'static str),
+    /// Serialization of the app state failed.
+    Serialization(String),
 }
 
 impl std::fmt::Display for ImportError {
@@ -35,6 +37,7 @@ impl std::fmt::Display for ImportError {
                 write!(f, "Unknown buildings: {}", ids.join(", "))
             }
             Self::TooLarge(detail) => write!(f, "Plan too large: {detail}"),
+            Self::Serialization(msg) => write!(f, "Export failed: {msg}"),
         }
     }
 }
@@ -42,8 +45,8 @@ impl std::fmt::Display for ImportError {
 impl std::error::Error for ImportError {}
 
 /// Serialize the app state (`schema_version` + layout + selection + view) to JSON.
-pub fn export_json(app: &TemplateApp) -> String {
-    serde_json::to_string(app).unwrap_or_else(|_| "{}".to_owned())
+pub fn export_json(app: &TemplateApp) -> Result<String, ImportError> {
+    serde_json::to_string(app).map_err(|e| ImportError::Serialization(e.to_string()))
 }
 
 /// Parse and validate a plan from JSON.
@@ -75,10 +78,10 @@ pub fn import_json(input: &str) -> Result<TemplateApp, ImportError> {
 }
 
 /// Encode the app state into a URL-safe hash string (deflate + base64).
-pub fn encode_url_hash(app: &TemplateApp) -> String {
-    let json = export_json(app);
+pub fn encode_url_hash(app: &TemplateApp) -> Result<String, ImportError> {
+    let json = export_json(app)?;
     let compressed = miniz_oxide::deflate::compress_to_vec(json.as_bytes(), 6);
-    URL_SAFE_NO_PAD.encode(compressed)
+    Ok(URL_SAFE_NO_PAD.encode(compressed))
 }
 
 /// Decode a URL hash back into an app state.
@@ -123,7 +126,7 @@ mod tests {
     #[test]
     fn export_import_roundtrip() {
         let app = sample_app();
-        let json = export_json(&app);
+        let json = export_json(&app).expect("export");
         let back = import_json(&json).expect("import");
         assert_eq!(back.layout, app.layout);
         assert_eq!(back.selected, app.selected);
@@ -133,7 +136,7 @@ mod tests {
     #[test]
     fn url_hash_roundtrip() {
         let app = sample_app();
-        let hash = encode_url_hash(&app);
+        let hash = encode_url_hash(&app).expect("encode");
         let back = decode_url_hash(&hash).expect("decode");
         assert_eq!(back.layout, app.layout);
         assert_eq!(back.selected, app.selected);
@@ -142,7 +145,7 @@ mod tests {
     #[test]
     fn url_hash_decode_with_leading_hash_prefix() {
         let app = sample_app();
-        let hash = encode_url_hash(&app);
+        let hash = encode_url_hash(&app).expect("encode");
         let back = decode_url_hash(&format!("#{hash}")).expect("decode");
         assert_eq!(back.layout, app.layout);
     }
@@ -169,7 +172,7 @@ mod tests {
             pos: TilePos { x: 50, y: 0 },
             rotation: Rotation::Zero,
         });
-        let json = export_json(&app);
+        let json = export_json(&app).expect("export");
         let err = import_json(&json).err().expect("must fail");
         assert!(
             matches!(err, ImportError::UnknownBuildings(ids) if ids.contains(&"NoSuchBuilding".to_owned()))
@@ -185,9 +188,23 @@ mod tests {
     }
 
     #[test]
+    fn export_returns_ok_on_valid_app() {
+        let app = sample_app();
+        let json = export_json(&app).expect("export");
+        assert_ne!(json, "");
+    }
+
+    #[test]
+    fn encode_url_hash_returns_ok_on_valid_app() {
+        let app = sample_app();
+        let hash = encode_url_hash(&app).expect("encode");
+        assert_ne!(hash, "");
+    }
+
+    #[test]
     fn export_is_minified() {
         let app = sample_app();
-        let json = export_json(&app);
+        let json = export_json(&app).expect("export");
         assert!(!json.contains('\n'));
         assert!(!json.contains('\t'));
         assert!(!json.contains(": "));
@@ -221,7 +238,7 @@ mod tests {
     #[test]
     fn export_is_valid_json() {
         let app = sample_app();
-        let json = export_json(&app);
+        let json = export_json(&app).expect("export");
         let parsed: serde_json::Value = serde_json::from_str(&json).expect("valid json");
         assert!(parsed.get("schema_version").is_some());
     }
