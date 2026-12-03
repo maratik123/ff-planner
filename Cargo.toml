@@ -4,7 +4,7 @@ version = "0.1.0"
 authors = ["maratik <marat.buharov@gmail.com>"]
 edition = "2024"
 license = "MIT OR Apache-2.0"
-include = ["LICENSE-APACHE", "LICENSE-MIT", "**/*.rs", "Cargo.toml", "assets/", "data/"]
+include = ["LICENSE-APACHE", "LICENSE-MIT", "**/*.rs", "Cargo.toml", "assets/", "data/", "!dist/**"]
 rust-version = "1.100"
 
 [package.metadata.docs.rs]
