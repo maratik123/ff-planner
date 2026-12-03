@@ -445,6 +445,25 @@ mod tests {
         assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
     }
 
+    #[test]
+    fn v2_migrates_to_current_version_via_chain() {
+        let json = r#"{"schema_version":2,"zoom":1.5}"#;
+        let mut app: TemplateApp = serde_json::from_str(json).expect("parse save");
+        assert!(app.migrate());
+        assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(app.zoom, 1.5);
+    }
+
+    #[test]
+    fn v0_migrates_through_all_steps() {
+        let json = r#"{"zoom":2.5}"#;
+        let mut app: TemplateApp = serde_json::from_str(json).expect("parse old save");
+        assert_eq!(app.schema_version, 0);
+        assert!(app.migrate());
+        assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(app.zoom, 2.5);
+    }
+
     struct MockStorage(Option<String>);
 
     impl eframe::Storage for MockStorage {

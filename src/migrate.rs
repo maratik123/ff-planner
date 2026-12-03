@@ -175,16 +175,33 @@ impl Default for TemplateApp {
     }
 }
 
+/// One migration step per schema version boundary. Step `i` upgrades a save
+/// from schema version `i` to `i + 1`; adding v4 means appending one entry.
+const MIGRATIONS: &[fn(&mut TemplateApp)] = &[
+    // v0 -> v1: no-op (layout/selected conversion happens in the deserializer).
+    |_| {},
+    // v1 -> v2: no-op.
+    |_| {},
+    // v2 -> v3: layout/selected were already converted by the custom
+    // deserializer; just drop stale ids.
+    |app| crate::selection::prune_selection(&app.layout, &mut app.selected),
+];
+
+const _: () = assert!(
+    MIGRATIONS.len() == CURRENT_SCHEMA_VERSION as usize,
+    "MIGRATIONS must cover every schema boundary"
+);
+
 impl TemplateApp {
     /// Lift a loaded save up to the current schema version. Returns true if any migration ran.
     pub(crate) fn migrate(&mut self) -> bool {
         if self.schema_version >= CURRENT_SCHEMA_VERSION {
             return false;
         }
-        // v2 -> v3: layout/selected were already converted by the custom
-        // deserializer; just drop stale ids and bump the version.
-        crate::selection::prune_selection(&self.layout, &mut self.selected);
-        self.schema_version = CURRENT_SCHEMA_VERSION;
+        while self.schema_version < CURRENT_SCHEMA_VERSION {
+            MIGRATIONS[self.schema_version as usize](self);
+            self.schema_version += 1;
+        }
         true
     }
 }
