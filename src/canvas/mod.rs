@@ -197,13 +197,7 @@ impl TemplateApp {
         );
     }
 
-    fn handle_palette_drag(
-        &mut self,
-        ui: &egui::Ui,
-        painter: &egui::Painter,
-        rect: egui::Rect,
-        response: &egui::Response,
-    ) {
+    fn handle_palette_drag(&mut self, ui: &egui::Ui, painter: &egui::Painter, rect: egui::Rect) {
         let Some(payload) = egui::DragAndDrop::payload::<String>(ui.ctx()) else {
             return;
         };
@@ -211,7 +205,7 @@ impl TemplateApp {
         let Some(def) = building_def(&id) else {
             return;
         };
-        let Some(pointer) = response.hover_pos() else {
+        let Some(pointer) = ui.ctx().pointer_hover_pos() else {
             return;
         };
         if !rect.contains(pointer) {
@@ -428,7 +422,7 @@ impl TemplateApp {
         self.paint_grid(&painter, rect);
         self.paint_buildings(&painter, rect);
         self.paint_ghost(&painter, rect);
-        self.handle_palette_drag(ui, &painter, rect, &response);
+        self.handle_palette_drag(ui, &painter, rect);
 
         let wheel = response.ctx.input(|i| i.smooth_scroll_delta.y);
         if wheel != 0.0 && response.hovered() {
