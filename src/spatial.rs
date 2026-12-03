@@ -44,7 +44,7 @@ impl From<AABBWrapper> for AABB<[i32; 2]> {
 
 /// Compute the torus segments for one axis (max 2 segments).
 fn torus_range(start: i32, len: NonZeroU32) -> TinyVec<[(i32, i32); 1]> {
-    let end = start.wrapping_add(len.get().saturating_sub(1).cast_signed());
+    let end = start.wrapping_add((len.get() - 1).cast_signed());
     if start <= end {
         tiny_vec!([(i32, i32); 1] => (start, end))
     } else {
