@@ -3,10 +3,11 @@ use std::collections::BTreeMap;
 
 use crate::buildings::Rect;
 use crate::placement::{InstanceId, Layout, Rotation, TilePos};
+use crate::spatial::{AABBWrapper, to_i32_torus_aabbs};
 use itertools::Itertools as _;
 use std::num::NonZeroU32;
 use std::ops::Bound::{Excluded, Unbounded};
-use tinyvec::{TinyVec, tiny_vec};
+use tinyvec::TinyVec;
 
 /// One element of a drag/rotation session, with its local offset from the
 /// group pivot. `rx2`/`ry2` are doubled-cell i64 offsets (half-cell units),
@@ -49,51 +50,6 @@ fn rotate_offset(
             height: new_h,
         },
     )
-}
-
-/// Compute the torus segments for one axis into `out` (max 2 segments).
-/// Returns the number of segments written.
-fn torus_range(start: i32, len: NonZeroU32) -> TinyVec<[(i32, i32); 1]> {
-    let end = start.wrapping_add(len.get().saturating_sub(1).cast_signed());
-    if start <= end {
-        tiny_vec!([(i32, i32); 1] => (start, end))
-    } else {
-        tiny_vec!([(i32, i32); 1] => (start, i32::MAX), (i32::MIN, end))
-    }
-}
-
-#[derive(Clone, Debug, Copy, PartialEq, Eq, Ord, PartialOrd, Hash)]
-struct AABBWrapper(AABB<[i32; 2]>);
-
-impl Default for AABBWrapper {
-    fn default() -> Self {
-        AABB::from_corners([0, 0], [0, 0]).into()
-    }
-}
-
-impl From<AABB<[i32; 2]>> for AABBWrapper {
-    fn from(value: AABB<[i32; 2]>) -> Self {
-        Self(value)
-    }
-}
-
-impl From<AABBWrapper> for AABB<[i32; 2]> {
-    fn from(AABBWrapper(value): AABBWrapper) -> Self {
-        value
-    }
-}
-
-/// Compute the torus AABBs for a rect (max 4)
-fn element_aabbs(pos: TilePos, dims: Rect) -> TinyVec<[AABBWrapper; 1]> {
-    let xs = torus_range(pos.x, dims.width);
-    let ys = torus_range(pos.y, dims.height);
-    let mut out = TinyVec::with_capacity(xs.len() * ys.len());
-    for &(x0, x1) in &xs {
-        for &(y0, y1) in &ys {
-            out.push(AABB::from_corners([x0, y0], [x1, y1]).into());
-        }
-    }
-    out
 }
 
 /// Anchor is the origin of the entry with the lowest instance id (local-coords reference).
@@ -265,7 +221,7 @@ impl DragSession {
             width: NonZeroU32::new((max_x - min_x + 1) as u32).unwrap_or(NonZeroU32::MIN),
             height: NonZeroU32::new((max_y - min_y + 1) as u32).unwrap_or(NonZeroU32::MIN),
         };
-        element_aabbs(
+        to_i32_torus_aabbs(
             TilePos {
                 x: world_min_x,
                 y: world_min_y,
@@ -294,7 +250,7 @@ impl DragSession {
         // Narrow phase: per-element AABB vs each candidate.
         for entry in self.entries.values() {
             let (pos, dims) = self.target_pos(entry, steps, delta);
-            let e_aabbs = element_aabbs(pos, dims);
+            let e_aabbs = to_i32_torus_aabbs(pos, dims);
             for &cand in &self.candidates_buf {
                 for &AABBWrapper(aabb) in &e_aabbs {
                     if aabb.intersects(&cand.1) {
@@ -321,8 +277,8 @@ impl DragSession {
             for (_, j_value) in self.entries.range((Excluded(i_key), Unbounded)) {
                 let (pos_i, dims_i) = self.target_pos(i_value, steps, delta);
                 let (pos_j, dims_j) = self.target_pos(j_value, steps, delta);
-                let a = element_aabbs(pos_i, dims_i);
-                let b = element_aabbs(pos_j, dims_j);
+                let a = to_i32_torus_aabbs(pos_i, dims_i);
+                let b = to_i32_torus_aabbs(pos_j, dims_j);
                 for &AABBWrapper(aabb) in &a {
                     for &AABBWrapper(bb) in &b {
                         if aabb.intersects(&bb) {

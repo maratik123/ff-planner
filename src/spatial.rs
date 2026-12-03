@@ -1,10 +1,11 @@
 use itertools::Itertools as _;
-use rstar::{AABB, RTreeObject};
+use rstar::{AABB, RTree, RTreeObject};
 use std::collections::HashSet;
-
 use std::num::NonZeroU32;
+use tinyvec::{TinyVec, tiny_vec};
 
-use crate::placement::{InstanceId, TilePos};
+use crate::buildings::{Rect, building_def};
+use crate::placement::{InstanceId, PlacedBuilding, TilePos};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IndexedSlice {
@@ -20,35 +21,46 @@ impl RTreeObject for IndexedSlice {
     }
 }
 
-fn axis_segments(start: i32, len: NonZeroU32) -> Vec<(i32, i32)> {
-    #[expect(
-        clippy::cast_possible_wrap,
-        reason = "wrapping_add is the intended torus semantics"
-    )]
-    let end = (start as u32).wrapping_add(len.get() - 1) as i32;
-    if start <= end {
-        vec![(start, end)]
-    } else {
-        vec![(start, i32::MAX), (i32::MIN, end)]
+#[derive(Clone, Debug, Copy, PartialEq, Eq, Ord, PartialOrd, Hash)]
+pub(crate) struct AABBWrapper(pub AABB<[i32; 2]>);
+
+impl Default for AABBWrapper {
+    fn default() -> Self {
+        AABB::from_corners([0, 0], [0, 0]).into()
     }
 }
 
-pub(crate) fn to_i32_torus_aabbs(pos: TilePos, dims: Rect) -> Vec<AABB<[i32; 2]>> {
-    let xs = axis_segments(pos.x, dims.width);
-    let ys = axis_segments(pos.y, dims.height);
-    if xs.is_empty() || ys.is_empty() {
-        return Vec::new();
+impl From<AABB<[i32; 2]>> for AABBWrapper {
+    fn from(value: AABB<[i32; 2]>) -> Self {
+        Self(value)
     }
+}
+
+impl From<AABBWrapper> for AABB<[i32; 2]> {
+    fn from(AABBWrapper(value): AABBWrapper) -> Self {
+        value
+    }
+}
+
+/// Compute the torus segments for one axis (max 2 segments).
+fn torus_range(start: i32, len: NonZeroU32) -> TinyVec<[(i32, i32); 1]> {
+    let end = start.wrapping_add(len.get().saturating_sub(1).cast_signed());
+    if start <= end {
+        tiny_vec!([(i32, i32); 1] => (start, end))
+    } else {
+        tiny_vec!([(i32, i32); 1] => (start, i32::MAX), (i32::MIN, end))
+    }
+}
+
+/// Compute the torus AABBs for a rect (max 4)
+pub(crate) fn to_i32_torus_aabbs(pos: TilePos, dims: Rect) -> TinyVec<[AABBWrapper; 1]> {
+    let xs = torus_range(pos.x, dims.width);
+    let ys = torus_range(pos.y, dims.height);
     xs.iter()
         .cartesian_product(ys.iter())
-        .map(|(&(x0, x1), &(y0, y1))| AABB::from_corners([x0, y0], [x1, y1]))
+        .map(|(&(x0, x1), &(y0, y1))| AABB::from_corners([x0, y0], [x1, y1]).into())
         .collect()
 }
-
-use rstar::RTree;
-
-use crate::buildings::{Rect, building_def};
-use crate::placement::PlacedBuilding;
 
 fn slices_for(id: InstanceId, building: &PlacedBuilding) -> Vec<IndexedSlice> {
     let Some(def) = building_def(&building.building_identifier) else {
@@ -57,7 +69,7 @@ fn slices_for(id: InstanceId, building: &PlacedBuilding) -> Vec<IndexedSlice> {
     let dims = building.rotation.dimensions(def.grid);
     to_i32_torus_aabbs(building.pos, dims)
         .into_iter()
-        .map(|envelope| IndexedSlice { id, envelope })
+        .map(|AABBWrapper(envelope)| IndexedSlice { id, envelope })
         .collect()
 }
 
@@ -125,10 +137,9 @@ impl SpatialIndex {
     }
 
     pub(crate) fn get_collisions(&self, pos: TilePos, dims: Rect) -> HashSet<InstanceId> {
-        let aabbs = to_i32_torus_aabbs(pos, dims);
-        aabbs
-            .iter()
-            .flat_map(|aabb| self.tree.locate_in_envelope_intersecting(*aabb))
+        to_i32_torus_aabbs(pos, dims)
+            .into_iter()
+            .flat_map(|AABBWrapper(aabb)| self.tree.locate_in_envelope_intersecting(aabb))
             .map(|slice| slice.id)
             .collect()
     }
@@ -171,11 +182,11 @@ mod tests {
     use super::*;
     use crate::placement::{Layout, Rotation};
 
-    fn aabb_x_range(a: &AABB<[i32; 2]>) -> (i32, i32) {
+    fn aabb_x_range(AABBWrapper(a): &AABBWrapper) -> (i32, i32) {
         (a.lower()[0], a.upper()[0])
     }
 
-    fn aabb_y_range(a: &AABB<[i32; 2]>) -> (i32, i32) {
+    fn aabb_y_range(AABBWrapper(a): &AABBWrapper) -> (i32, i32) {
         (a.lower()[1], a.upper()[1])
     }
 
