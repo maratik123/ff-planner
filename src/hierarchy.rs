@@ -70,7 +70,7 @@ mod tests {
     }
 
     #[test]
-    fn school_dependents_include_academy() {
+    fn school_dependents_empty() {
         assert_eq!(dependents("School"), BTreeSet::default());
     }
 
