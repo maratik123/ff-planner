@@ -8,9 +8,9 @@ use crate::buildings::{Rect, building_def};
 use crate::placement::{InstanceId, PlacedBuilding, TilePos};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct IndexedSlice {
-    pub id: InstanceId,
-    pub envelope: AABB<[i32; 2]>,
+pub(crate) struct IndexedSlice {
+    pub(crate) id: InstanceId,
+    pub(crate) envelope: AABB<[i32; 2]>,
 }
 
 impl RTreeObject for IndexedSlice {
@@ -22,7 +22,7 @@ impl RTreeObject for IndexedSlice {
 }
 
 #[derive(Clone, Debug, Copy, PartialEq, Eq, Ord, PartialOrd, Hash)]
-pub(crate) struct AABBWrapper(pub AABB<[i32; 2]>);
+pub(crate) struct AABBWrapper(pub(crate) AABB<[i32; 2]>);
 
 impl Default for AABBWrapper {
     fn default() -> Self {

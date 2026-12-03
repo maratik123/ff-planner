@@ -6,7 +6,7 @@ use crate::buildings::building_def;
 use crate::placement::{InstanceId, Layout, TilePos};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd)]
-pub enum IssueKind {
+pub(crate) enum IssueKind {
     Overlap,
     WithoutPrerequisite,
     ExceedsMax,
@@ -14,7 +14,7 @@ pub enum IssueKind {
 }
 
 impl IssueKind {
-    pub fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Overlap => "Overlap",
             Self::WithoutPrerequisite => "Without prerequisite",
@@ -25,10 +25,10 @@ impl IssueKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Ord, PartialOrd)]
-pub struct Issue {
-    pub kind: IssueKind,
-    pub instance_id: InstanceId,
-    pub detail: String,
+pub(crate) struct Issue {
+    pub(crate) kind: IssueKind,
+    pub(crate) instance_id: InstanceId,
+    pub(crate) detail: String,
 }
 
 fn overlap_issues_from_pairs(
@@ -209,7 +209,7 @@ pub(crate) fn analyze_layout(
 }
 
 #[cfg(test)]
-pub fn validate_layout(layout: &Layout) -> BTreeSet<Issue> {
+pub(crate) fn validate_layout(layout: &Layout) -> BTreeSet<Issue> {
     let identifiers = identifiers_of(layout);
     let defs = defs_of(layout);
     let (mut issues, _) = analyze_layout(layout, &identifiers, &defs);

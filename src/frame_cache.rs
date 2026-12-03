@@ -4,27 +4,27 @@ use crate::validation::{Issue, analyze_layout, defs_of, identifiers_of, overlap_
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Stats {
-    pub total: u32,
-    pub total_cells: u32,
-    pub by_category: BTreeMap<Category, u32>,
-    pub total_work: u32,
-    pub total_gold_relocate: u32,
-    pub total_builders: u32,
-    pub total_workers: u32,
-    pub materials: BTreeMap<String, u32>,
-    pub materials_after_construction: BTreeMap<String, u32>,
+pub(crate) struct Stats {
+    pub(crate) total: u32,
+    pub(crate) total_cells: u32,
+    pub(crate) by_category: BTreeMap<Category, u32>,
+    pub(crate) total_work: u32,
+    pub(crate) total_gold_relocate: u32,
+    pub(crate) total_builders: u32,
+    pub(crate) total_workers: u32,
+    pub(crate) materials: BTreeMap<String, u32>,
+    pub(crate) materials_after_construction: BTreeMap<String, u32>,
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct FrameCache {
+pub(crate) struct FrameCache {
     layout: Layout,
     issues: BTreeSet<Issue>,
     stats: Stats,
 }
 
 impl FrameCache {
-    pub fn ensure(&mut self, layout: &Layout) {
+    pub(crate) fn ensure(&mut self, layout: &Layout) {
         if self.layout == *layout {
             return;
         }
@@ -37,11 +37,11 @@ impl FrameCache {
         self.stats = stats;
     }
 
-    pub fn issues(&self) -> &BTreeSet<Issue> {
+    pub(crate) fn issues(&self) -> &BTreeSet<Issue> {
         &self.issues
     }
 
-    pub fn stats(&self) -> &Stats {
+    pub(crate) fn stats(&self) -> &Stats {
         &self.stats
     }
 }

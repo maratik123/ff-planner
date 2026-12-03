@@ -10,21 +10,21 @@ new_key_type! {
     /// Unique key for a placed building in a [`Layout`]. Keys are never
     /// reused within a layout (slot generation bumps on removal), so a stale
     /// key safely resolves to `None`.
-    pub struct InstanceId;
+    pub(crate) struct InstanceId;
 }
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default, Ord, PartialOrd,
 )]
-pub struct TilePos {
-    pub x: i32,
-    pub y: i32,
+pub(crate) struct TilePos {
+    pub(crate) x: i32,
+    pub(crate) y: i32,
 }
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default, Ord, PartialOrd,
 )]
-pub enum Rotation {
+pub(crate) enum Rotation {
     #[default]
     Zero,
     R90,
@@ -33,11 +33,12 @@ pub enum Rotation {
 }
 
 impl Rotation {
-    pub fn next(self) -> Self {
+    #[cfg(test)]
+    pub(crate) fn next(self) -> Self {
         self + Self::R90
     }
 
-    pub fn dimensions(self, grid: Rect) -> Rect {
+    pub(crate) fn dimensions(self, grid: Rect) -> Rect {
         match self {
             Self::Zero | Self::R180 => grid,
             Self::R90 | Self::R270 => Rect {
@@ -101,10 +102,10 @@ impl SubAssign for Rotation {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct PlacedBuilding {
-    pub building_identifier: String,
-    pub pos: TilePos,
-    pub rotation: Rotation,
+pub(crate) struct PlacedBuilding {
+    pub(crate) building_identifier: String,
+    pub(crate) pos: TilePos,
+    pub(crate) rotation: Rotation,
 }
 
 pub(crate) fn rotation_dims(building_identifier: &str, rotation: Rotation) -> Option<Rect> {
@@ -113,7 +114,7 @@ pub(crate) fn rotation_dims(building_identifier: &str, rotation: Rotation) -> Op
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
-pub struct Layout {
+pub(crate) struct Layout {
     buildings: SlotMap<InstanceId, PlacedBuilding>,
     #[serde(skip)]
     spatial: SpatialIndex,
@@ -153,7 +154,7 @@ impl PartialEq for Layout {
 impl Eq for Layout {}
 
 impl Layout {
-    pub fn can_place_ignoring(
+    pub(crate) fn can_place_ignoring(
         &self,
         building_identifier: &str,
         pos: TilePos,
@@ -174,7 +175,7 @@ impl Layout {
         collisions.is_empty()
     }
 
-    pub fn add(
+    pub(crate) fn add(
         &mut self,
         building_identifier: &str,
         pos: TilePos,
@@ -201,7 +202,7 @@ impl Layout {
         id
     }
 
-    pub fn remove(&mut self, id: InstanceId) -> bool {
+    pub(crate) fn remove(&mut self, id: InstanceId) -> bool {
         let removed = self.buildings.remove(id).is_some();
         if removed {
             self.spatial.remove(id);
@@ -209,14 +210,14 @@ impl Layout {
         removed
     }
 
-    pub fn get(&self, id: InstanceId) -> Option<&PlacedBuilding> {
+    pub(crate) fn get(&self, id: InstanceId) -> Option<&PlacedBuilding> {
         self.buildings.get(id)
     }
 
     /// The only way to change a building's position/rotation. Returns false
     /// if the id is stale, unknown, or the new placement collides with another
     /// building (or is otherwise invalid).
-    pub fn update_pos(&mut self, id: InstanceId, pos: TilePos, rotation: Rotation) -> bool {
+    pub(crate) fn update_pos(&mut self, id: InstanceId, pos: TilePos, rotation: Rotation) -> bool {
         let Some(b) = self.buildings.get(id) else {
             return false;
         };
@@ -234,11 +235,11 @@ impl Layout {
         true
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (InstanceId, &PlacedBuilding)> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (InstanceId, &PlacedBuilding)> {
         self.buildings.iter()
     }
 
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.buildings.len()
     }
 
@@ -248,7 +249,7 @@ impl Layout {
         self.spatial = SpatialIndex::from_buildings(self.iter());
     }
 
-    pub fn get_collisions(
+    pub(crate) fn get_collisions(
         &self,
         pos: TilePos,
         dims: Rect,
@@ -256,7 +257,7 @@ impl Layout {
         self.spatial.get_collisions(pos, dims)
     }
 
-    pub fn find_at_point(&self, x: i32, y: i32) -> HashSet<InstanceId> {
+    pub(crate) fn find_at_point(&self, x: i32, y: i32) -> HashSet<InstanceId> {
         self.spatial.find_at_point(x, y)
     }
 

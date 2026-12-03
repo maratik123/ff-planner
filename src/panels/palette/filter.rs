@@ -13,9 +13,9 @@ pub(crate) enum PaletteSort {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct PaletteFilter {
-    pub query: String,
-    pub category: Option<Category>,
-    pub sort: PaletteSort,
+    pub(crate) query: String,
+    pub(crate) category: Option<Category>,
+    pub(crate) sort: PaletteSort,
 }
 
 impl PaletteFilter {

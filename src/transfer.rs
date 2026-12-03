@@ -6,13 +6,13 @@ use crate::app::{CURRENT_SCHEMA_VERSION, TemplateApp};
 use crate::buildings::building_def;
 
 /// Maximum size of a compressed URL-hash blob (before decompression).
-pub const MAX_COMPRESSED_BYTES: usize = 16 * 1024;
+pub(crate) const MAX_COMPRESSED_BYTES: usize = 16 * 1024;
 /// Maximum size of the decompressed JSON payload (also applied to file import).
-pub const MAX_DECOMPRESSED_BYTES: usize = 10 * 1024 * 1024;
+pub(crate) const MAX_DECOMPRESSED_BYTES: usize = 10 * 1024 * 1024;
 
 /// Errors that can occur when importing a plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ImportError {
+pub(crate) enum ImportError {
     /// Input is not valid JSON in the expected format.
     InvalidJson(String),
     /// The plan was saved with a newer schema version than this build supports.
@@ -45,12 +45,12 @@ impl std::fmt::Display for ImportError {
 impl std::error::Error for ImportError {}
 
 /// Serialize the app state (`schema_version` + layout + selection + view) to JSON.
-pub fn export_json(app: &TemplateApp) -> Result<String, ImportError> {
+pub(crate) fn export_json(app: &TemplateApp) -> Result<String, ImportError> {
     serde_json::to_string(app).map_err(|e| ImportError::Serialization(e.to_string()))
 }
 
 /// Parse and validate a plan from JSON.
-pub fn import_json(input: &str) -> Result<TemplateApp, ImportError> {
+pub(crate) fn import_json(input: &str) -> Result<TemplateApp, ImportError> {
     if input.len() > MAX_DECOMPRESSED_BYTES {
         return Err(ImportError::TooLarge("decompressed JSON exceeds 10 MB"));
     }
@@ -78,14 +78,14 @@ pub fn import_json(input: &str) -> Result<TemplateApp, ImportError> {
 }
 
 /// Encode the app state into a URL-safe hash string (deflate + base64).
-pub fn encode_url_hash(app: &TemplateApp) -> Result<String, ImportError> {
+pub(crate) fn encode_url_hash(app: &TemplateApp) -> Result<String, ImportError> {
     let json = export_json(app)?;
     let compressed = miniz_oxide::deflate::compress_to_vec(json.as_bytes(), 6);
     Ok(URL_SAFE_NO_PAD.encode(compressed))
 }
 
 /// Decode a URL hash back into an app state.
-pub fn decode_url_hash(hash: &str) -> Result<TemplateApp, ImportError> {
+pub(crate) fn decode_url_hash(hash: &str) -> Result<TemplateApp, ImportError> {
     let hash = hash.strip_prefix('#').unwrap_or(hash);
     let compressed = URL_SAFE_NO_PAD
         .decode(hash)

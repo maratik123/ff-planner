@@ -13,9 +13,9 @@ const RAW: &str = include_str!(concat!(
 ));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Rect {
-    pub width: NonZeroU32,
-    pub height: NonZeroU32,
+pub(crate) struct Rect {
+    pub(crate) width: NonZeroU32,
+    pub(crate) height: NonZeroU32,
 }
 
 impl Rect {
@@ -60,7 +60,7 @@ impl<'de> Deserialize<'de> for Rect {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum Category {
+pub(crate) enum Category {
     AmenitiesAndServices,
     Decorations,
     Defenses,
@@ -89,7 +89,7 @@ impl Category {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum BuildGroup {
+pub(crate) enum BuildGroup {
     Building,
     Wall,
     Gate,
@@ -99,7 +99,7 @@ pub enum BuildGroup {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum BuildsiteClearingMode {
+pub(crate) enum BuildsiteClearingMode {
     ClearBeforeBuild,
     NoClear,
 }
@@ -107,15 +107,15 @@ pub enum BuildsiteClearingMode {
 /// One prerequisite entry: one or more alternative identifiers (OR).
 /// A single-element set is the Single case.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Ord, PartialOrd)]
-pub struct Prerequisite {
-    pub alternatives: BTreeSet<String>,
+pub(crate) struct Prerequisite {
+    pub(crate) alternatives: BTreeSet<String>,
 }
 
 impl Prerequisite {
     /// Parse an OR-separated prerequisite string. Empty alternatives are
     /// dropped; a string that yields no alternatives produces an empty
     /// `Prerequisite`, which is never satisfied.
-    pub fn from_alternated(s: &str) -> Self {
+    pub(crate) fn from_alternated(s: &str) -> Self {
         let alternatives = s
             .split('|')
             .filter(|alt| !alt.is_empty())
@@ -125,7 +125,7 @@ impl Prerequisite {
     }
 
     /// True if any alternative is present in the provided identifier set.
-    pub fn is_satisfied(&self, identifiers: &BTreeSet<String>) -> bool {
+    pub(crate) fn is_satisfied(&self, identifiers: &BTreeSet<String>) -> bool {
         self.alternatives.intersection(identifiers).next().is_some()
     }
 }
@@ -137,7 +137,7 @@ impl std::fmt::Display for Prerequisite {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
-pub enum PlaceableGridType {
+pub(crate) enum PlaceableGridType {
     #[serde(rename = "StrategicPlanning")]
     StrategicPlanning,
     #[serde(rename = "Honey")]
@@ -167,31 +167,31 @@ pub enum PlaceableGridType {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Building {
-    pub enforce_max_allowed: bool,
-    pub max_allowed: u32,
-    pub weight_to_catch_fire: u32,
-    pub placeable_grid_type: PlaceableGridType,
-    pub default_builders: u32,
-    pub max_builders: u32,
-    pub work_required_to_construct: u32,
-    pub gold_required_to_relocate: u32,
-    pub work_required_to_deconstruct: u32,
-    pub clear_details_border_width: f32,
-    pub buildsite_clearing_mode: BuildsiteClearingMode,
-    pub build_group: BuildGroup,
-    pub subject_to_reserves: bool,
-    pub item_lifetime_modifier: f32,
-    pub default_workers: u32,
-    pub max_workers: u32,
-    pub category: Category,
-    pub highlight_similar_buildings_on_select: bool,
-    pub materials_list_dirty: bool,
-    pub grid: Rect,
-    pub prerequisites: BTreeSet<Prerequisite>,
-    pub materials: BTreeMap<String, u32>,
-    pub materials_after_construction: BTreeMap<String, u32>,
-    pub lower_tier_identifiers: BTreeSet<String>,
+pub(crate) struct Building {
+    pub(crate) enforce_max_allowed: bool,
+    pub(crate) max_allowed: u32,
+    pub(crate) weight_to_catch_fire: u32,
+    pub(crate) placeable_grid_type: PlaceableGridType,
+    pub(crate) default_builders: u32,
+    pub(crate) max_builders: u32,
+    pub(crate) work_required_to_construct: u32,
+    pub(crate) gold_required_to_relocate: u32,
+    pub(crate) work_required_to_deconstruct: u32,
+    pub(crate) clear_details_border_width: f32,
+    pub(crate) buildsite_clearing_mode: BuildsiteClearingMode,
+    pub(crate) build_group: BuildGroup,
+    pub(crate) subject_to_reserves: bool,
+    pub(crate) item_lifetime_modifier: f32,
+    pub(crate) default_workers: u32,
+    pub(crate) max_workers: u32,
+    pub(crate) category: Category,
+    pub(crate) highlight_similar_buildings_on_select: bool,
+    pub(crate) materials_list_dirty: bool,
+    pub(crate) grid: Rect,
+    pub(crate) prerequisites: BTreeSet<Prerequisite>,
+    pub(crate) materials: BTreeMap<String, u32>,
+    pub(crate) materials_after_construction: BTreeMap<String, u32>,
+    pub(crate) lower_tier_identifiers: BTreeSet<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -286,7 +286,7 @@ fn parse_dump(raw: &str) -> Option<BTreeMap<String, Building>> {
 /// use, not at startup. On parse failure the error is logged and an empty
 /// map is returned; all call sites must handle missing keys (validation
 /// reports `UnknownBuilding`, UI skips the building).
-pub static BUILDING_DEFS: LazyLock<BTreeMap<String, Building>> = LazyLock::new(|| {
+pub(crate) static BUILDING_DEFS: LazyLock<BTreeMap<String, Building>> = LazyLock::new(|| {
     parse_dump(RAW).unwrap_or_else(|| {
         log::error!("embedded building dump failed to parse; returning empty map");
         BTreeMap::new()

@@ -2,7 +2,7 @@ use crate::placement::{InstanceId, Layout, PlacedBuilding, Rotation, TilePos};
 
 /// A single undoable layout action with its inverse.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
+pub(crate) enum Command {
     Add {
         placed: PlacedBuilding,
         id: Option<InstanceId>,
@@ -153,7 +153,7 @@ impl Command {
 const MAX_HISTORY: usize = 100;
 
 #[derive(Debug, Default)]
-pub struct LayoutHistory {
+pub(crate) struct LayoutHistory {
     undo: std::collections::VecDeque<Command>,
     redo: std::collections::VecDeque<Command>,
 }
@@ -175,7 +175,7 @@ impl LayoutHistory {
         }
     }
 
-    pub fn exec(&mut self, mut cmd: Command, layout: &mut Layout) -> Option<InstanceId> {
+    pub(crate) fn exec(&mut self, mut cmd: Command, layout: &mut Layout) -> Option<InstanceId> {
         if let Command::Add { placed, id } = &mut cmd {
             let new_id = layout.add(&placed.building_identifier, placed.pos, placed.rotation)?;
             *id = Some(new_id);
@@ -194,7 +194,7 @@ impl LayoutHistory {
     /// remaps when the command re-created a building under a fresh id (Remove
     /// on undo). Returns `None` if the command failed to revert; the command is
     /// restored to the undo stack in that case.
-    pub fn undo(&mut self, layout: &mut Layout) -> Option<Vec<(InstanceId, InstanceId)>> {
+    pub(crate) fn undo(&mut self, layout: &mut Layout) -> Option<Vec<(InstanceId, InstanceId)>> {
         let mut cmd = self.undo.pop_back()?;
         let Some(remaps) = cmd.revert(layout) else {
             self.undo.push_back(cmd);
@@ -215,7 +215,7 @@ impl LayoutHistory {
     /// The remap path is kept as defense-in-depth: in the natural flow the
     /// selection is already pruned after undo of an Add, so `remap_selection`
     /// in `app.rs` is a no-op, but future callers may hold stale ids.
-    pub fn redo(&mut self, layout: &mut Layout) -> Option<Vec<(InstanceId, InstanceId)>> {
+    pub(crate) fn redo(&mut self, layout: &mut Layout) -> Option<Vec<(InstanceId, InstanceId)>> {
         let mut cmd = self.redo.pop_back()?;
         let Some(remaps) = cmd.apply(layout) else {
             self.redo.push_back(cmd);
