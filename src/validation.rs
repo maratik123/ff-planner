@@ -63,7 +63,7 @@ fn overlap_issue(
     }
 }
 
-fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
+pub(crate) fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
     let id_positions: HashMap<InstanceId, usize> = layout
         .iter()
         .enumerate()
@@ -88,16 +88,65 @@ fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
     overlap_issues_from_pairs(layout, overlap_pairs)
 }
 
-fn prereq_issues(
+pub(crate) fn identifiers_of(layout: &Layout) -> BTreeSet<String> {
+    layout
+        .iter()
+        .map(|(_, b)| b.building_identifier.clone())
+        .collect()
+}
+
+pub(crate) fn defs_of(layout: &Layout) -> HashMap<&str, &crate::buildings::Building> {
+    let mut defs = HashMap::new();
+    for (_, b) in layout.iter() {
+        if let Some(def) = building_def(&b.building_identifier) {
+            defs.entry(b.building_identifier.as_str()).or_insert(def);
+        }
+    }
+    defs
+}
+
+pub(crate) fn analyze_layout(
     layout: &Layout,
     identifiers: &BTreeSet<String>,
     defs: &HashMap<&str, &crate::buildings::Building>,
-) -> BTreeSet<Issue> {
+) -> (BTreeSet<Issue>, crate::frame_cache::Stats) {
     let mut issues = BTreeSet::new();
+    let mut total = 0u32;
+    let mut total_cells = 0u32;
+    let mut total_work = 0u32;
+    let mut total_gold_relocate = 0u32;
+    let mut total_builders = 0u32;
+    let mut total_workers = 0u32;
+    let mut by_category: BTreeMap<crate::buildings::Category, u32> = BTreeMap::new();
+    let mut materials: BTreeMap<String, u32> = BTreeMap::new();
+    let mut materials_after_construction: BTreeMap<String, u32> = BTreeMap::new();
+    let mut max_counts: HashMap<&str, Vec<InstanceId>> = HashMap::new();
+
     for (id, b) in layout.iter() {
         let Some(def) = defs.get(b.building_identifier.as_str()) else {
+            issues.insert(Issue {
+                kind: IssueKind::UnknownBuilding,
+                instance_id: id,
+                detail: b.building_identifier.clone(),
+            });
             continue;
         };
+        let dims = b.rotation.dimensions(def.grid);
+        *by_category.entry(def.category).or_insert(0) += 1;
+        total += 1;
+        total_cells += dims.width.get() * dims.height.get();
+        total_work += def.work_required_to_construct;
+        total_gold_relocate += def.gold_required_to_relocate;
+        total_builders += def.max_builders;
+        total_workers += def.max_workers;
+        for (item, qty) in &def.materials {
+            *materials.entry(item.clone()).or_insert(0) += qty;
+        }
+        for (item, qty) in &def.materials_after_construction {
+            *materials_after_construction
+                .entry(item.clone())
+                .or_insert(0) += qty;
+        }
         for prereq in &def.prerequisites {
             // Skip prereqs with no known building identifiers (e.g. Tech_NNN entries).
             let has_known = prereq
@@ -115,27 +164,15 @@ fn prereq_issues(
                 });
             }
         }
-    }
-    issues
-}
-
-fn max_issues(
-    layout: &Layout,
-    defs: &HashMap<&str, &crate::buildings::Building>,
-) -> BTreeSet<Issue> {
-    let mut counts: HashMap<&str, Vec<InstanceId>> = HashMap::new();
-    for (id, b) in layout.iter() {
-        if let Some(def) = defs.get(b.building_identifier.as_str())
-            && def.enforce_max_allowed
-        {
-            counts
+        if def.enforce_max_allowed {
+            max_counts
                 .entry(b.building_identifier.as_str())
                 .or_default()
                 .push(id);
         }
     }
-    let mut issues = BTreeSet::new();
-    for (identifier, ids) in counts.iter().sorted_by_key(|(k, _)| *k) {
+
+    for (identifier, ids) in max_counts.iter().sorted_by_key(|(k, _)| *k) {
         let Some(def) = defs.get(identifier) else {
             continue;
         };
@@ -156,53 +193,28 @@ fn max_issues(
             });
         }
     }
-    issues
-}
 
-pub(crate) fn identifiers_of(layout: &Layout) -> BTreeSet<String> {
-    layout
-        .iter()
-        .map(|(_, b)| b.building_identifier.clone())
-        .collect()
-}
-
-pub(crate) fn defs_of(layout: &Layout) -> HashMap<&str, &crate::buildings::Building> {
-    let mut defs = HashMap::new();
-    for (_, b) in layout.iter() {
-        if let Some(def) = building_def(&b.building_identifier) {
-            defs.entry(b.building_identifier.as_str()).or_insert(def);
-        }
-    }
-    defs
-}
-
-pub(crate) fn validate_layout_with(
-    layout: &Layout,
-    identifiers: &BTreeSet<String>,
-    defs: &HashMap<&str, &crate::buildings::Building>,
-) -> BTreeSet<Issue> {
-    let mut issues = BTreeSet::new();
-
-    for (id, b) in layout.iter() {
-        if defs.get(b.building_identifier.as_str()).is_none() {
-            issues.insert(Issue {
-                kind: IssueKind::UnknownBuilding,
-                instance_id: id,
-                detail: b.building_identifier.clone(),
-            });
-        }
-    }
-    issues.extend(overlap_issues(layout));
-    issues.extend(prereq_issues(layout, identifiers, defs));
-    issues.extend(max_issues(layout, defs));
-    issues
+    let stats = crate::frame_cache::Stats {
+        total,
+        total_cells,
+        by_category,
+        total_work,
+        total_gold_relocate,
+        total_builders,
+        total_workers,
+        materials,
+        materials_after_construction,
+    };
+    (issues, stats)
 }
 
 #[cfg(test)]
 pub fn validate_layout(layout: &Layout) -> BTreeSet<Issue> {
     let identifiers = identifiers_of(layout);
     let defs = defs_of(layout);
-    validate_layout_with(layout, &identifiers, &defs)
+    let (mut issues, _) = analyze_layout(layout, &identifiers, &defs);
+    issues.extend(overlap_issues(layout));
+    issues
 }
 
 #[cfg(test)]
@@ -429,16 +441,15 @@ mod tests {
     }
 
     #[test]
-    fn wrapper_matches_with() {
+    fn wrapper_matches_analyze_layout() {
         let mut layout = Layout::default();
         add(&mut layout, "Academy", 0, 0);
         add(&mut layout, "School", 20, 0);
         let identifiers = identifiers_of(&layout);
         let defs = defs_of(&layout);
-        assert_eq!(
-            validate_layout(&layout),
-            validate_layout_with(&layout, &identifiers, &defs)
-        );
+        let (mut issues, _) = analyze_layout(&layout, &identifiers, &defs);
+        issues.extend(overlap_issues(&layout));
+        assert_eq!(validate_layout(&layout), issues);
     }
 
     #[test]

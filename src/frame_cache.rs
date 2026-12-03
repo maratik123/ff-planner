@@ -1,7 +1,7 @@
 use crate::buildings::Category;
 use crate::placement::Layout;
-use crate::validation::{Issue, defs_of, identifiers_of, validate_layout_with};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use crate::validation::{Issue, analyze_layout, defs_of, identifiers_of, overlap_issues};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Stats {
@@ -23,57 +23,6 @@ pub struct FrameCache {
     stats: Stats,
 }
 
-fn sum_materials(
-    layout: &Layout,
-    defs: &HashMap<&str, &crate::buildings::Building>,
-    pick: fn(&crate::buildings::Building) -> &BTreeMap<String, u32>,
-) -> BTreeMap<String, u32> {
-    let mut totals: BTreeMap<String, u32> = BTreeMap::new();
-    for (_, b) in layout.iter() {
-        if let Some(def) = defs.get(b.building_identifier.as_str()) {
-            for (item, qty) in pick(def) {
-                *totals.entry(item.clone()).or_insert(0) += qty;
-            }
-        }
-    }
-    totals
-}
-
-fn compute_stats(layout: &Layout, defs: &HashMap<&str, &crate::buildings::Building>) -> Stats {
-    let mut by_category: BTreeMap<Category, u32> = BTreeMap::new();
-    let mut total_cells = 0u32;
-    let mut total = 0u32;
-    let mut total_work = 0u32;
-    let mut total_gold_relocate = 0u32;
-    let mut total_builders = 0u32;
-    let mut total_workers = 0u32;
-    for (_, b) in layout.iter() {
-        if let Some(def) = defs.get(b.building_identifier.as_str()) {
-            let dims = b.rotation.dimensions(def.grid);
-            *by_category.entry(def.category).or_insert(0) += 1;
-            total += 1;
-            total_cells += dims.width.get() * dims.height.get();
-            total_work += def.work_required_to_construct;
-            total_gold_relocate += def.gold_required_to_relocate;
-            total_builders += def.max_builders;
-            total_workers += def.max_workers;
-        }
-    }
-    Stats {
-        total,
-        total_cells,
-        by_category,
-        total_work,
-        total_gold_relocate,
-        total_builders,
-        total_workers,
-        materials: sum_materials(layout, defs, |d| &d.materials),
-        materials_after_construction: sum_materials(layout, defs, |d| {
-            &d.materials_after_construction
-        }),
-    }
-}
-
 impl FrameCache {
     pub fn ensure(&mut self, layout: &Layout) {
         if self.layout == *layout {
@@ -82,8 +31,10 @@ impl FrameCache {
         self.layout = layout.clone();
         let identifiers = identifiers_of(layout);
         let defs = defs_of(layout);
-        self.issues = validate_layout_with(layout, &identifiers, &defs);
-        self.stats = compute_stats(layout, &defs);
+        let (mut issues, stats) = analyze_layout(layout, &identifiers, &defs);
+        issues.extend(overlap_issues(layout));
+        self.issues = issues;
+        self.stats = stats;
     }
 
     pub fn issues(&self) -> &BTreeSet<Issue> {
@@ -99,6 +50,7 @@ impl FrameCache {
 mod tests {
     use super::*;
     use crate::placement::{Rotation, TilePos};
+    use crate::validation::validate_layout;
 
     fn layout_with_academy() -> Layout {
         let mut layout = Layout::default();
@@ -127,12 +79,7 @@ mod tests {
         let layout = layout_with_academy();
         let mut cache = FrameCache::default();
         cache.ensure(&layout);
-        let identifiers = identifiers_of(&layout);
-        let defs = defs_of(&layout);
-        assert_eq!(
-            cache.issues(),
-            &validate_layout_with(&layout, &identifiers, &defs)
-        );
+        assert_eq!(cache.issues(), &validate_layout(&layout));
     }
 
     #[test]
