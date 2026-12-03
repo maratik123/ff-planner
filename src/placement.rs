@@ -1,5 +1,5 @@
 use crate::buildings::{Rect, building_def};
-use crate::spatial::{SpatialIndex, torus_cells};
+use crate::spatial::SpatialIndex;
 use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
 use slotmap::{SlotMap, new_key_type};
@@ -251,19 +251,7 @@ impl Layout {
         pos: TilePos,
         dims: Rect,
     ) -> BTreeMap<InstanceId, HashSet<TilePos>> {
-        let candidate_cells = torus_cells(pos, dims);
-        self.spatial
-            .get_collisions(pos, dims)
-            .into_iter()
-            .filter_map(|id| {
-                let building = self.get(id)?;
-                let def = building_def(&building.building_identifier)?;
-                let occupied = torus_cells(building.pos, building.rotation.dimensions(def.grid));
-                let overlap: HashSet<TilePos> =
-                    candidate_cells.intersection(&occupied).copied().collect();
-                Some((id, overlap))
-            })
-            .collect()
+        self.spatial.get_collisions(pos, dims)
     }
 
     pub fn find_at_point(&self, x: i32, y: i32) -> HashSet<InstanceId> {
@@ -280,6 +268,7 @@ mod tests {
     use std::num::NonZeroU32;
 
     use super::*;
+    use crate::spatial::torus_cells;
     use std::assert_matches;
 
     fn candidate_cells(

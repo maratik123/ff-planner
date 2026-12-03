@@ -1,6 +1,6 @@
 use itertools::Itertools as _;
 use rstar::{AABB, RTree, RTreeObject};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroU32;
 use tinyvec::{TinyVec, tiny_vec};
 
@@ -89,6 +89,7 @@ pub(crate) fn torus_cells(pos: TilePos, dims: Rect) -> HashSet<TilePos> {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SpatialIndex {
     tree: RTree<IndexedSlice>,
+    buildings: HashMap<InstanceId, PlacedBuilding>,
 }
 
 impl SpatialIndex {
@@ -100,8 +101,13 @@ impl SpatialIndex {
             .iter()
             .flat_map(|(id, b)| slices_for(*id, b))
             .collect();
+        let meta = buildings
+            .iter()
+            .map(|(id, b)| (*id, (*b).clone()))
+            .collect();
         Self {
             tree: RTree::bulk_load(slices),
+            buildings: meta,
         }
     }
 
@@ -109,16 +115,15 @@ impl SpatialIndex {
         for slice in slices_for(id, building) {
             self.tree.insert(slice);
         }
+        self.buildings.insert(id, building.clone());
     }
 
     pub(crate) fn remove(&mut self, id: InstanceId) {
         let slices: Vec<IndexedSlice> = self.tree.iter().filter(|s| s.id == id).cloned().collect();
-        if slices.is_empty() {
-            return;
-        }
         for slice in slices {
             self.tree.remove(&slice);
         }
+        self.buildings.remove(&id);
     }
 
     pub(crate) fn update(&mut self, id: InstanceId, new: &PlacedBuilding) {
@@ -126,11 +131,26 @@ impl SpatialIndex {
         self.insert(id, new);
     }
 
-    pub(crate) fn get_collisions(&self, pos: TilePos, dims: Rect) -> HashSet<InstanceId> {
-        to_i32_torus_aabbs(pos, dims)
+    pub(crate) fn get_collisions(
+        &self,
+        pos: TilePos,
+        dims: Rect,
+    ) -> BTreeMap<InstanceId, HashSet<TilePos>> {
+        let candidate_cells = torus_cells(pos, dims);
+        let ids: HashSet<InstanceId> = to_i32_torus_aabbs(pos, dims)
             .into_iter()
             .flat_map(|AABBWrapper(aabb)| self.tree.locate_in_envelope_intersecting(aabb))
             .map(|slice| slice.id)
+            .collect();
+        ids.into_iter()
+            .filter_map(|id| {
+                let building = self.buildings.get(&id)?;
+                let def = building_def(&building.building_identifier)?;
+                let occupied = torus_cells(building.pos, building.rotation.dimensions(def.grid));
+                let overlap: HashSet<TilePos> =
+                    candidate_cells.intersection(&occupied).copied().collect();
+                Some((id, overlap))
+            })
             .collect()
     }
 
@@ -406,7 +426,7 @@ mod index_tests {
                     height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
-            HashSet::new()
+            BTreeMap::new()
         );
         // Abutting candidate (touching edge, no cell overlap)
         assert_eq!(
@@ -417,7 +437,7 @@ mod index_tests {
                     height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
-            HashSet::new()
+            BTreeMap::new()
         );
         assert_eq!(
             idx.get_collisions(
@@ -427,7 +447,7 @@ mod index_tests {
                     height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
-            HashSet::new()
+            BTreeMap::new()
         );
     }
 
@@ -455,7 +475,7 @@ mod index_tests {
                     height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
-            HashSet::new()
+            BTreeMap::new()
         );
         // Candidate abutting the tail from the other side (building occupies MIN..MIN+2)
         assert_eq!(
@@ -469,7 +489,7 @@ mod index_tests {
                     height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
-            HashSet::new()
+            BTreeMap::new()
         );
     }
 
@@ -485,7 +505,8 @@ mod index_tests {
                 height: NonZeroU32::new(2).expect("nonzero"),
             },
         );
-        assert_eq!(collisions, HashSet::from([id]));
+        assert_eq!(collisions.len(), 1);
+        assert!(collisions.get(&id).is_some_and(|cells| !cells.is_empty()));
     }
 
     #[test]
@@ -517,7 +538,7 @@ mod index_tests {
                     height: NonZeroU32::new(3).expect("nonzero"),
                 }
             ),
-            HashSet::new()
+            BTreeMap::new()
         );
     }
 
@@ -539,7 +560,7 @@ mod index_tests {
                     height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
-            HashSet::new()
+            BTreeMap::new()
         );
         assert_ne!(
             idx.get_collisions(
@@ -549,7 +570,7 @@ mod index_tests {
                     height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
-            HashSet::new()
+            BTreeMap::new()
         );
     }
 }
