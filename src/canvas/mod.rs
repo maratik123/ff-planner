@@ -13,8 +13,19 @@ pub(crate) use geometry::{DragEntry, DragState};
 
 use geometry::{
     DRAG_THRESHOLD_PX, building_rect, cell_size, drag_delta, hit_building, next_rotation_steps,
-    origin, palette_drop_pos, pending_move, valid_drag,
+    origin, palette_drop_pos, pending_move, should_apply_drag, valid_drag,
 };
+
+const MAX_GRID_LINES: i32 = 200;
+
+fn grid_step(start: i32, end: i32) -> i32 {
+    let count = (end - start + 1).max(1);
+    if count <= MAX_GRID_LINES {
+        1
+    } else {
+        (count + MAX_GRID_LINES - 1) / MAX_GRID_LINES
+    }
+}
 
 impl TemplateApp {
     fn paint_grid(&self, painter: &egui::Painter, rect: egui::Rect) {
@@ -25,14 +36,16 @@ impl TemplateApp {
         let end_gx = geometry::clamp_to_i32(((rect.max.x - o.x) / cell).ceil());
         let end_gy = geometry::clamp_to_i32(((rect.max.y - o.y) / cell).ceil());
         let grid_color = Color32::from_gray(0x33);
-        for gx in start_gx..=end_gx {
+        let step_x = grid_step(start_gx, end_gx);
+        for gx in (start_gx..=end_gx).step_by(step_x as usize) {
             let x = o.x + gx as f32 * cell;
             painter.line_segment(
                 [egui::pos2(x, rect.min.y), egui::pos2(x, rect.max.y)],
                 Stroke::new(1.0, grid_color),
             );
         }
-        for gy in start_gy..=end_gy {
+        let step_y = grid_step(start_gy, end_gy);
+        for gy in (start_gy..=end_gy).step_by(step_y as usize) {
             let y = o.y + gy as f32 * cell;
             painter.line_segment(
                 [egui::pos2(rect.min.x, y), egui::pos2(rect.max.x, y)],
@@ -216,7 +229,14 @@ impl TemplateApp {
         ui.ctx().request_repaint();
         if ui.ctx().input(|i| i.pointer.any_released()) {
             let _payload = egui::DragAndDrop::take_payload::<String>(ui.ctx());
-            self.place_building(&id, place);
+            let ok = self.place_building(&id, place);
+            self.palette_drop_feedback(ok);
+        }
+    }
+
+    fn palette_drop_feedback(&mut self, ok: bool) {
+        if !ok {
+            self.status_message = Some("Cannot place here".to_owned());
         }
     }
 
@@ -363,6 +383,9 @@ impl TemplateApp {
             return;
         };
         let Some(cmd) = pending_move(&self.layout, &mut drag) else {
+            if should_apply_drag(&drag) {
+                self.status_message = Some("Move not allowed".to_owned());
+            }
             return;
         };
         self.history.exec(cmd, &mut self.layout);
@@ -486,5 +509,81 @@ mod tests {
         assert_eq!(app.zoom, zoom_before);
         app.zoom_at_cursor(rect, egui::pos2(50.0, 50.0), f32::NEG_INFINITY);
         assert_eq!(app.zoom, zoom_before);
+    }
+
+    #[test]
+    fn palette_drop_feedback_sets_message_on_failure() {
+        let mut app = TemplateApp::default();
+        app.palette_drop_feedback(false);
+        assert_eq!(app.status_message.as_deref(), Some("Cannot place here"));
+        app.status_message = None;
+        app.palette_drop_feedback(true);
+        assert!(app.status_message.is_none());
+    }
+
+    #[test]
+    fn grid_step_is_one_for_small_range() {
+        assert_eq!(grid_step(0, 10), 1);
+        assert_eq!(grid_step(-5, 5), 1);
+    }
+
+    #[test]
+    fn grid_step_caps_line_count() {
+        let step = grid_step(0, 1000);
+        assert!(step > 1);
+        let lines = (0..=1000).step_by(step as usize).count();
+        assert!(lines <= MAX_GRID_LINES as usize);
+        assert_eq!(grid_step(0, 0), 1);
+    }
+
+    #[test]
+    fn finish_drag_sets_message_on_invalid_drop() {
+        let mut app = TemplateApp::default();
+        app.layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let id = app
+            .layout
+            .add("Academy", TilePos { x: 0, y: 5 }, Rotation::Zero)
+            .expect("add valid");
+        let session = crate::drag_session::DragSession::new(&app.layout, &[id]).expect("session");
+        app.drag = Some(DragState {
+            start_pointer: egui::pos2(0.0, 0.0),
+            entries: vec![DragEntry {
+                instance_id: id,
+                orig_pos: TilePos { x: 0, y: 5 },
+                orig_rotation: Rotation::Zero,
+            }],
+            delta: TilePos { x: 2, y: -3 },
+            rotation: Rotation::Zero,
+            moved: true,
+            session: Some(session),
+        });
+        app.finish_drag();
+        assert_eq!(app.status_message.as_deref(), Some("Move not allowed"));
+    }
+
+    #[test]
+    fn finish_drag_stays_silent_when_not_moved() {
+        let mut app = TemplateApp::default();
+        let id = app
+            .layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let session = crate::drag_session::DragSession::new(&app.layout, &[id]).expect("session");
+        app.drag = Some(DragState {
+            start_pointer: egui::pos2(0.0, 0.0),
+            entries: vec![DragEntry {
+                instance_id: id,
+                orig_pos: TilePos { x: 0, y: 0 },
+                orig_rotation: Rotation::Zero,
+            }],
+            delta: TilePos { x: 0, y: 0 },
+            rotation: Rotation::Zero,
+            moved: false,
+            session: Some(session),
+        });
+        app.finish_drag();
+        assert!(app.status_message.is_none());
     }
 }
