@@ -6,15 +6,27 @@ use crate::validation::IssueKind;
 
 impl TemplateApp {
     pub(crate) fn inspector_panel(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Inspector");
+        ui.set_min_width(ui.available_width());
+        let issues_count = self.frame_cache().issues().len();
+        egui::CollapsingHeader::new(egui::RichText::new("Inspector").size(18.0))
+            .default_open(true)
+            .show(ui, |ui| {
+                self.selected_panel(ui);
+            });
         ui.separator();
-        self.selected_panel(ui);
+        egui::CollapsingHeader::new(
+            egui::RichText::new(format!("Issues ({issues_count})")).size(18.0),
+        )
+        .default_open(true)
+        .show(ui, |ui| {
+            self.issues_panel(ui);
+        });
         ui.separator();
-        ui.heading("Issues");
-        self.issues_panel(ui);
-        ui.separator();
-        ui.heading("Stats");
-        self.stats_panel(ui);
+        egui::CollapsingHeader::new(egui::RichText::new("Stats").size(18.0))
+            .default_open(true)
+            .show(ui, |ui| {
+                self.stats_panel(ui);
+            });
     }
 
     fn single_selected_building(
@@ -116,7 +128,7 @@ impl TemplateApp {
     }
 
     fn issues_panel(&mut self, ui: &mut egui::Ui) {
-        // Clone issues so the ScrollArea closure can borrow self.layout.
+        // Clone issues so the closure can borrow self.layout.
         let issues = self.frame_cache().issues().clone();
         if issues.is_empty() {
             ui.label("No issues.");
@@ -126,32 +138,28 @@ impl TemplateApp {
                 issues.len(),
                 if issues.len() == 1 { "" } else { "s" }
             ));
-            egui::ScrollArea::vertical()
-                .max_height(160.0)
-                .show(ui, |ui| {
-                    for issue in &issues {
-                        let desc = self
-                            .layout
-                            .get(issue.instance_id)
-                            .map(|b| {
-                                format!("{} at ({}, {})", b.building_identifier, b.pos.x, b.pos.y)
-                            })
-                            .unwrap_or_else(|| "unknown".to_owned());
-                        let color = match issue.kind {
-                            IssueKind::Overlap => egui::Color32::from_rgb(0xff, 0, 0),
-                            _ => egui::Color32::from_rgb(0xff, 0xa5, 0x00),
-                        };
-                        ui.colored_label(
-                            color,
-                            format!(
-                                "{}: {} (instance {})",
-                                issue.kind.label(),
-                                issue.detail,
-                                desc
-                            ),
-                        );
-                    }
-                });
+            ui.vertical(|ui| {
+                for issue in &issues {
+                    let desc = self
+                        .layout
+                        .get(issue.instance_id)
+                        .map(|b| format!("{} at ({}, {})", b.building_identifier, b.pos.x, b.pos.y))
+                        .unwrap_or_else(|| "unknown".to_owned());
+                    let color = match issue.kind {
+                        IssueKind::Overlap => egui::Color32::from_rgb(0xff, 0, 0),
+                        _ => egui::Color32::from_rgb(0xff, 0xa5, 0x00),
+                    };
+                    ui.colored_label(
+                        color,
+                        format!(
+                            "{}: {} (instance {})",
+                            issue.kind.label(),
+                            issue.detail,
+                            desc
+                        ),
+                    );
+                }
+            });
         }
     }
 

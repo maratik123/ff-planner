@@ -329,7 +329,11 @@ impl eframe::App for TemplateApp {
         egui::Panel::right("inspector_panel")
             .default_size(260.0)
             .show(ui, |ui| {
-                self.inspector_panel(ui);
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        self.inspector_panel(ui);
+                    });
             });
         egui::Panel::bottom("status_bar")
             .resizable(false)
