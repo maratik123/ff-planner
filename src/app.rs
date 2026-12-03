@@ -228,14 +228,20 @@ impl TemplateApp {
         };
         let app = ron::from_str::<Self>(&value).unwrap_or_else(|err| {
             log::warn!("Failed to decode saved app state: {err}; starting fresh");
-            Self::default()
+            Self {
+                status_message: Some("Saved state could not be loaded; starting fresh".to_owned()),
+                ..Self::default()
+            }
         });
         if app.schema_version > CURRENT_SCHEMA_VERSION {
             log::warn!(
                 "Unsupported schema version {}; starting fresh",
                 app.schema_version
             );
-            return Self::default();
+            return Self {
+                status_message: Some("Saved state could not be loaded; starting fresh".to_owned()),
+                ..Self::default()
+            };
         }
         app
     }
@@ -531,6 +537,13 @@ mod tests {
         assert_eq!(app.zoom, 2.5);
     }
 
+    #[test]
+    fn share_url_returns_hash_for_valid_app() {
+        let app = TemplateApp::default();
+        let url = app.share_url().expect("share_url should succeed");
+        assert!(url.starts_with('#'));
+    }
+
     struct MockStorage(Option<String>);
 
     impl eframe::Storage for MockStorage {
@@ -548,6 +561,10 @@ mod tests {
         let app = TemplateApp::load_from_storage(Some(&storage));
         assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
         assert_eq!(app.layout.len(), 0);
+        assert_eq!(
+            app.status_message.as_deref(),
+            Some("Saved state could not be loaded; starting fresh")
+        );
     }
 
     #[test]
@@ -582,6 +599,10 @@ mod tests {
 
         assert_eq!(loaded.schema_version, CURRENT_SCHEMA_VERSION);
         assert_eq!(loaded.layout.len(), 0);
+        assert_eq!(
+            loaded.status_message.as_deref(),
+            Some("Saved state could not be loaded; starting fresh")
+        );
         let logged = messages.lock().expect("messages lock").clone();
         assert!(
             logged
