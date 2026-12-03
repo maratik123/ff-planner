@@ -119,9 +119,14 @@ impl SpatialIndex {
     }
 
     pub(crate) fn remove(&mut self, id: InstanceId) {
-        let slices: Vec<IndexedSlice> = self.tree.iter().filter(|s| s.id == id).cloned().collect();
-        for slice in slices {
-            self.tree.remove(&slice);
+        let slices: Vec<(InstanceId, AABB<[i32; 2]>)> = self
+            .tree
+            .iter()
+            .filter(|s| s.id == id)
+            .map(|s| (s.id, s.envelope))
+            .collect();
+        for (id, envelope) in slices {
+            self.tree.remove(&IndexedSlice { id, envelope });
         }
         self.buildings.remove(&id);
     }
