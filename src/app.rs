@@ -129,6 +129,20 @@ impl TemplateApp {
         Ok(format!("#{hash}"))
     }
 
+    fn reset_shared_state(&mut self) {
+        self.history = LayoutHistory::default();
+        self.drag = None;
+        self.frame_cache = FrameCache::default();
+        self.palette_cache = None;
+        self.import_bind = Bind::new(false);
+        self.export_bind = Bind::new(false);
+        self.status_message = None;
+        self.share_url_dialog_open = false;
+        self.share_url_input.clear();
+        self.share_url_focus_pending = false;
+        self.shortcuts_dialog_open = false;
+    }
+
     fn new_document(&mut self) {
         let fresh = Self::default();
         self.schema_version = fresh.schema_version;
@@ -141,14 +155,8 @@ impl TemplateApp {
         self.palette_expanded = fresh.palette_expanded;
         self.pan = fresh.pan;
         self.zoom = fresh.zoom;
-        self.history = fresh.history;
-        self.drag = fresh.drag;
-        self.frame_cache = fresh.frame_cache;
+        self.reset_shared_state();
         self.status_message = Some("New plan".to_owned());
-        self.share_url_dialog_open = false;
-        self.share_url_input.clear();
-        self.share_url_focus_pending = false;
-        self.shortcuts_dialog_open = false;
     }
 
     fn apply_imported(&mut self, imported: Self) {
@@ -162,9 +170,7 @@ impl TemplateApp {
         self.palette_expanded = imported.palette_expanded;
         self.pan = imported.pan;
         self.zoom = imported.zoom;
-        self.history = LayoutHistory::default();
-        self.drag = None;
-        self.frame_cache = FrameCache::default();
+        self.reset_shared_state();
         self.status_message = Some("Plan imported".to_owned());
     }
 
@@ -185,23 +191,31 @@ impl TemplateApp {
         }
     }
 
+    fn handle_bind_result(
+        &mut self,
+        result: Result<Option<String>, String>,
+        err_prefix: &str,
+        on_ok: impl FnOnce(&mut Self, &str),
+    ) {
+        match result {
+            Ok(Some(value)) => on_ok(self, &value),
+            Ok(None) => {}
+            Err(err) => self.status_message = Some(format!("{err_prefix}: {err}")),
+        }
+    }
+
     fn handle_binds(&mut self) {
         if let Some(result) = self.import_bind.take() {
-            match result {
-                Ok(Some(text)) => match self.apply_import(&text) {
-                    Ok(()) => {}
-                    Err(err) => self.status_message = Some(format!("Import failed: {err}")),
-                },
-                Ok(None) => {}
-                Err(err) => self.status_message = Some(format!("Import failed: {err}")),
-            }
+            self.handle_bind_result(result, "Import failed", |app, text| {
+                if let Err(err) = app.apply_import(text) {
+                    app.status_message = Some(format!("Import failed: {err}"));
+                }
+            });
         }
         if let Some(result) = self.export_bind.take() {
-            match result {
-                Ok(Some(name)) => self.status_message = Some(format!("Exported to {name}")),
-                Ok(None) => {}
-                Err(err) => self.status_message = Some(format!("Export failed: {err}")),
-            }
+            self.handle_bind_result(result, "Export failed", |app, name| {
+                app.status_message = Some(format!("Exported to {name}"));
+            });
         }
     }
 
@@ -409,6 +423,14 @@ mod tests {
         app.pan = Vec2::new(10.0, 20.0);
         app.zoom = 2.5;
         app.status_message = Some("stale".to_owned());
+        app.palette_cache = Some((
+            crate::panels::palette::filter::PaletteFilter::default(),
+            vec![],
+        ));
+        app.import_bind
+            .request(async { Ok::<Option<String>, String>(Some("x".to_owned())) });
+        app.export_bind
+            .request(async { Ok::<Option<String>, String>(Some("y".to_owned())) });
 
         app.new_document();
 
@@ -417,6 +439,43 @@ mod tests {
         assert_eq!(app.pan, Vec2::ZERO);
         assert_eq!(app.zoom, 1.0);
         assert_eq!(app.status_message.as_deref(), Some("New plan"));
+        assert!(app.palette_cache.is_none());
+        assert!(app.import_bind.take().is_none());
+        assert!(app.export_bind.take().is_none());
+    }
+
+    #[test]
+    fn apply_imported_resets_binds_and_cache() {
+        let mut app = TemplateApp::default();
+        app.layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        app.palette_cache = Some((
+            crate::panels::palette::filter::PaletteFilter::default(),
+            vec![],
+        ));
+        app.import_bind
+            .request(async { Ok::<Option<String>, String>(Some("x".to_owned())) });
+        let hash = crate::transfer::encode_url_hash(&app).expect("encode");
+
+        let mut imported = TemplateApp::default();
+        imported.import_share_url(&hash);
+
+        let mut target = TemplateApp {
+            palette_cache: Some((
+                crate::panels::palette::filter::PaletteFilter::default(),
+                vec![],
+            )),
+            ..TemplateApp::default()
+        };
+        target
+            .import_bind
+            .request(async { Ok::<Option<String>, String>(Some("x".to_owned())) });
+        target.apply_imported(imported);
+
+        assert!(target.palette_cache.is_none());
+        assert!(target.import_bind.take().is_none());
+        assert_eq!(target.status_message.as_deref(), Some("Plan imported"));
     }
 
     #[test]
