@@ -3,10 +3,14 @@ use crate::placement::{InstanceId, Layout, PlacedBuilding, Rotation, TilePos};
 /// A single undoable layout action with its inverse.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
+    /// `id` is `None` until `exec`/`apply` assigns a fresh id (`layout.add`
+    /// always creates a new instance); an incoming `Some(id)` is ignored.
     Add {
         placed: PlacedBuilding,
         id: Option<InstanceId>,
     },
+    /// `placed` is only used by `revert` (to restore the building); `apply`
+    /// removes purely by `id` and ignores it.
     Remove {
         placed: PlacedBuilding,
         id: InstanceId,
@@ -690,6 +694,57 @@ mod tests {
         assert_matches!(h.redo(&mut layout), Some(_));
         assert_eq!(layout.get(id_a).expect("a").rotation, Rotation::R90);
         assert_eq!(layout.get(id_b).expect("b").rotation, Rotation::R90);
+    }
+
+    #[test]
+    fn exec_add_with_some_id_overwrites_with_fresh_id() {
+        let mut layout = Layout::default();
+        let stale_id = layout
+            .add("Academy", TilePos { x: 100, y: 100 }, Rotation::Zero)
+            .expect("stale");
+        let mut h = LayoutHistory::default();
+        let placed = PlacedBuilding {
+            building_identifier: "Academy".to_owned(),
+            pos: TilePos { x: 0, y: 0 },
+            rotation: Rotation::Zero,
+        };
+        let new_id = h
+            .exec(
+                Command::Add {
+                    placed,
+                    id: Some(stale_id),
+                },
+                &mut layout,
+            )
+            .expect("add");
+        assert_ne!(new_id, stale_id);
+        assert_eq!(layout.len(), 2);
+        assert_matches!(layout.get(new_id), Some(_));
+        assert_matches!(layout.get(stale_id), Some(_));
+    }
+
+    #[test]
+    fn remove_apply_ignores_placed_payload() {
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        let mut stale_placed = layout.get(id).cloned().expect("placed");
+        stale_placed.pos = TilePos { x: 50, y: 50 };
+        let mut h = LayoutHistory::default();
+        h.exec(
+            Command::Remove {
+                placed: stale_placed,
+                id,
+            },
+            &mut layout,
+        );
+        assert_matches!(layout.get(id), None);
+        // Apply (redo) must remove by id, not by placed payload.
+        assert_matches!(h.undo(&mut layout), Some(_));
+        let new_id = layout.iter().next().expect("one building").0;
+        assert_matches!(h.redo(&mut layout), Some(_));
+        assert_matches!(layout.get(new_id), None);
     }
 }
 
