@@ -5,7 +5,13 @@ mod loading_error;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn load_icon() -> Option<egui::IconData> {
-    eframe::icon_data::from_png_bytes(&include_bytes!("../assets/favicon-512x512.png")[..]).ok()
+    eframe::icon_data::from_png_bytes(
+        &include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/favicon-512x512.png"
+        ))[..],
+    )
+    .ok()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
