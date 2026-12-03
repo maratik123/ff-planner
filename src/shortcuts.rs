@@ -1,6 +1,7 @@
 //! Keyboard shortcut handling.
 
 use crate::app::TemplateApp;
+use crate::canvas::next_rotation_steps;
 use crate::placement::TilePos;
 use crate::selection;
 
@@ -23,11 +24,8 @@ impl TemplateApp {
             self.selected.clear();
             return;
         }
-        if mods.command && z && mods.shift {
-            self.redo();
-        } else if mods.command && (z || y) {
-            self.undo();
-        } else if mods.command && a && !text_focused && self.drag.is_none() {
+        self.handle_undo_redo(text_focused, mods, z, y);
+        if mods.command && a && !text_focused && self.drag.is_none() {
             self.selected = self.layout.iter().map(|(id, _)| id).collect();
         } else if (delete || backspace)
             && self.drag.is_none()
@@ -55,5 +53,161 @@ impl TemplateApp {
                 self.history.exec(cmd, &mut self.layout);
             }
         }
+        self.handle_rotation(ui);
+    }
+
+    /// Undo/redo; suppressed while a text field has focus.
+    pub(crate) fn handle_undo_redo(
+        &mut self,
+        text_focused: bool,
+        mods: egui::Modifiers,
+        z: bool,
+        y: bool,
+    ) {
+        if mods.command && z && mods.shift && !text_focused {
+            self.redo();
+        } else if mods.command && (z || y) && !text_focused {
+            self.undo();
+        }
+    }
+
+    /// R / Shift+R: rotate the in-progress drag, or the selection.
+    pub(crate) fn handle_rotation(&mut self, ui: &egui::Ui) {
+        let r = ui.input(|i| i.key_pressed(egui::Key::R));
+        if !r {
+            return;
+        }
+        let shift = ui.input(|i| i.modifiers.shift);
+        self.apply_rotation(shift);
+        ui.ctx().request_repaint();
+    }
+
+    /// Pure rotation step used by `handle_rotation`; testable without a Ui.
+    pub(crate) fn apply_rotation(&mut self, shift: bool) {
+        if let Some(drag) = self.drag.as_mut() {
+            drag.rotation = next_rotation_steps(drag.rotation, shift);
+        } else {
+            self.rotate_selected();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::canvas::{DragEntry, DragState};
+    use crate::placement::{InstanceId, Rotation, TilePos};
+
+    fn drag_with(id: InstanceId) -> DragState {
+        DragState {
+            start_pointer: egui::pos2(0.0, 0.0),
+            entries: vec![DragEntry {
+                instance_id: id,
+                orig_pos: TilePos { x: 0, y: 0 },
+                orig_rotation: Rotation::Zero,
+            }],
+            delta: TilePos { x: 0, y: 0 },
+            rotation: Rotation::Zero,
+            moved: false,
+            session: None,
+        }
+    }
+
+    fn app_with_history_add() -> TemplateApp {
+        let mut app = TemplateApp::default();
+        let cmd = crate::history::Command::Add {
+            placed: crate::placement::PlacedBuilding {
+                building_identifier: "Academy".to_owned(),
+                pos: TilePos { x: 0, y: 0 },
+                rotation: Rotation::Zero,
+            },
+            id: None,
+        };
+        app.history.exec(cmd, &mut app.layout).expect("add");
+        app
+    }
+
+    #[test]
+    fn undo_suppressed_when_text_focused() {
+        let mut app = app_with_history_add();
+        let before = app.layout.iter().count();
+        app.handle_undo_redo(
+            true,
+            egui::Modifiers {
+                command: true,
+                ..Default::default()
+            },
+            true,
+            false,
+        );
+        assert_eq!(app.layout.iter().count(), before);
+    }
+
+    #[test]
+    fn undo_runs_when_not_text_focused() {
+        let mut app = app_with_history_add();
+        let before = app.layout.iter().count();
+        app.handle_undo_redo(
+            false,
+            egui::Modifiers {
+                command: true,
+                ..Default::default()
+            },
+            true,
+            false,
+        );
+        assert_eq!(app.layout.iter().count(), before - 1);
+    }
+
+    #[test]
+    fn redo_suppressed_when_text_focused() {
+        let mut app = app_with_history_add();
+        app.handle_undo_redo(
+            false,
+            egui::Modifiers {
+                command: true,
+                ..Default::default()
+            },
+            true,
+            false,
+        );
+        app.handle_undo_redo(
+            true,
+            egui::Modifiers {
+                command: true,
+                shift: true,
+                ..Default::default()
+            },
+            true,
+            false,
+        );
+        assert_eq!(app.layout.iter().count(), 0);
+    }
+
+    #[test]
+    fn rotation_step_rotates_drag() {
+        let mut app = TemplateApp::default();
+        let id = app
+            .layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        app.drag = Some(drag_with(id));
+        app.apply_rotation(false);
+        assert_eq!(app.drag.as_ref().expect("drag").rotation, Rotation::R90);
+        app.apply_rotation(true);
+        assert_eq!(app.drag.as_ref().expect("drag").rotation, Rotation::Zero);
+    }
+
+    #[test]
+    fn rotation_step_without_drag_rotates_selection() {
+        let mut app = TemplateApp::default();
+        let id = app
+            .layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        app.selected.push(id);
+        app.apply_rotation(false);
+        let b = app.layout.get(id).expect("building present");
+        assert_eq!(b.rotation, Rotation::R90);
     }
 }

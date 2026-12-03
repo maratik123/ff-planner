@@ -9,11 +9,11 @@ use crate::panels::category_color;
 use crate::placement::{InstanceId, PlacedBuilding, Rotation, TilePos};
 use crate::selection::Selection;
 
-pub(crate) use geometry::{DragEntry, DragState};
+pub(crate) use geometry::{DragEntry, DragState, next_rotation_steps};
 
 use geometry::{
-    DRAG_THRESHOLD_PX, building_rect, cell_size, drag_delta, hit_building, next_rotation_steps,
-    origin, palette_drop_pos, pending_move, should_apply_drag, valid_drag,
+    DRAG_THRESHOLD_PX, building_rect, cell_size, drag_delta, hit_building, origin,
+    palette_drop_pos, pending_move, should_apply_drag, valid_drag,
 };
 
 const MAX_GRID_LINES: i32 = 200;
@@ -256,7 +256,7 @@ impl TemplateApp {
         self.pan = Vec2::new(new_o_x - rect.min.x, new_o_y - rect.min.y);
     }
 
-    fn rotate_selected(&mut self) {
+    pub(crate) fn rotate_selected(&mut self) {
         if self.selected.is_empty() {
             return;
         }
@@ -393,20 +393,6 @@ impl TemplateApp {
         crate::selection::prune_selection(&self.layout, &mut self.selected);
     }
 
-    fn handle_drag_rotation(&mut self, ui: &egui::Ui) {
-        let r = ui.input(|i| i.key_pressed(egui::Key::R));
-        if !r {
-            return;
-        }
-        let shift = ui.input(|i| i.modifiers.shift);
-        if let Some(drag) = self.drag.as_mut() {
-            drag.rotation = next_rotation_steps(drag.rotation, shift);
-            ui.ctx().request_repaint();
-        } else {
-            self.rotate_selected();
-        }
-    }
-
     fn paint_hover_tooltip(&self, ui: &egui::Ui, response: &egui::Response, rect: egui::Rect) {
         if !response.hovered() {
             return;
@@ -489,8 +475,6 @@ impl TemplateApp {
         }
 
         self.paint_hover_tooltip(ui, &response, rect);
-
-        self.handle_drag_rotation(ui);
     }
 }
 
