@@ -8,7 +8,6 @@ use filter::{PaletteFilter, PaletteSort};
 impl TemplateApp {
     pub(crate) fn palette_panel(&mut self, ui: &mut egui::Ui) {
         ui.heading("Palette");
-        ui.separator();
 
         ui.horizontal(|ui| {
             ui.label("Search:");
@@ -54,6 +53,7 @@ impl TemplateApp {
                     }
                 });
         });
+        ui.separator();
 
         let Self {
             palette_search,
@@ -78,30 +78,33 @@ impl TemplateApp {
         }
         let groups = &palette_cache.as_ref().expect("cache just set").1;
 
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            for (cat, entries) in groups {
-                let open = palette_expanded.contains(cat);
-                let header_resp = ui
-                    .horizontal(|ui| {
-                        let resp = ui.button(if open { "▾" } else { "▸" });
-                        ui.label(format!("{cat:?} ({})", entries.len()));
-                        resp
-                    })
-                    .inner;
-                if header_resp.clicked() {
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                for (cat, entries) in groups {
+                    let open = palette_expanded.contains(cat);
+                    let header_resp = ui
+                        .horizontal(|ui| {
+                            let resp = ui.button(if open { "▾" } else { "▸" });
+                            ui.label(format!("{cat:?} ({})", entries.len()));
+                            resp
+                        })
+                        .inner;
+                    if header_resp.clicked() {
+                        if open {
+                            palette_expanded.remove(cat);
+                        } else {
+                            palette_expanded.insert(*cat);
+                        }
+                    }
                     if open {
-                        palette_expanded.remove(cat);
-                    } else {
-                        palette_expanded.insert(*cat);
+                        for (id, building) in entries {
+                            palette_row(ui, palette_selection, selected, id, building);
+                        }
                     }
                 }
-                if open {
-                    for (id, building) in entries {
-                        palette_row(ui, palette_selection, selected, id, building);
-                    }
-                }
-            }
-        });
+            });
     }
 }
 
