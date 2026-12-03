@@ -195,7 +195,11 @@ const _: () = assert!(
 impl TemplateApp {
     /// Lift a loaded save up to the current schema version. Returns true if any migration ran.
     pub(crate) fn migrate(&mut self) -> bool {
-        if self.schema_version >= CURRENT_SCHEMA_VERSION {
+        if self.schema_version > CURRENT_SCHEMA_VERSION {
+            self.schema_version = CURRENT_SCHEMA_VERSION;
+            return false;
+        }
+        if self.schema_version == CURRENT_SCHEMA_VERSION {
             return false;
         }
         while self.schema_version < CURRENT_SCHEMA_VERSION {

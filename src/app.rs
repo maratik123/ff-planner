@@ -226,10 +226,18 @@ impl TemplateApp {
         let Some(value) = storage.get_string(eframe::APP_KEY) else {
             return Self::default();
         };
-        ron::from_str::<Self>(&value).unwrap_or_else(|err| {
+        let app = ron::from_str::<Self>(&value).unwrap_or_else(|err| {
             log::warn!("Failed to decode saved app state: {err}; starting fresh");
             Self::default()
-        })
+        });
+        if app.schema_version > CURRENT_SCHEMA_VERSION {
+            log::warn!(
+                "Unsupported schema version {}; starting fresh",
+                app.schema_version
+            );
+            return Self::default();
+        }
+        app
     }
 
     pub(crate) fn undo(&mut self) {
@@ -557,6 +565,38 @@ mod tests {
                 .any(|m| m.contains("Failed to decode saved app state")),
             "expected a warning about the corrupt save, got: {logged:?}"
         );
+    }
+
+    #[test]
+    fn future_schema_version_falls_back_to_default() {
+        let messages = crate::test_logging::capture();
+        crate::test_logging::reset();
+
+        let app = TemplateApp {
+            schema_version: CURRENT_SCHEMA_VERSION + 1,
+            ..Default::default()
+        };
+        let value = ron::to_string(&app).expect("serialize");
+        let storage = MockStorage(Some(value));
+        let loaded = TemplateApp::load_from_storage(Some(&storage));
+
+        assert_eq!(loaded.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(loaded.layout.len(), 0);
+        let logged = messages.lock().expect("messages lock").clone();
+        assert!(
+            logged
+                .iter()
+                .any(|m| m.contains("Unsupported schema version")),
+            "expected a warning about the unsupported schema version, got: {logged:?}"
+        );
+    }
+
+    #[test]
+    fn migrate_does_not_panic_on_future_schema_version() {
+        let json = r#"{"schema_version":99,"zoom":1.5}"#;
+        let mut app: TemplateApp = serde_json::from_str(json).expect("parse save");
+        assert!(!app.migrate());
+        assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
     }
 
     #[test]
