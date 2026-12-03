@@ -18,6 +18,26 @@ use geometry::{
 
 const MAX_GRID_LINES: i32 = 200;
 
+/// Union of (category, strong) highlight flags from all selected buildings.
+fn highlights_for(
+    selected: &Selection,
+    layout: &crate::placement::Layout,
+) -> Vec<(crate::buildings::Category, bool)> {
+    let mut highlights: Vec<(crate::buildings::Category, bool)> = Vec::new();
+    for id in selected {
+        let Some(b) = layout.get(*id) else { continue };
+        let Some(def) = building_def(&b.building_identifier) else {
+            continue;
+        };
+        if let Some(existing) = highlights.iter_mut().find(|(cat, _)| *cat == def.category) {
+            existing.1 |= def.highlight_similar_buildings_on_select;
+        } else {
+            highlights.push((def.category, def.highlight_similar_buildings_on_select));
+        }
+    }
+    highlights
+}
+
 fn grid_step(start: i32, end: i32) -> i32 {
     let count = (end - start + 1).max(1);
     if count <= MAX_GRID_LINES {
@@ -55,16 +75,12 @@ impl TemplateApp {
     }
 
     fn paint_buildings(&self, painter: &egui::Painter, rect: egui::Rect) {
-        let highlight = self.selected.iter().find_map(|&id| {
-            let b = self.layout.get(id)?;
-            let def = building_def(&b.building_identifier)?;
-            Some((def.category, def.highlight_similar_buildings_on_select))
-        });
+        let highlights = highlights_for(&self.selected, &self.layout);
         for (id, b) in self.layout.iter() {
             let Some(def) = building_def(&b.building_identifier) else {
                 continue;
             };
-            self.paint_one_building(painter, rect, id, b, def, highlight);
+            self.paint_one_building(painter, rect, id, b, def, &highlights);
         }
     }
 
@@ -75,7 +91,7 @@ impl TemplateApp {
         id: InstanceId,
         b: &PlacedBuilding,
         def: &crate::buildings::Building,
-        highlight: Option<(crate::buildings::Category, bool)>,
+        highlights: &[(crate::buildings::Category, bool)],
     ) {
         let dims = b.rotation.dimensions(def.grid);
         let br = building_rect(rect, self.pan, self.zoom, b, dims);
@@ -88,11 +104,11 @@ impl TemplateApp {
             color = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0x55);
         }
         let selected = self.selected.contains(&id);
-        if let Some((cat, strong)) = highlight
+        let highlight = highlights.iter().find(|(cat, _)| *cat == def.category);
+        if let Some((_, strong)) = highlight
             && !selected
-            && def.category == cat
         {
-            let stroke = if strong {
+            let stroke = if *strong {
                 Color32::from_rgb(0xff, 0xd0, 0x40)
             } else {
                 Color32::from_rgb(0x8a, 0x78, 0x30)
@@ -150,7 +166,11 @@ impl TemplateApp {
             Color32::from_rgb(0xe0, 0x40, 0x40)
         };
         for e in &drag.entries {
-            let Some((pos, dims)) = drag.target_pos_for(e) else {
+            let Some((pos, dims)) = drag
+                .session
+                .as_ref()
+                .and_then(|s| s.target_pos_for(e.instance_id, drag.rotation, drag.delta))
+            else {
                 continue;
             };
             let p = geometry::grid_to_screen(rect, pan, zoom, pos);
@@ -434,8 +454,10 @@ impl TemplateApp {
         self.handle_palette_drag(ui, &painter, rect);
 
         let wheel = response.ctx.input(|i| i.smooth_scroll_delta.y);
-        if wheel != 0.0 && response.hovered() {
-            let cursor = response.hover_pos().unwrap_or_else(|| rect.center());
+        if wheel != 0.0
+            && response.hovered()
+            && let Some(cursor) = response.hover_pos()
+        {
             self.zoom_at_cursor(rect, cursor, wheel);
             ui.ctx().request_repaint();
         }
@@ -509,6 +531,53 @@ mod tests {
     fn grid_step_is_one_for_small_range() {
         assert_eq!(grid_step(0, 10), 1);
         assert_eq!(grid_step(-5, 5), 1);
+    }
+
+    #[test]
+    fn grid_step_handles_negative_range() {
+        assert_eq!(grid_step(-5, 5), 1);
+        let step = grid_step(-100, 100);
+        assert!(step > 1);
+        let lines = (-100..=100).step_by(step as usize).count();
+        assert!(lines <= MAX_GRID_LINES as usize);
+    }
+
+    #[test]
+    fn highlights_for_unions_categories_across_selection() {
+        let mut layout = crate::placement::Layout::default();
+        let academy = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let graveyard = layout
+            .add("Graveyard", TilePos { x: 10, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let mut sel = Selection::new();
+        sel.push(academy);
+        sel.push(graveyard);
+        let highlights = highlights_for(&sel, &layout);
+        assert_eq!(
+            highlights,
+            vec![(crate::buildings::Category::AmenitiesAndServices, true)]
+        );
+    }
+
+    #[test]
+    fn highlights_for_weak_when_all_selected_weak() {
+        let mut layout = crate::placement::Layout::default();
+        let graveyard = layout
+            .add("Graveyard", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let guildhall = layout
+            .add("GuildHall", TilePos { x: 10, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let mut sel = Selection::new();
+        sel.push(graveyard);
+        sel.push(guildhall);
+        let highlights = highlights_for(&sel, &layout);
+        assert_eq!(
+            highlights,
+            vec![(crate::buildings::Category::AmenitiesAndServices, false)]
+        );
     }
 
     #[test]

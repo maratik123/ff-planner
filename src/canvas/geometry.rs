@@ -89,18 +89,6 @@ pub(crate) struct DragState {
     pub(crate) session: Option<DragSession>,
 }
 
-impl DragState {
-    pub(crate) fn current_rotation(&self, entry: &DragEntry) -> Rotation {
-        entry.orig_rotation + self.rotation
-    }
-
-    /// Target (pos, dims) for an entry via the cached session, if present.
-    pub(crate) fn target_pos_for(&self, entry: &DragEntry) -> Option<(TilePos, Rect)> {
-        let session = self.session.as_ref()?;
-        session.target_pos_for(entry.instance_id, self.rotation, self.delta)
-    }
-}
-
 /// Top-left grid pos for a building of `dims` centered under `pointer`.
 pub(crate) fn palette_drop_pos(
     rect: egui::Rect,
@@ -163,7 +151,7 @@ pub(crate) fn pending_move(layout: &Layout, drag: &mut DragState) -> Option<Comm
     for e in &drag.entries {
         layout.get(e.instance_id)?;
         let (to, _) = session.target_pos_for(e.instance_id, drag.rotation, drag.delta)?;
-        let to_rot = drag.current_rotation(e);
+        let to_rot = e.orig_rotation + drag.rotation;
         if to != e.orig_pos || to_rot != e.orig_rotation {
             cmds.push(Command::Move {
                 instance_id: e.instance_id,
@@ -194,13 +182,11 @@ pub(crate) fn hit_building(
         return None;
     }
     // Preserve topmost (last-in-layout-order) semantics by scanning in reverse.
-    let mut topmost = None;
-    for (id, _) in layout.iter() {
-        if ids.contains(&id) {
-            topmost = Some(id);
-        }
-    }
-    topmost
+    layout
+        .iter()
+        .filter(|(id, _)| ids.contains(id))
+        .map(|(id, _)| id)
+        .last()
 }
 
 #[cfg(test)]
@@ -417,7 +403,12 @@ mod tests {
             .expect("add valid");
         let mut d = drag_with(&layout, vec![entry(id, 0, 0)]);
         d.delta = TilePos { x: 1, y: -1 };
-        let (pos, _) = d.target_pos_for(&d.entries[0]).expect("target");
+        let (pos, _) = d
+            .session
+            .as_ref()
+            .expect("session")
+            .target_pos_for(d.entries[0].instance_id, d.rotation, d.delta)
+            .expect("target");
         assert_eq!(pos, TilePos { x: 1, y: -1 });
     }
 }
