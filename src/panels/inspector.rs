@@ -1,4 +1,4 @@
-use super::category_color;
+use super::{category_color, issue_count_label, render_section_header};
 use crate::app::TemplateApp;
 use crate::buildings::building_def;
 use crate::history::Command;
@@ -8,25 +8,13 @@ impl TemplateApp {
     pub(crate) fn inspector_panel(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(ui.available_width());
         let issues_count = self.frame_cache().issues().len();
-        egui::CollapsingHeader::new(egui::RichText::new("Inspector").size(18.0))
-            .default_open(true)
-            .show(ui, |ui| {
-                self.selected_panel(ui);
-            });
+        render_section_header(ui, "Inspector", |ui| self.selected_panel(ui));
         ui.separator();
-        egui::CollapsingHeader::new(
-            egui::RichText::new(format!("Issues ({issues_count})")).size(18.0),
-        )
-        .default_open(true)
-        .show(ui, |ui| {
+        render_section_header(ui, &format!("Issues ({issues_count})"), |ui| {
             self.issues_panel(ui);
         });
         ui.separator();
-        egui::CollapsingHeader::new(egui::RichText::new("Stats").size(18.0))
-            .default_open(true)
-            .show(ui, |ui| {
-                self.stats_panel(ui);
-            });
+        render_section_header(ui, "Stats", |ui| self.stats_panel(ui));
     }
 
     fn single_selected_building(
@@ -127,37 +115,42 @@ impl TemplateApp {
         }
     }
 
-    fn issues_panel(&mut self, ui: &mut egui::Ui) {
-        // Clone issues so the closure can borrow self.layout.
+    fn issue_rows(&mut self) -> Vec<(String, egui::Color32)> {
         let issues = self.frame_cache().issues().clone();
-        if issues.is_empty() {
+        issues
+            .iter()
+            .map(|issue| {
+                let desc = self
+                    .layout
+                    .get(issue.instance_id)
+                    .map(|b| format!("{} at ({}, {})", b.building_identifier, b.pos.x, b.pos.y))
+                    .unwrap_or_else(|| "unknown".to_owned());
+                let color = match issue.kind {
+                    IssueKind::Overlap => egui::Color32::from_rgb(0xff, 0, 0),
+                    _ => egui::Color32::from_rgb(0xff, 0xa5, 0x00),
+                };
+                (
+                    format!(
+                        "{}: {} (instance {})",
+                        issue.kind.label(),
+                        issue.detail,
+                        desc
+                    ),
+                    color,
+                )
+            })
+            .collect()
+    }
+
+    fn issues_panel(&mut self, ui: &mut egui::Ui) {
+        let rows = self.issue_rows();
+        if rows.is_empty() {
             ui.label("No issues.");
         } else {
-            ui.label(format!(
-                "{} issue{}",
-                issues.len(),
-                if issues.len() == 1 { "" } else { "s" }
-            ));
+            ui.label(issue_count_label(rows.len(), "issue"));
             ui.vertical(|ui| {
-                for issue in &issues {
-                    let desc = self
-                        .layout
-                        .get(issue.instance_id)
-                        .map(|b| format!("{} at ({}, {})", b.building_identifier, b.pos.x, b.pos.y))
-                        .unwrap_or_else(|| "unknown".to_owned());
-                    let color = match issue.kind {
-                        IssueKind::Overlap => egui::Color32::from_rgb(0xff, 0, 0),
-                        _ => egui::Color32::from_rgb(0xff, 0xa5, 0x00),
-                    };
-                    ui.colored_label(
-                        color,
-                        format!(
-                            "{}: {} (instance {})",
-                            issue.kind.label(),
-                            issue.detail,
-                            desc
-                        ),
-                    );
+                for (text, color) in &rows {
+                    ui.colored_label(*color, text);
                 }
             });
         }
@@ -249,5 +242,26 @@ mod tests {
     fn single_selected_building_none_when_empty() {
         let app = TemplateApp::default();
         assert_matches!(app.single_selected_building(), None);
+    }
+
+    #[test]
+    fn issue_rows_empty_when_no_issues() {
+        let mut app = TemplateApp::default();
+        assert_eq!(app.issue_rows().len(), 0);
+    }
+
+    #[test]
+    fn issue_rows_contains_issue_text_and_color() {
+        let mut app = TemplateApp::default();
+        // School requires TownCenter_Tier2 (not placed): one WithoutPrerequisite issue.
+        app.layout
+            .add("School", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let rows = app.issue_rows();
+        assert_eq!(rows.len(), 1);
+        let (text, color) = &rows[0];
+        assert!(text.contains("School"));
+        assert!(text.contains("TownCenter_Tier2"));
+        assert_eq!(*color, egui::Color32::from_rgb(0xff, 0xa5, 0x00));
     }
 }

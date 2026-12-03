@@ -18,3 +18,41 @@ pub(crate) fn category_color(category: Category) -> Color32 {
         Category::Shelter => Color32::from_rgb(0x70, 0xc0, 0xb0),
     }
 }
+
+pub(crate) fn issue_count_label(n: usize, noun: &str) -> String {
+    format!("{} {}{}", n, noun, if n == 1 { "" } else { "s" })
+}
+
+pub(crate) fn render_section_header(
+    ui: &mut egui::Ui,
+    title: &str,
+    body: impl FnOnce(&mut egui::Ui),
+) {
+    egui::CollapsingHeader::new(egui::RichText::new(title).size(18.0))
+        .default_open(true)
+        .show(ui, body);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::issue_count_label;
+
+    #[test]
+    fn issue_count_label_singular() {
+        assert_eq!(issue_count_label(1, "issue"), "1 issue");
+        assert_eq!(
+            issue_count_label(1, "validation issue"),
+            "1 validation issue"
+        );
+    }
+
+    #[test]
+    fn issue_count_label_plural() {
+        assert_eq!(issue_count_label(0, "issue"), "0 issues");
+        assert_eq!(issue_count_label(2, "issue"), "2 issues");
+        assert_eq!(
+            issue_count_label(2, "validation issue"),
+            "2 validation issues"
+        );
+    }
+}

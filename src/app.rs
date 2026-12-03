@@ -256,11 +256,7 @@ impl TemplateApp {
             } else {
                 ui.colored_label(
                     egui::Color32::from_rgb(0xff, 0xa5, 0x00),
-                    format!(
-                        "{} validation issue{}",
-                        issue_count,
-                        if issue_count == 1 { "" } else { "s" }
-                    ),
+                    crate::panels::issue_count_label(issue_count, "validation issue"),
                 );
             }
             if let Some(msg) = &self.status_message {
