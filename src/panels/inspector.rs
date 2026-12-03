@@ -108,7 +108,7 @@ impl TemplateApp {
                     }
                 }
                 ui.separator();
-                let remove_resp = ui.button("Remove").on_hover_text("Remove this building");
+                let remove_resp = ui.button("Delete").on_hover_text("Delete this building");
                 if remove_resp.clicked() {
                     self.history.exec(
                         Command::Remove {
