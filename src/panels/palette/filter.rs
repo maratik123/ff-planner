@@ -57,8 +57,11 @@ impl PaletteFilter {
     }
 }
 
-fn size_key(b: &Building) -> (u32, u32) {
-    (b.grid.width.get() * b.grid.height.get(), b.grid.width.get())
+fn size_key(b: &Building) -> (u64, u32) {
+    (
+        b.grid.width.get() as u64 * b.grid.height.get() as u64,
+        b.grid.width.get(),
+    )
 }
 
 #[cfg(test)]
@@ -130,13 +133,27 @@ mod tests {
     }
 
     #[test]
+    fn size_key_handles_huge_dimensions() {
+        use crate::buildings::Rect;
+        use std::num::NonZeroU32;
+        let mut b = BUILDING_DEFS.values().next().expect("defs").clone();
+        b.grid = Rect {
+            width: NonZeroU32::MAX,
+            height: NonZeroU32::MAX,
+        };
+        let key = size_key(&b);
+        assert_eq!(key.0, u64::from(u32::MAX) * u64::from(u32::MAX));
+        assert_eq!(key.1, u32::MAX);
+    }
+
+    #[test]
     fn sort_by_size_within_groups() {
         let filter = PaletteFilter {
             sort: PaletteSort::Size,
             ..Default::default()
         };
         for (_, entries) in filter.group_entries() {
-            let keys: Vec<(u32, u32)> = entries.iter().map(|(_, b)| size_key(b)).collect();
+            let keys: Vec<(u64, u32)> = entries.iter().map(|(_, b)| size_key(b)).collect();
             let mut sorted = keys.clone();
             sorted.sort_unstable();
             assert_eq!(keys, sorted);
