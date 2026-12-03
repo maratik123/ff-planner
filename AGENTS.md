@@ -17,7 +17,7 @@ Rust + egui/eframe desktop and WASM app ("ff-planner", a settlement/layout plann
 - Test Driven Development.
 - Public API: only the entry points consumers actually call plus the types (recursively, including fields) they return. Everything else is private.
 - No `pub` on helpers, fields, or modules that consumers don't need.
-- No assert/panic in production code except `expect` where a failure is a compile-time-known artifact; all checks live in tests.
+- No assert/panic in production code except `expect` where a failure is a compile-time-known artifact, and `unreachable!` where the value is guaranteed by a range (e.g. `value % 4` → `0..=3`) with a comment justifying it; all checks live in tests.
 - Comments: keep only why-comments that the code can't express; never re-state the code; minimize them.
 - Paths to embedded data: build with `include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/..."))`, not relative literals.
 

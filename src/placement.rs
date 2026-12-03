@@ -310,6 +310,17 @@ mod tests {
         assert_eq!(back, Rotation::R90);
     }
 
+    #[test]
+    fn rotation_from_u32_wraps_modulo_4() {
+        assert_eq!(Rotation::from(0), Rotation::Zero);
+        assert_eq!(Rotation::from(1), Rotation::R90);
+        assert_eq!(Rotation::from(2), Rotation::R180);
+        assert_eq!(Rotation::from(3), Rotation::R270);
+        assert_eq!(Rotation::from(4), Rotation::Zero);
+        assert_eq!(Rotation::from(5), Rotation::R90);
+        assert_eq!(Rotation::from(u32::MAX), Rotation::from(u32::MAX % 4));
+    }
+
     fn occupied_cells(building: &PlacedBuilding) -> Option<HashSet<TilePos>> {
         candidate_cells(
             &building.building_identifier,
