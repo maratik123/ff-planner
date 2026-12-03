@@ -12,8 +12,8 @@ use crate::selection::Selection;
 pub(crate) use geometry::{DragEntry, DragState};
 
 use geometry::{
-    DRAG_THRESHOLD_PX, building_rect, cell_size, drag_delta, grid_dim, hit_building,
-    next_rotation_steps, origin, pending_move, screen_to_grid, valid_drag,
+    DRAG_THRESHOLD_PX, building_rect, cell_size, drag_delta, hit_building, next_rotation_steps,
+    origin, palette_drop_pos, pending_move, valid_drag,
 };
 
 impl TemplateApp {
@@ -158,6 +158,74 @@ impl TemplateApp {
         }
     }
 
+    fn paint_palette_ghost(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        id: &str,
+        place: TilePos,
+        def: &crate::buildings::Building,
+    ) {
+        let cell = cell_size(self.zoom);
+        let valid = self
+            .layout
+            .can_place_ignoring(id, place, Rotation::Zero, None);
+        let color = if valid {
+            Color32::from_rgba_unmultiplied(0x40, 0xd0, 0x40, 0x66)
+        } else {
+            Color32::from_rgba_unmultiplied(0xe0, 0x40, 0x40, 0x66)
+        };
+        let stroke = if valid {
+            Color32::from_rgb(0x40, 0xd0, 0x40)
+        } else {
+            Color32::from_rgb(0xe0, 0x40, 0x40)
+        };
+        let p = geometry::grid_to_screen(rect, self.pan, self.zoom, place);
+        let br = egui::Rect::from_min_size(
+            p,
+            vec2(
+                def.grid.width.get() as f32 * cell,
+                def.grid.height.get() as f32 * cell,
+            ),
+        );
+        painter.rect_filled(br, CornerRadius::ZERO, color);
+        painter.rect_stroke(
+            br,
+            CornerRadius::ZERO,
+            Stroke::new(2.0, stroke),
+            egui::StrokeKind::Inside,
+        );
+    }
+
+    fn handle_palette_drag(
+        &mut self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        response: &egui::Response,
+    ) {
+        let Some(payload) = egui::DragAndDrop::payload::<String>(ui.ctx()) else {
+            return;
+        };
+        let id = payload.as_str().to_owned();
+        let Some(def) = building_def(&id) else {
+            return;
+        };
+        let Some(pointer) = response.hover_pos() else {
+            return;
+        };
+        if !rect.contains(pointer) {
+            return;
+        }
+        let place = palette_drop_pos(rect, self.pan, self.zoom, pointer, def.grid);
+        self.paint_palette_ghost(painter, rect, &id, place, def);
+        ui.ctx().request_repaint();
+        if ui.ctx().input(|i| i.pointer.any_released()) {
+            let _payload = egui::DragAndDrop::take_payload::<String>(ui.ctx());
+            self.place_building(&id, place);
+        }
+    }
+
     fn zoom_at_cursor(&mut self, rect: egui::Rect, cursor: Pos2, wheel: f32) {
         if !wheel.is_finite() || wheel == 0.0 {
             return;
@@ -184,34 +252,36 @@ impl TemplateApp {
         self.history.exec(cmd, &mut self.layout);
     }
 
+    fn place_building(&mut self, sel: &str, place: TilePos) -> bool {
+        if !self
+            .layout
+            .can_place_ignoring(sel, place, Rotation::Zero, None)
+        {
+            return false;
+        }
+        let placed = PlacedBuilding {
+            building_identifier: sel.to_owned(),
+            pos: place,
+            rotation: Rotation::Zero,
+        };
+        let id = self
+            .history
+            .exec(Command::Add { placed, id: None }, &mut self.layout);
+        if let Some(id) = id {
+            self.selected = Selection::from([id]);
+        }
+        true
+    }
+
     fn place_at_click(&mut self, rect: egui::Rect, click: Pos2) {
-        let grid = screen_to_grid(rect, self.pan, self.zoom, click);
         let Some(sel) = self.palette_selection.clone() else {
             return;
         };
         let Some(def) = building_def(&sel) else {
             return;
         };
-        let place = TilePos {
-            x: grid.x - grid_dim(def.grid.width.get()) / 2,
-            y: grid.y - grid_dim(def.grid.height.get()) / 2,
-        };
-        if self
-            .layout
-            .can_place_ignoring(&sel, place, Rotation::Zero, None)
-        {
-            let placed = PlacedBuilding {
-                building_identifier: sel.clone(),
-                pos: place,
-                rotation: Rotation::Zero,
-            };
-            let id = self
-                .history
-                .exec(Command::Add { placed, id: None }, &mut self.layout);
-            if let Some(id) = id {
-                self.selected = Selection::from([id]);
-            }
-        } else {
+        let place = palette_drop_pos(rect, self.pan, self.zoom, click, def.grid);
+        if !self.place_building(&sel, place) {
             self.selected.clear();
         }
     }
@@ -358,6 +428,7 @@ impl TemplateApp {
         self.paint_grid(&painter, rect);
         self.paint_buildings(&painter, rect);
         self.paint_ghost(&painter, rect);
+        self.handle_palette_drag(ui, &painter, rect, &response);
 
         let wheel = response.ctx.input(|i| i.smooth_scroll_delta.y);
         if wheel != 0.0 && response.hovered() {

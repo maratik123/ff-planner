@@ -118,9 +118,12 @@ fn palette_row(
         building.grid.width.get(),
         building.grid.height.get()
     );
-    let btn = egui::Button::new(format!("{id}  {size}")).selected(is_selected);
+    let btn = egui::Button::new(format!("{id}  {size}"))
+        .selected(is_selected)
+        .sense(egui::Sense::click_and_drag());
     let tooltip = crate::buildings::format_building_tooltip(id, &size, Some(building));
     let resp = ui.add(btn).on_hover_text(tooltip);
+    resp.dnd_set_drag_payload(id.to_owned());
     if resp.clicked() {
         *palette_selection = if is_selected {
             None

@@ -97,6 +97,21 @@ impl DragState {
     }
 }
 
+/// Top-left grid pos for a building of `dims` centered under `pointer`.
+pub(crate) fn palette_drop_pos(
+    rect: egui::Rect,
+    pan: Vec2,
+    zoom: f32,
+    pointer: Pos2,
+    dims: Rect,
+) -> TilePos {
+    let grid = screen_to_grid(rect, pan, zoom, pointer);
+    TilePos {
+        x: grid.x - grid_dim(dims.width.get()) / 2,
+        y: grid.y - grid_dim(dims.height.get()) / 2,
+    }
+}
+
 /// Destination tile for a drag: the original position shifted by the pointer delta.
 pub(crate) fn drag_target_pos(orig_pos: TilePos, delta_px: Vec2, cell: f32) -> TilePos {
     TilePos {
@@ -208,6 +223,18 @@ mod tests {
             moved: true,
             session,
         }
+    }
+
+    #[test]
+    fn palette_drop_pos_centers_building_under_pointer() {
+        let rect = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(200.0, 200.0));
+        let dims = Rect {
+            width: std::num::NonZeroU32::new(3).expect("nonzero"),
+            height: std::num::NonZeroU32::new(2).expect("nonzero"),
+        };
+        let pos = palette_drop_pos(rect, Vec2::ZERO, 1.0, egui::pos2(40.0, 40.0), dims);
+        // grid cell at (40,40) is (2,2); centered: (2 - 1, 2 - 1) = (1,1)
+        assert_eq!(pos, TilePos { x: 1, y: 1 });
     }
 
     #[test]
