@@ -771,7 +771,7 @@ mod tests {
                     };
                     cur_w = new_dims.width;
                     cur_h = new_dims.height;
-                    cur_rot = cur_rot.next();
+                    cur_rot += Rotation::R90;
                 }
                 assert_eq!(
                     cur_pos,

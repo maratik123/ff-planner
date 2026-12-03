@@ -33,11 +33,6 @@ pub(crate) enum Rotation {
 }
 
 impl Rotation {
-    #[cfg(test)]
-    pub(crate) fn next(self) -> Self {
-        self + Self::R90
-    }
-
     pub(crate) fn dimensions(self, grid: Rect) -> Rect {
         match self {
             Self::Zero | Self::R180 => grid,
