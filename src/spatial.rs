@@ -61,11 +61,11 @@ fn slices_for(id: InstanceId, building: &PlacedBuilding) -> Vec<IndexedSlice> {
         .collect()
 }
 
-pub(crate) fn torus_cells(pos: TilePos, dims: Rect) -> Vec<TilePos> {
-    let mut cells = Vec::new();
+pub(crate) fn torus_cells(pos: TilePos, dims: Rect) -> HashSet<TilePos> {
+    let mut cells = HashSet::new();
     for dy in 0..dims.height.get() {
         for dx in 0..dims.width.get() {
-            cells.push(TilePos {
+            cells.insert(TilePos {
                 x: pos.x.wrapping_add(dx.cast_signed()),
                 y: pos.y.wrapping_add(dy.cast_signed()),
             });
@@ -124,14 +124,12 @@ impl SpatialIndex {
         self.insert(id, new);
     }
 
-    pub(crate) fn get_collisions(&self, pos: TilePos, dims: Rect) -> Vec<InstanceId> {
+    pub(crate) fn get_collisions(&self, pos: TilePos, dims: Rect) -> HashSet<InstanceId> {
         let aabbs = to_i32_torus_aabbs(pos, dims);
         aabbs
             .iter()
             .flat_map(|aabb| self.tree.locate_in_envelope_intersecting(*aabb))
             .map(|slice| slice.id)
-            .collect::<HashSet<_>>()
-            .into_iter()
             .collect()
     }
 
@@ -407,7 +405,7 @@ mod index_tests {
                     height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
-            []
+            HashSet::new()
         );
         // Abutting candidate (touching edge, no cell overlap)
         assert_eq!(
@@ -418,7 +416,7 @@ mod index_tests {
                     height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
-            []
+            HashSet::new()
         );
         assert_eq!(
             idx.get_collisions(
@@ -428,7 +426,7 @@ mod index_tests {
                     height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
-            []
+            HashSet::new()
         );
     }
 
@@ -456,7 +454,7 @@ mod index_tests {
                     height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
-            []
+            HashSet::new()
         );
         // Candidate abutting the tail from the other side (building occupies MIN..MIN+2)
         assert_eq!(
@@ -470,7 +468,7 @@ mod index_tests {
                     height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
-            []
+            HashSet::new()
         );
     }
 
@@ -486,7 +484,7 @@ mod index_tests {
                 height: NonZeroU32::new(2).expect("nonzero"),
             },
         );
-        assert_eq!(collisions, vec![id]);
+        assert_eq!(collisions, HashSet::from([id]));
     }
 
     #[test]
@@ -518,7 +516,7 @@ mod index_tests {
                     height: NonZeroU32::new(3).expect("nonzero"),
                 }
             ),
-            []
+            HashSet::new()
         );
     }
 
@@ -540,7 +538,7 @@ mod index_tests {
                     height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
-            []
+            HashSet::new()
         );
         assert_ne!(
             idx.get_collisions(
@@ -550,7 +548,7 @@ mod index_tests {
                     height: NonZeroU32::new(2).expect("nonzero"),
                 }
             ),
-            []
+            HashSet::new()
         );
     }
 }

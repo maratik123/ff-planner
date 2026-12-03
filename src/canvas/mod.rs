@@ -196,7 +196,10 @@ impl TemplateApp {
             x: grid.x - grid_dim(def.grid.width.get()) / 2,
             y: grid.y - grid_dim(def.grid.height.get()) / 2,
         };
-        if self.layout.can_place(&sel, place, Rotation::Zero, None) {
+        if self
+            .layout
+            .can_place_ignoring(&sel, place, Rotation::Zero, None)
+        {
             let placed = PlacedBuilding {
                 building_identifier: sel.clone(),
                 pos: place,

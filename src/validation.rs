@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use itertools::Itertools as _;
 
@@ -33,12 +33,11 @@ pub struct Issue {
 
 fn overlap_issues_from_pairs(
     layout: &Layout,
-    overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)>,
+    overlap_pairs: BTreeMap<(InstanceId, InstanceId), HashSet<TilePos>>,
 ) -> BTreeSet<Issue> {
     overlap_pairs
         .into_iter()
-        .sorted_by_key(|(id, other, _)| (*id, *other))
-        .map(|(id, other, cells)| overlap_issue(layout, id, other, cells))
+        .map(move |((id, other), cells)| overlap_issue(layout, id, other, &cells))
         .collect()
 }
 
@@ -46,11 +45,11 @@ fn overlap_issue(
     layout: &Layout,
     id: InstanceId,
     other: InstanceId,
-    mut cells: Vec<TilePos>,
+    cells: &HashSet<TilePos>,
 ) -> Issue {
-    cells.sort_by_key(|c| (c.y, c.x));
     let cell_list = cells
         .iter()
+        .sorted_unstable_by_key(|c| (c.y, c.x))
         .map(|c| format!("({}, {})", c.x, c.y))
         .join(", ");
     let other_desc = layout
@@ -70,7 +69,7 @@ fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
         .enumerate()
         .map(|(i, (id, _))| (id, i))
         .collect();
-    let mut overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)> = Vec::new();
+    let mut overlap_pairs: BTreeMap<(InstanceId, InstanceId), HashSet<TilePos>> = BTreeMap::new();
     for (i, (id, b)) in layout.iter().enumerate() {
         let Some(dims) = crate::placement::rotation_dims(&b.building_identifier, b.rotation) else {
             continue;
@@ -83,7 +82,7 @@ fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
             if i <= other_idx {
                 continue;
             }
-            overlap_pairs.push((id, other_id, cells));
+            overlap_pairs.insert((id, other_id), cells);
         }
     }
     overlap_issues_from_pairs(layout, overlap_pairs)
@@ -179,7 +178,8 @@ pub fn validate_layout(layout: &Layout) -> BTreeSet<Issue> {
 mod tests {
     fn overlap_issues_reference(layout: &Layout) -> BTreeSet<Issue> {
         let mut seen_cells: HashMap<TilePos, InstanceId> = HashMap::new();
-        let mut overlap_cells: HashMap<(InstanceId, InstanceId), Vec<TilePos>> = HashMap::new();
+        let mut overlap_cells: BTreeMap<(InstanceId, InstanceId), HashSet<TilePos>> =
+            BTreeMap::new();
         for (id, b) in layout.iter() {
             if building_def(&b.building_identifier).is_none() {
                 continue;
@@ -192,18 +192,17 @@ mod tests {
             for cell in cells.iter().copied() {
                 if let Some(other_id) = seen_cells.get(&cell) {
                     if *other_id != id {
-                        overlap_cells.entry((id, *other_id)).or_default().push(cell);
+                        overlap_cells
+                            .entry((id, *other_id))
+                            .or_default()
+                            .insert(cell);
                     }
                 } else {
                     seen_cells.insert(cell, id);
                 }
             }
         }
-        let overlap_pairs: Vec<(InstanceId, InstanceId, Vec<TilePos>)> = overlap_cells
-            .into_iter()
-            .map(|((id, other), cells)| (id, other, cells))
-            .collect();
-        overlap_issues_from_pairs(layout, overlap_pairs)
+        overlap_issues_from_pairs(layout, overlap_cells)
     }
 
     use super::*;

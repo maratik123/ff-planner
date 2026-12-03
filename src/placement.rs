@@ -3,7 +3,7 @@ use crate::spatial::{SpatialIndex, torus_cells};
 use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
 use slotmap::{SlotMap, new_key_type};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::ops::{Add, AddAssign, Sub, SubAssign};
 
 new_key_type! {
@@ -153,30 +153,25 @@ impl PartialEq for Layout {
 impl Eq for Layout {}
 
 impl Layout {
-    pub fn can_place(
-        &self,
-        building_identifier: &str,
-        pos: TilePos,
-        rotation: Rotation,
-        ignore_instance_id: Option<InstanceId>,
-    ) -> bool {
-        let ignore = HashSet::from_iter(ignore_instance_id);
-        self.can_place_ignoring(building_identifier, pos, rotation, &ignore)
-    }
-
     pub fn can_place_ignoring(
         &self,
         building_identifier: &str,
         pos: TilePos,
         rotation: Rotation,
-        ignore: &HashSet<InstanceId>,
+        ignore: Option<InstanceId>,
     ) -> bool {
         let Some(dims) = rotation_dims(building_identifier, rotation) else {
             return false;
         };
-        self.get_collisions(pos, dims)
-            .iter()
-            .all(|(id, _)| ignore.contains(id))
+        let mut collisions = self.get_collisions(pos, dims);
+        if collisions.is_empty() {
+            return true;
+        }
+        let Some(ignore) = ignore else {
+            return false;
+        };
+        collisions.remove(&ignore);
+        collisions.is_empty()
     }
 
     pub fn add(
@@ -185,7 +180,7 @@ impl Layout {
         pos: TilePos,
         rotation: Rotation,
     ) -> Option<InstanceId> {
-        if !self.can_place(building_identifier, pos, rotation, None) {
+        if !self.can_place_ignoring(building_identifier, pos, rotation, None) {
             return None;
         }
         let building = PlacedBuilding {
@@ -226,8 +221,7 @@ impl Layout {
             return false;
         };
         let identifier = b.building_identifier.clone();
-        let ignore: HashSet<InstanceId> = std::iter::once(id).collect();
-        if !self.can_place_ignoring(&identifier, pos, rotation, &ignore) {
+        if !self.can_place_ignoring(&identifier, pos, rotation, Some(id)) {
             return false;
         }
         let b = self.buildings.get_mut(id).expect("id checked above");
@@ -252,7 +246,11 @@ impl Layout {
         self.spatial = SpatialIndex::from_buildings(self.iter());
     }
 
-    pub fn get_collisions(&self, pos: TilePos, dims: Rect) -> Vec<(InstanceId, Vec<TilePos>)> {
+    pub fn get_collisions(
+        &self,
+        pos: TilePos,
+        dims: Rect,
+    ) -> BTreeMap<InstanceId, HashSet<TilePos>> {
         let candidate_cells = torus_cells(pos, dims);
         self.spatial
             .get_collisions(pos, dims)
@@ -260,15 +258,9 @@ impl Layout {
             .filter_map(|id| {
                 let building = self.get(id)?;
                 let def = building_def(&building.building_identifier)?;
-                let occupied: HashSet<TilePos> =
-                    torus_cells(building.pos, building.rotation.dimensions(def.grid))
-                        .into_iter()
-                        .collect();
-                let overlap: Vec<TilePos> = candidate_cells
-                    .iter()
-                    .copied()
-                    .filter(|c| occupied.contains(c))
-                    .collect();
+                let occupied = torus_cells(building.pos, building.rotation.dimensions(def.grid));
+                let overlap: HashSet<TilePos> =
+                    candidate_cells.intersection(&occupied).copied().collect();
                 Some((id, overlap))
             })
             .collect()
@@ -294,7 +286,7 @@ mod tests {
         building_identifier: &str,
         pos: TilePos,
         rotation: Rotation,
-    ) -> Option<Vec<TilePos>> {
+    ) -> Option<HashSet<TilePos>> {
         let dims = rotation_dims(building_identifier, rotation)?;
         Some(torus_cells(pos, dims))
     }
@@ -331,7 +323,7 @@ mod tests {
         assert_eq!(back, Rotation::R90);
     }
 
-    fn occupied_cells(building: &PlacedBuilding) -> Option<Vec<TilePos>> {
+    fn occupied_cells(building: &PlacedBuilding) -> Option<HashSet<TilePos>> {
         candidate_cells(
             &building.building_identifier,
             building.pos,
@@ -368,8 +360,13 @@ mod tests {
         layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("first add");
-        assert!(!layout.can_place("Academy", TilePos { x: 4, y: 0 }, Rotation::Zero, None));
-        assert!(layout.can_place("Academy", TilePos { x: 5, y: 0 }, Rotation::Zero, None));
+        assert!(!layout.can_place_ignoring(
+            "Academy",
+            TilePos { x: 4, y: 0 },
+            Rotation::Zero,
+            None
+        ));
+        assert!(layout.can_place_ignoring("Academy", TilePos { x: 5, y: 0 }, Rotation::Zero, None));
     }
 
     #[test]
@@ -378,7 +375,12 @@ mod tests {
         let id = layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
-        assert!(layout.can_place("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero, Some(id)));
+        assert!(layout.can_place_ignoring(
+            "Academy",
+            TilePos { x: 0, y: 0 },
+            Rotation::Zero,
+            Some(id)
+        ));
     }
 
     #[test]
@@ -458,8 +460,14 @@ mod tests {
         )
         .expect("cells");
         assert_eq!(cells.len(), 20);
-        assert_eq!(cells[0].x, i32::MAX - 2);
-        assert_eq!(cells[4].x, i32::MIN + 1);
+        assert!(cells.contains(&TilePos {
+            x: i32::MAX - 2,
+            y: 0
+        }));
+        assert!(cells.contains(&TilePos {
+            x: i32::MIN + 1,
+            y: 0
+        }));
     }
 
     #[test]
@@ -581,7 +589,7 @@ mod spatial_integration_tests {
                     height: NonZeroU32::new(2).expect("nonzero")
                 }
             ),
-            []
+            BTreeMap::new()
         );
         assert_eq!(
             layout.get_collisions(
@@ -591,7 +599,7 @@ mod spatial_integration_tests {
                     height: NonZeroU32::new(2).expect("nonzero")
                 }
             ),
-            []
+            BTreeMap::new()
         );
     }
 
@@ -612,7 +620,7 @@ mod spatial_integration_tests {
                     height: NonZeroU32::new(2).expect("nonzero")
                 }
             ),
-            []
+            BTreeMap::new()
         );
     }
 }
