@@ -86,22 +86,12 @@ pub(crate) fn torus_cells(pos: TilePos, dims: Rect) -> HashSet<TilePos> {
     cells
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct SpatialIndex {
     tree: RTree<IndexedSlice>,
 }
 
-impl Default for SpatialIndex {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl SpatialIndex {
-    pub(crate) fn new() -> Self {
-        Self { tree: RTree::new() }
-    }
-
     pub(crate) fn from_buildings<'a>(
         buildings: impl Iterator<Item = (InstanceId, &'a PlacedBuilding)>,
     ) -> Self {
@@ -224,7 +214,7 @@ mod tests {
         let id2 = layout
             .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
             .expect("b");
-        let mut spatial = SpatialIndex::new();
+        let mut spatial = SpatialIndex::default();
         let envelope = AABB::from_corners([0, 0], [1, 1]);
         spatial.tree.insert(IndexedSlice { id: id1, envelope });
         spatial.tree.insert(IndexedSlice { id: id2, envelope });
@@ -394,7 +384,7 @@ mod index_tests {
     #[test]
     fn insert_and_find_at_point() {
         let (_map, id) = make_id();
-        let mut idx = SpatialIndex::new();
+        let mut idx = SpatialIndex::default();
         idx.insert(id, &academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
         assert!(idx.find_at_point(0, 0).contains(&id));
         assert!(idx.find_at_point(4, 3).contains(&id));
@@ -405,7 +395,7 @@ mod index_tests {
     #[test]
     fn has_collision_detects_overlap_and_abutment() {
         let (_map, id) = make_id();
-        let mut idx = SpatialIndex::new();
+        let mut idx = SpatialIndex::default();
         idx.insert(id, &academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
         // Overlapping candidate
         assert_ne!(
@@ -444,7 +434,7 @@ mod index_tests {
     #[test]
     fn collision_across_i32_max_boundary() {
         let (_map, id) = make_id();
-        let mut idx = SpatialIndex::new();
+        let mut idx = SpatialIndex::default();
         // Building wrapping around the torus edge: x from MAX-1 to MIN+1
         idx.insert(
             id,
@@ -486,7 +476,7 @@ mod index_tests {
     #[test]
     fn get_collisions_returns_ids_and_cells() {
         let (_map, id) = make_id();
-        let mut idx = SpatialIndex::new();
+        let mut idx = SpatialIndex::default();
         idx.insert(id, &academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
         let collisions = idx.get_collisions(
             TilePos { x: 4, y: 0 },
@@ -501,7 +491,7 @@ mod index_tests {
     #[test]
     fn remove_clears_all_slices() {
         let (_map, id) = make_id();
-        let mut idx = SpatialIndex::new();
+        let mut idx = SpatialIndex::default();
         idx.insert(
             id,
             &academy(
@@ -534,7 +524,7 @@ mod index_tests {
     #[test]
     fn update_moves_building() {
         let (_map, id) = make_id();
-        let mut idx = SpatialIndex::new();
+        let mut idx = SpatialIndex::default();
         let old = academy(TilePos { x: 0, y: 0 }, Rotation::Zero);
         idx.insert(id, &old);
         let new = academy(TilePos { x: 100, y: 100 }, Rotation::Zero);
