@@ -36,6 +36,7 @@
 - [x] [6.1](6.1-review-fixes.md) Code review: исправления найденных замечаний (подзадачи: 6.1.1–6.1.8)
 - [x] [6.2](6.2-review-fixes-round-2.md) Code review: исправления (второй раунд) (подзадачи: 6.2.1–6.2.17)
 - [x] [6.3](6.3-review-fixes-round-3.md) Code review: исправления (третий раунд) (подзадачи: 6.3.1–6.3.18)
+- [ ] [6.4](6.4-flaky-test-logging.md) Флаковый тест corrupted_save_logs_warning (подзадача: 6.4.1)
 
 ## Фаза 5 — Данные (после 0–4)
 - Data-pipeline: скрипт проверки/загрузки `building_dump.json`, отдельный CI-шаг.
