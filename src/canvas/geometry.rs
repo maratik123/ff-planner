@@ -1,4 +1,5 @@
 use egui::{Pos2, Vec2};
+use std::collections::BTreeMap;
 
 use crate::buildings::Rect;
 use crate::drag_session::DragSession;
@@ -74,7 +75,6 @@ pub(crate) fn building_rect(
 
 /// One building captured at the start of a drag.
 pub(crate) struct DragEntry {
-    pub(crate) instance_id: InstanceId,
     pub(crate) orig_pos: TilePos,
     pub(crate) orig_rotation: Rotation,
 }
@@ -82,7 +82,7 @@ pub(crate) struct DragEntry {
 /// Transient state for an in-progress drag of a selection of buildings.
 pub(crate) struct DragState {
     pub(crate) start_pointer: Pos2,
-    pub(crate) entries: Vec<DragEntry>,
+    pub(crate) entries: BTreeMap<InstanceId, DragEntry>,
     pub(crate) delta: TilePos,
     pub(crate) rotation: Rotation,
     pub(crate) moved: bool,
@@ -153,13 +153,13 @@ pub(crate) fn pending_move(layout: &Layout, drag: &mut DragState) -> Option<Comm
     // target for an entry) cancels the whole batch, returning `None`.
     let session = drag.session.as_ref()?;
     let mut cmds = Vec::new();
-    for e in &drag.entries {
-        layout.get(e.instance_id)?;
-        let (to, _) = session.target_pos_for(e.instance_id, drag.rotation, drag.delta)?;
+    for (&instance_id, e) in &drag.entries {
+        layout.get(instance_id)?;
+        let (to, _) = session.target_pos_for(instance_id, drag.rotation, drag.delta)?;
         let to_rot = e.orig_rotation + drag.rotation;
         if to != e.orig_pos || to_rot != e.orig_rotation {
             cmds.push(Command::Move {
-                instance_id: e.instance_id,
+                instance_id,
                 from: e.orig_pos,
                 to,
                 from_rotation: e.orig_rotation,
@@ -198,17 +198,17 @@ pub(crate) fn hit_building(
 mod tests {
     use super::*;
     use std::assert_matches;
+    use std::collections::BTreeSet;
 
-    fn entry(id: InstanceId, x: i32, y: i32) -> DragEntry {
+    fn entry(x: i32, y: i32) -> DragEntry {
         DragEntry {
-            instance_id: id,
             orig_pos: TilePos { x, y },
             orig_rotation: Rotation::Zero,
         }
     }
 
-    fn drag_with(layout: &Layout, entries: Vec<DragEntry>) -> DragState {
-        let ids: Vec<InstanceId> = entries.iter().map(|e| e.instance_id).collect();
+    fn drag_with(layout: &Layout, entries: BTreeMap<InstanceId, DragEntry>) -> DragState {
+        let ids = BTreeSet::from_iter(entries.keys().copied());
         let session = DragSession::new(layout, &ids);
         DragState {
             start_pointer: Pos2::ZERO,
@@ -278,7 +278,7 @@ mod tests {
     #[test]
     fn should_apply_drag_false_when_not_moved() {
         let id = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
-        let mut d = drag_with(&Layout::default(), vec![entry(id, 0, 0)]);
+        let mut d = drag_with(&Layout::default(), BTreeMap::from([(id, entry(0, 0))]));
         d.moved = false;
         d.delta = TilePos { x: 5, y: 5 };
         assert!(!should_apply_drag(&d));
@@ -287,14 +287,14 @@ mod tests {
     #[test]
     fn should_apply_drag_false_when_unchanged() {
         let id = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
-        let d = drag_with(&Layout::default(), vec![entry(id, 0, 0)]);
+        let d = drag_with(&Layout::default(), BTreeMap::from([(id, entry(0, 0))]));
         assert!(!should_apply_drag(&d));
     }
 
     #[test]
     fn should_apply_drag_true_on_position_change() {
         let id = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
-        let mut d = drag_with(&Layout::default(), vec![entry(id, 0, 0)]);
+        let mut d = drag_with(&Layout::default(), BTreeMap::from([(id, entry(0, 0))]));
         d.delta = TilePos { x: 1, y: 0 };
         assert!(should_apply_drag(&d));
     }
@@ -302,7 +302,7 @@ mod tests {
     #[test]
     fn should_apply_drag_true_on_rotation_change_only() {
         let id = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
-        let mut d = drag_with(&Layout::default(), vec![entry(id, 0, 0)]);
+        let mut d = drag_with(&Layout::default(), BTreeMap::from([(id, entry(0, 0))]));
         d.rotation = Rotation::R90;
         assert!(should_apply_drag(&d));
     }
@@ -316,7 +316,7 @@ mod tests {
         let id = layout
             .add("Academy", TilePos { x: 0, y: 5 }, Rotation::Zero)
             .expect("add valid");
-        let mut d = drag_with(&layout, vec![entry(id, 0, 5)]);
+        let mut d = drag_with(&layout, BTreeMap::from([(id, entry(0, 5))]));
         d.delta = TilePos { x: 2, y: -3 }; // lands inside first building
         assert_matches!(pending_move(&layout, &mut d), None);
     }
@@ -327,7 +327,7 @@ mod tests {
         let id = layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add valid");
-        let mut d = drag_with(&layout, vec![entry(id, 0, 0)]);
+        let mut d = drag_with(&layout, BTreeMap::from([(id, entry(0, 0))]));
         assert_matches!(pending_move(&layout, &mut d), None);
     }
 
@@ -340,7 +340,10 @@ mod tests {
         let b = layout
             .add("Academy", TilePos { x: 0, y: 5 }, Rotation::Zero)
             .expect("add valid");
-        let mut d = drag_with(&layout, vec![entry(a, 0, 0), entry(b, 0, 5)]);
+        let mut d = drag_with(
+            &layout,
+            BTreeMap::from([(a, entry(0, 0)), (b, entry(0, 5))]),
+        );
         d.delta = TilePos { x: 5, y: 0 };
         let cmd = pending_move(&layout, &mut d).expect("cmd");
         match cmd {
@@ -362,7 +365,10 @@ mod tests {
         let b = layout
             .add("Academy", TilePos { x: 10, y: 0 }, Rotation::Zero)
             .expect("add valid");
-        let mut d = drag_with(&layout, vec![entry(a, 0, 0), entry(b, 10, 0)]);
+        let mut d = drag_with(
+            &layout,
+            BTreeMap::from([(a, entry(0, 0)), (b, entry(10, 0))]),
+        );
         d.delta = TilePos { x: 0, y: 0 };
         d.rotation = Rotation::Zero;
         assert!(valid_drag(&layout, &mut d));
@@ -431,13 +437,13 @@ mod tests {
         let id = layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add valid");
-        let mut d = drag_with(&layout, vec![entry(id, 0, 0)]);
+        let mut d = drag_with(&layout, BTreeMap::from([(id, entry(0, 0))]));
         d.delta = TilePos { x: 1, y: -1 };
         let (pos, _) = d
             .session
             .as_ref()
             .expect("session")
-            .target_pos_for(d.entries[0].instance_id, d.rotation, d.delta)
+            .target_pos_for(id, d.rotation, d.delta)
             .expect("target");
         assert_eq!(pos, TilePos { x: 1, y: -1 });
     }

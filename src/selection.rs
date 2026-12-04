@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use tinyvec::TinyVec;
 
@@ -94,8 +94,8 @@ pub(crate) fn batch_delete(layout: &Layout, ids: &Selection) -> Option<Command> 
 /// the group pivot. Returns None if anything fails (missing building or any
 /// placement would overlap another building or another selected building).
 pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> {
-    let id_vec: Vec<InstanceId> = ids.iter().copied().collect();
-    let mut session = DragSession::new(layout, &id_vec)?;
+    let id_set = BTreeSet::from_iter(ids.iter().copied());
+    let mut session = DragSession::new(layout, &id_set)?;
     if !session.batch_rotate_preview(layout, Rotation::R90) {
         return None;
     }
@@ -107,13 +107,13 @@ pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> 
 /// Returns None if anything fails (missing building or any placement would
 /// overlap another building or another selected building).
 pub(crate) fn batch_move(layout: &Layout, ids: &Selection, delta: TilePos) -> Option<Command> {
-    let id_vec: Vec<InstanceId> = ids.iter().copied().collect();
-    let mut session = DragSession::new(layout, &id_vec)?;
+    let id_set = BTreeSet::from_iter(ids.iter().copied());
+    let mut session = DragSession::new(layout, &id_set)?;
     if !session.batch_move_preview(layout, delta, Rotation::Zero) {
         return None;
     }
     let mut targets = Vec::new();
-    for &id in &id_vec {
+    for &id in &id_set {
         let b = layout.get(id)?;
         let (pos, _dims) = session.target_pos_for(id, Rotation::Zero, delta)?;
         targets.push((id, pos, b.rotation));

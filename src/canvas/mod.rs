@@ -1,7 +1,7 @@
 mod geometry;
 
 use egui::{Color32, CornerRadius, Pos2, Stroke, Vec2, vec2};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use crate::app::TemplateApp;
 use crate::buildings::{Building, Category, building_def};
@@ -12,6 +12,7 @@ use crate::selection::Selection;
 
 pub(crate) use geometry::{DragEntry, DragState, next_rotation_steps};
 
+use crate::drag_session::DragSession;
 use geometry::{
     DRAG_THRESHOLD_PX, building_rect, cell_size, drag_delta, hit_building, origin,
     palette_drop_pos, pending_move, should_apply_drag, valid_drag,
@@ -125,7 +126,7 @@ impl TemplateApp {
         let is_dragged = self
             .drag
             .as_ref()
-            .is_some_and(|d| d.moved && d.entries.iter().any(|e| e.instance_id == id));
+            .is_some_and(|d| d.moved && d.entries.contains_key(&id));
         if is_dragged {
             color = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0x55);
         }
@@ -190,11 +191,11 @@ impl TemplateApp {
         } else {
             Color32::from_rgb(0xe0, 0x40, 0x40)
         };
-        for e in &drag.entries {
+        for &instance_id in drag.entries.keys() {
             let Some((pos, dims)) = drag
                 .session
                 .as_ref()
-                .and_then(|s| s.target_pos_for(e.instance_id, drag.rotation, drag.delta))
+                .and_then(|s| s.target_pos_for(instance_id, drag.rotation, drag.delta))
             else {
                 continue;
             };
@@ -395,7 +396,7 @@ impl TemplateApp {
             // drag instead of degrading to panning.
             self.drag = Some(DragState {
                 start_pointer: pointer,
-                entries: Vec::new(),
+                entries: BTreeMap::new(),
                 delta: TilePos { x: 0, y: 0 },
                 rotation: Rotation::Zero,
                 moved: false,
@@ -406,21 +407,25 @@ impl TemplateApp {
         if !self.selected.contains(&id) {
             self.selected = Selection::from([id]);
         }
-        let entries: Vec<DragEntry> = self
+        let entries: BTreeMap<InstanceId, DragEntry> = self
             .selected
             .iter()
             .filter_map(|&sid| {
-                self.layout.get(sid).cloned().map(|b| DragEntry {
-                    instance_id: sid,
-                    orig_pos: b.pos,
-                    orig_rotation: b.rotation,
+                self.layout.get(sid).cloned().map(|b| {
+                    (
+                        sid,
+                        DragEntry {
+                            orig_pos: b.pos,
+                            orig_rotation: b.rotation,
+                        },
+                    )
                 })
             })
             .collect();
         if entries.is_empty() {
             self.drag = Some(DragState {
                 start_pointer: pointer,
-                entries: Vec::new(),
+                entries: BTreeMap::new(),
                 delta: TilePos { x: 0, y: 0 },
                 rotation: Rotation::Zero,
                 moved: false,
@@ -428,8 +433,8 @@ impl TemplateApp {
             });
             return;
         }
-        let ids: Vec<InstanceId> = entries.iter().map(|e| e.instance_id).collect();
-        let session = crate::drag_session::DragSession::new(&self.layout, &ids);
+        let ids = BTreeSet::from_iter(entries.keys().copied());
+        let session = DragSession::new(&self.layout, &ids);
         self.drag = Some(DragState {
             start_pointer: pointer,
             entries,
@@ -573,11 +578,11 @@ mod tests {
     fn issue_stroke_color_bright_when_selected() {
         assert_eq!(
             issue_stroke_color(true),
-            egui::Color32::from_rgb(0xff, 0xa5, 0x00)
+            Color32::from_rgb(0xff, 0xa5, 0x00)
         );
         assert_eq!(
             issue_stroke_color(false),
-            egui::Color32::from_rgb(0x8a, 0x62, 0x00)
+            Color32::from_rgb(0x8a, 0x62, 0x00)
         );
     }
 
@@ -705,14 +710,16 @@ mod tests {
             .layout
             .add("Academy", TilePos { x: 0, y: 5 }, Rotation::Zero)
             .expect("add valid");
-        let session = crate::drag_session::DragSession::new(&app.layout, &[id]).expect("session");
+        let session = DragSession::new(&app.layout, &BTreeSet::from([id])).expect("session");
         app.drag = Some(DragState {
             start_pointer: egui::pos2(0.0, 0.0),
-            entries: vec![DragEntry {
-                instance_id: id,
-                orig_pos: TilePos { x: 0, y: 5 },
-                orig_rotation: Rotation::Zero,
-            }],
+            entries: BTreeMap::from([(
+                id,
+                DragEntry {
+                    orig_pos: TilePos { x: 0, y: 5 },
+                    orig_rotation: Rotation::Zero,
+                },
+            )]),
             delta: TilePos { x: 2, y: -3 },
             rotation: Rotation::Zero,
             moved: true,
@@ -729,14 +736,16 @@ mod tests {
             .layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add valid");
-        let session = crate::drag_session::DragSession::new(&app.layout, &[id]).expect("session");
+        let session = DragSession::new(&app.layout, &BTreeSet::from([id])).expect("session");
         app.drag = Some(DragState {
             start_pointer: egui::pos2(0.0, 0.0),
-            entries: vec![DragEntry {
-                instance_id: id,
-                orig_pos: TilePos { x: 0, y: 0 },
-                orig_rotation: Rotation::Zero,
-            }],
+            entries: BTreeMap::from([(
+                id,
+                DragEntry {
+                    orig_pos: TilePos { x: 0, y: 0 },
+                    orig_rotation: Rotation::Zero,
+                },
+            )]),
             delta: TilePos { x: 0, y: 0 },
             rotation: Rotation::Zero,
             moved: false,

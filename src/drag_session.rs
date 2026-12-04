@@ -1,5 +1,5 @@
 use rstar::{AABB, Envelope as _};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::buildings::Rect;
 use crate::placement::{InstanceId, Layout, Rotation, TilePos};
@@ -108,7 +108,7 @@ pub(crate) struct DragSession {
 }
 
 impl DragSession {
-    pub(crate) fn new(layout: &Layout, ids: &[InstanceId]) -> Option<Self> {
+    pub(crate) fn new(layout: &Layout, ids: &BTreeSet<InstanceId>) -> Option<Self> {
         if ids.is_empty() {
             return None;
         }
@@ -369,7 +369,7 @@ mod tests {
     #[test]
     fn group_aabbs_inline_nonempty_group_returns_correct_dims() {
         let (layout, a, b) = make_layout();
-        let session = DragSession::new(&layout, &[a, b]).expect("session");
+        let session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
         let aabbs = session.group_aabbs_inline(Rotation::Zero, TilePos { x: 0, y: 0 });
         assert_eq!(aabbs.len(), 1);
         let aabb = aabbs[0].0;
@@ -428,7 +428,7 @@ mod tests {
     #[test]
     fn new_builds_sorted_moving_ids_and_offsets() {
         let (layout, a, b) = make_layout();
-        let session = DragSession::new(&layout, &[b, a]).expect("session");
+        let session = DragSession::new(&layout, &BTreeSet::from([b, a])).expect("session");
         assert_eq!(session.entries.keys().collect::<Vec<_>>(), vec![&a, &b]);
         // Pivot is center of group AABB (doubled coords). Academy is 5x4:
         // group AABB spans x 0..=14, y 0..=3, so pivot = (0+14, 0+3) = (14, 3).
@@ -440,7 +440,7 @@ mod tests {
     #[test]
     fn batch_move_preview_true_when_no_collision() {
         let (layout, a, b) = make_layout();
-        let mut session = DragSession::new(&layout, &[a, b]).expect("session");
+        let mut session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
         assert!(session.batch_move_preview(&layout, TilePos { x: 5, y: 0 }, Rotation::Zero));
     }
 
@@ -452,7 +452,7 @@ mod tests {
         layout
             .add("Academy", TilePos { x: 5, y: 0 }, Rotation::Zero)
             .expect("c");
-        let mut session = DragSession::new(&layout, &[a, b]).expect("session");
+        let mut session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
         // Move group by (5, 0): a lands at (5,0) which is occupied by c.
         assert!(!session.batch_move_preview(&layout, TilePos { x: 5, y: 0 }, Rotation::Zero));
     }
@@ -464,7 +464,7 @@ mod tests {
         // mutating the session entries directly, then assert the internal
         // collision check rejects it.
         let (layout, a, b) = make_layout();
-        let mut session = DragSession::new(&layout, &[a, b]).expect("session");
+        let mut session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
         let entry_a = session.entries.get(&a).expect("a").clone();
         let (pos_a, _) = session.target_pos(&entry_a, Rotation::Zero, TilePos { x: 0, y: 0 });
         let (ax, ay) = (pos_a.x, pos_a.y);
@@ -499,7 +499,7 @@ mod tests {
                 Rotation::Zero,
             )
             .expect("b");
-        let mut session = DragSession::new(&layout, &[a, b]).expect("session");
+        let mut session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
         // Move by (2, 0): a lands at i32::MAX+1 (wraps to i32::MIN), b at i32::MAX+1.
         // Both should still be valid (no collision).
         assert!(session.batch_move_preview(&layout, TilePos { x: 2, y: 0 }, Rotation::Zero));
@@ -508,7 +508,7 @@ mod tests {
     #[test]
     fn batch_rotate_preview_90_deg() {
         let (layout, a, b) = make_layout();
-        let mut session = DragSession::new(&layout, &[a, b]).expect("session");
+        let mut session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
         // 90° rotation around group pivot. Should be valid (no collision).
         assert!(session.batch_rotate_preview(&layout, Rotation::R90));
     }
@@ -516,14 +516,14 @@ mod tests {
     #[test]
     fn batch_rotate_preview_180_deg() {
         let (layout, a, b) = make_layout();
-        let mut session = DragSession::new(&layout, &[a, b]).expect("session");
+        let mut session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
         assert!(session.batch_rotate_preview(&layout, Rotation::R180));
     }
 
     #[test]
     fn batch_rotate_preview_270_deg() {
         let (layout, a, b) = make_layout();
-        let mut session = DragSession::new(&layout, &[a, b]).expect("session");
+        let mut session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
         assert!(session.batch_rotate_preview(&layout, Rotation::R270));
     }
 
@@ -535,7 +535,7 @@ mod tests {
         let _c = layout
             .add("Academy", TilePos { x: 10, y: 5 }, Rotation::Zero)
             .expect("c");
-        let mut session = DragSession::new(&layout, &[a, b]).expect("session");
+        let mut session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
         // 90° rotation around pivot; b at (10,0) rotates around pivot (5,1).
         // This may or may not collide depending on exact geometry; just assert
         // the function returns a bool (no panic).
@@ -545,7 +545,7 @@ mod tests {
     #[test]
     fn rotate_targets_returns_correct_count() {
         let (layout, a, b) = make_layout();
-        let session = DragSession::new(&layout, &[a, b]).expect("session");
+        let session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
         let targets = session.rotate_targets(Rotation::R90);
         assert_eq!(targets.len(), 2);
         assert_eq!(targets[0].0, a);
@@ -557,11 +557,11 @@ mod tests {
     #[test]
     fn can_place_group_true_when_no_candidates() {
         let (layout, a, b) = make_layout();
-        let mut session = DragSession::new(&layout, &[a, b]).expect("session");
+        let mut session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
         assert!(session.can_place_group(&layout, TilePos { x: 0, y: 0 }, Rotation::Zero));
     }
 
-    fn rotate_once(layout: &mut Layout, ids: &[InstanceId]) {
+    fn rotate_once(layout: &mut Layout, ids: &BTreeSet<InstanceId>) {
         let session = DragSession::new(layout, ids).expect("session");
         let targets = session.rotate_targets(Rotation::R90);
         for (id, pos, rotation) in targets {
@@ -578,7 +578,7 @@ mod tests {
             .expect("a");
         let orig_pos = TilePos { x: 0, y: 0 };
         for _ in 0..4 {
-            rotate_once(&mut layout, &[id]);
+            rotate_once(&mut layout, &BTreeSet::from([id]));
         }
         let b = layout.get(id).expect("b");
         assert_eq!(b.pos, orig_pos);
@@ -594,7 +594,7 @@ mod tests {
             .expect("a");
         let orig_pos = TilePos { x: 0, y: 0 };
         for _ in 0..4 {
-            rotate_once(&mut layout, &[id]);
+            rotate_once(&mut layout, &BTreeSet::from([id]));
         }
         let b = layout.get(id).expect("b");
         assert_eq!(b.pos, orig_pos);
@@ -614,7 +614,7 @@ mod tests {
         let orig_a = TilePos { x: 0, y: 0 };
         let orig_b = TilePos { x: 5, y: 0 };
         for _ in 0..4 {
-            rotate_once(&mut layout, &[a, b]);
+            rotate_once(&mut layout, &BTreeSet::from([a, b]));
         }
         let ba = layout.get(a).expect("a");
         let bb = layout.get(b).expect("b");
@@ -633,7 +633,7 @@ mod tests {
         let orig_pos = TilePos { x: 0, y: 0 };
         let orig_rotation = Rotation::R90;
         for _ in 0..4 {
-            rotate_once(&mut layout, &[id]);
+            rotate_once(&mut layout, &BTreeSet::from([id]));
         }
         let b = layout.get(id).expect("b");
         assert_eq!(b.pos, orig_pos);
@@ -656,7 +656,7 @@ mod tests {
         let group = layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("group");
-        let mut session = DragSession::new(&layout, &[group]).expect("session");
+        let mut session = DragSession::new(&layout, &BTreeSet::from([group])).expect("session");
         // Move the group to i32::MIN: its AABB overlaps the candidate's
         // wrapped tail slice (i32::MIN..=i32::MIN+3).
         assert!(!session.can_place_group(&layout, TilePos { x: i32::MIN, y: 0 }, Rotation::Zero));
@@ -681,7 +681,7 @@ mod tests {
             y: 0,
         };
         for _ in 0..4 {
-            rotate_once(&mut layout, &[id]);
+            rotate_once(&mut layout, &BTreeSet::from([id]));
         }
         let b = layout.get(id).expect("b");
         assert_eq!(b.pos, orig_pos);
@@ -810,7 +810,7 @@ mod tests {
             let orig_a = TilePos { x: ax, y: ay };
             let orig_b = TilePos { x: bx, y: by };
             for _ in 0..4 {
-                rotate_once(&mut layout, &[a, b]);
+                rotate_once(&mut layout, &BTreeSet::from([a, b]));
             }
             let ba = layout.get(a).expect("a");
             let bb = layout.get(b).expect("b");
@@ -850,7 +850,7 @@ mod tests {
     #[test]
     fn group_aabbs_inline_saturates_oversized_span() {
         let (layout, a, b) = make_layout();
-        let mut session = DragSession::new(&layout, &[a, b]).expect("session");
+        let mut session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
         // Force an oversized span: move b far away in local doubled coords.
         let entry_b = session.entries.get_mut(&b).expect("b");
         entry_b.rx2 = 2 * (i64::from(u32::MAX) + 1);

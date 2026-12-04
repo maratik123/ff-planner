@@ -99,15 +99,18 @@ mod tests {
     use super::*;
     use crate::canvas::{DragEntry, DragState};
     use crate::placement::{InstanceId, Rotation, TilePos};
+    use std::collections::BTreeMap;
 
     fn drag_with(id: InstanceId) -> DragState {
         DragState {
             start_pointer: egui::pos2(0.0, 0.0),
-            entries: vec![DragEntry {
-                instance_id: id,
-                orig_pos: TilePos { x: 0, y: 0 },
-                orig_rotation: Rotation::Zero,
-            }],
+            entries: BTreeMap::from([(
+                id,
+                DragEntry {
+                    orig_pos: TilePos { x: 0, y: 0 },
+                    orig_rotation: Rotation::Zero,
+                },
+            )]),
             delta: TilePos { x: 0, y: 0 },
             rotation: Rotation::Zero,
             moved: false,
