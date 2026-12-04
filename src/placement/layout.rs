@@ -1,5 +1,7 @@
 use crate::buildings::types::Rect;
 use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos, rotation_dims};
+use rstar::AABB;
+
 use crate::spatial::index::SpatialIndex;
 use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
@@ -89,8 +91,9 @@ impl Layout {
     /// Insert a building without validation. Used by migration (old saves
     /// may contain buildings that no longer validate) and by tests.
     pub(crate) fn insert_unchecked(&mut self, building: PlacedBuilding) -> InstanceId {
-        let id = self.buildings.insert(building.clone());
-        self.spatial.insert(id, building);
+        let id = self.buildings.insert(building);
+        let stored = self.buildings.get(id).expect("just inserted");
+        self.spatial.insert(id, stored);
         id
     }
 
@@ -123,7 +126,7 @@ impl Layout {
         b.pos = pos;
         b.rotation = rotation;
         let new = b.clone();
-        self.spatial.update(id, new);
+        self.spatial.update(id, &new);
         true
     }
 
@@ -146,15 +149,19 @@ impl Layout {
         pos: TilePos,
         dims: Rect,
     ) -> BTreeMap<InstanceId, BTreeSet<TilePos>> {
-        self.spatial.get_collisions(pos, dims)
+        self.spatial.get_collisions(&self.buildings, pos, dims)
     }
 
     pub(crate) fn find_at_point(&self, x: i32, y: i32) -> HashSet<InstanceId> {
         self.spatial.find_at_point(x, y)
     }
 
-    pub(crate) fn spatial(&self) -> &SpatialIndex {
-        &self.spatial
+    pub(crate) fn collect_candidates(
+        &self,
+        aabbs: impl Iterator<Item = AABB<[i32; 2]>>,
+        out: &mut Vec<(InstanceId, AABB<[i32; 2]>)>,
+    ) {
+        self.spatial.collect_candidates(aabbs, out);
     }
 }
 

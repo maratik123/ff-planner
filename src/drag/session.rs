@@ -161,9 +161,7 @@ impl DragSession {
     ) -> bool {
         let aabbs = self.group_aabbs_inline(steps, delta);
         self.candidates_buf.clear();
-        layout
-            .spatial()
-            .collect_candidates(aabbs.into_iter().map_into(), &mut self.candidates_buf);
+        layout.collect_candidates(aabbs.into_iter().map_into(), &mut self.candidates_buf);
         self.candidates_buf
             .retain(|(id, _)| !self.entries.contains_key(id));
         if self.candidates_buf.is_empty() {

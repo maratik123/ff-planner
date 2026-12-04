@@ -1,5 +1,7 @@
 use rstar::{AABB, RTree, RTreeObject};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+use slotmap::SlotMap;
 
 use super::torus::{AABBWrapper, to_i32_torus_aabbs, torus_cells};
 use crate::buildings::parse::{BUILDING_DEFS, building_def};
@@ -34,33 +36,25 @@ fn slices_for(id: InstanceId, building: &PlacedBuilding) -> Vec<IndexedSlice> {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SpatialIndex {
     tree: RTree<IndexedSlice>,
-    buildings: HashMap<InstanceId, PlacedBuilding>,
 }
 
 impl SpatialIndex {
     pub(crate) fn from_buildings<'a>(
         buildings: impl Iterator<Item = (InstanceId, &'a PlacedBuilding)>,
     ) -> Self {
-        let buildings: Vec<(InstanceId, &PlacedBuilding)> = buildings.collect();
         let slices: Vec<IndexedSlice> = buildings
-            .iter()
-            .flat_map(|(id, b)| slices_for(*id, b))
-            .collect();
-        let meta = buildings
             .into_iter()
-            .map(|(id, b)| (id, (*b).clone()))
+            .flat_map(|(id, b)| slices_for(id, b))
             .collect();
         Self {
             tree: RTree::bulk_load(slices),
-            buildings: meta,
         }
     }
 
-    pub(crate) fn insert(&mut self, id: InstanceId, building: PlacedBuilding) {
-        for slice in slices_for(id, &building) {
+    pub(crate) fn insert(&mut self, id: InstanceId, building: &PlacedBuilding) {
+        for slice in slices_for(id, building) {
             self.tree.insert(slice);
         }
-        self.buildings.insert(id, building);
     }
 
     // Known limitation: O(n) scan of the tree per removal; fine for the
@@ -75,16 +69,16 @@ impl SpatialIndex {
         for (id, envelope) in slices {
             self.tree.remove(&IndexedSlice { id, envelope });
         }
-        self.buildings.remove(&id);
     }
 
-    pub(crate) fn update(&mut self, id: InstanceId, new: PlacedBuilding) {
+    pub(crate) fn update(&mut self, id: InstanceId, new: &PlacedBuilding) {
         self.remove(id);
         self.insert(id, new);
     }
 
     pub(crate) fn get_collisions(
         &self,
+        buildings: &SlotMap<InstanceId, PlacedBuilding>,
         pos: TilePos,
         dims: Rect,
     ) -> BTreeMap<InstanceId, BTreeSet<TilePos>> {
@@ -97,7 +91,7 @@ impl SpatialIndex {
         let building_defs = &*BUILDING_DEFS;
         ids.into_iter()
             .filter_map(|id| {
-                let building = self.buildings.get(&id)?;
+                let building = buildings.get(id)?;
                 let def = building_defs.get(&building.building_identifier)?;
                 let occupied = torus_cells(building.pos, building.rotation.dimensions(def.grid));
                 let overlap: BTreeSet<TilePos> =
@@ -152,9 +146,9 @@ mod tests {
     use slotmap::SlotMap;
     use std::num::NonZeroU32;
 
-    fn make_id() -> (SlotMap<InstanceId, ()>, InstanceId) {
-        let mut map = SlotMap::<InstanceId, ()>::with_key();
-        let id = map.insert(());
+    fn make_id() -> (SlotMap<InstanceId, PlacedBuilding>, InstanceId) {
+        let mut map = SlotMap::<InstanceId, PlacedBuilding>::with_key();
+        let id = map.insert(academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
         (map, id)
     }
 
@@ -163,6 +157,13 @@ mod tests {
             building_identifier: "Academy".to_owned(),
             pos,
             rotation,
+        }
+    }
+
+    fn rect(w: u32, h: u32) -> Rect {
+        Rect {
+            width: NonZeroU32::new(w).expect("nonzero"),
+            height: NonZeroU32::new(h).expect("nonzero"),
         }
     }
 
@@ -179,13 +180,12 @@ mod tests {
                 Rotation::Zero,
             )
             .expect("a");
-        let spatial = layout.spatial();
         let aabbs = [
             AABB::from_corners([i32::MAX - 1, 0], [i32::MAX, 3]),
             AABB::from_corners([i32::MIN, 0], [i32::MIN + 3, 3]),
         ];
         let mut out = Vec::new();
-        spatial.collect_candidates(aabbs.into_iter(), &mut out);
+        layout.collect_candidates(aabbs.into_iter(), &mut out);
         assert_eq!(out.len(), 2);
     }
 
@@ -212,8 +212,8 @@ mod tests {
 
     #[test]
     fn indexed_slice_envelope_matches_stored_aabb() {
-        let mut map = SlotMap::<InstanceId, ()>::with_key();
-        let id = map.insert(());
+        let mut map = SlotMap::<InstanceId, PlacedBuilding>::with_key();
+        let id = map.insert(academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
         let envelope = AABB::from_corners([0, 0], [1, 1]);
         let slice = IndexedSlice { id, envelope };
         assert_eq!(slice.envelope(), envelope);
@@ -223,7 +223,8 @@ mod tests {
     fn insert_and_find_at_point() {
         let (_map, id) = make_id();
         let mut idx = SpatialIndex::default();
-        idx.insert(id, academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
+        let building = academy(TilePos { x: 0, y: 0 }, Rotation::Zero);
+        idx.insert(id, &building);
         assert!(idx.find_at_point(0, 0).contains(&id));
         assert!(idx.find_at_point(4, 3).contains(&id));
         assert!(!idx.find_at_point(5, 0).contains(&id));
@@ -232,80 +233,55 @@ mod tests {
 
     #[test]
     fn has_collision_detects_overlap_and_abutment() {
-        let (_map, id) = make_id();
+        let (mut map, id) = make_id();
         let mut idx = SpatialIndex::default();
-        idx.insert(id, academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
+        let building = academy(TilePos { x: 0, y: 0 }, Rotation::Zero);
+        idx.insert(id, &building);
+        map.get_mut(id).expect("id").clone_from(&building);
         // Overlapping candidate
         assert_ne!(
-            idx.get_collisions(
-                TilePos { x: 4, y: 0 },
-                Rect {
-                    width: NonZeroU32::new(2).expect("nonzero"),
-                    height: NonZeroU32::new(2).expect("nonzero"),
-                }
-            ),
+            idx.get_collisions(&map, TilePos { x: 4, y: 0 }, rect(2, 2)),
             BTreeMap::new()
         );
         // Abutting candidate (touching edge, no cell overlap)
         assert_eq!(
-            idx.get_collisions(
-                TilePos { x: 5, y: 0 },
-                Rect {
-                    width: NonZeroU32::new(2).expect("nonzero"),
-                    height: NonZeroU32::new(2).expect("nonzero"),
-                }
-            ),
+            idx.get_collisions(&map, TilePos { x: 5, y: 0 }, rect(2, 2)),
             BTreeMap::new()
         );
         assert_eq!(
-            idx.get_collisions(
-                TilePos { x: 0, y: 4 },
-                Rect {
-                    width: NonZeroU32::new(2).expect("nonzero"),
-                    height: NonZeroU32::new(2).expect("nonzero"),
-                }
-            ),
+            idx.get_collisions(&map, TilePos { x: 0, y: 4 }, rect(2, 2)),
             BTreeMap::new()
         );
     }
 
     #[test]
     fn collision_across_i32_max_boundary() {
-        let (_map, id) = make_id();
+        let (mut map, id) = make_id();
         let mut idx = SpatialIndex::default();
         // Building wrapping around the torus edge: x from MAX-1 to MIN+1
-        idx.insert(
-            id,
-            academy(
-                TilePos {
-                    x: i32::MAX - 1,
-                    y: 0,
-                },
-                Rotation::Zero,
-            ),
+        let building = academy(
+            TilePos {
+                x: i32::MAX - 1,
+                y: 0,
+            },
+            Rotation::Zero,
         );
+        idx.insert(id, &building);
+        map.get_mut(id).expect("id").clone_from(&building);
         // Candidate at i32::MIN overlapping the wrapped tail
         assert_ne!(
-            idx.get_collisions(
-                TilePos { x: i32::MIN, y: 0 },
-                Rect {
-                    width: NonZeroU32::new(2).expect("nonzero"),
-                    height: NonZeroU32::new(2).expect("nonzero"),
-                }
-            ),
+            idx.get_collisions(&map, TilePos { x: i32::MIN, y: 0 }, rect(2, 2)),
             BTreeMap::new()
         );
         // Candidate abutting the tail from the other side (building occupies MIN..MIN+2)
         assert_eq!(
             idx.get_collisions(
+                &map,
                 TilePos {
                     x: i32::MIN + 3,
                     y: 0
                 },
-                Rect {
-                    width: NonZeroU32::new(2).expect("nonzero"),
-                    height: NonZeroU32::new(2).expect("nonzero"),
-                }
+                rect(2, 2)
             ),
             BTreeMap::new()
         );
@@ -313,69 +289,58 @@ mod tests {
 
     #[test]
     fn get_collisions_returns_ids_and_cells() {
-        let (_map, id) = make_id();
+        let (mut map, id) = make_id();
         let mut idx = SpatialIndex::default();
-        idx.insert(id, academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
-        let collisions = idx.get_collisions(
-            TilePos { x: 4, y: 0 },
-            Rect {
-                width: NonZeroU32::new(2).expect("nonzero"),
-                height: NonZeroU32::new(2).expect("nonzero"),
-            },
-        );
+        let building = academy(TilePos { x: 0, y: 0 }, Rotation::Zero);
+        idx.insert(id, &building);
+        map.get_mut(id).expect("id").clone_from(&building);
+        let collisions = idx.get_collisions(&map, TilePos { x: 4, y: 0 }, rect(2, 2));
         assert_eq!(collisions.len(), 1);
         assert!(collisions.get(&id).is_some_and(|cells| !cells.is_empty()));
     }
 
     #[test]
     fn get_collisions_filters_empty_overlaps() {
-        let (_map, id) = make_id();
+        let (mut map, id) = make_id();
         let mut idx = SpatialIndex::default();
-        idx.insert(id, academy(TilePos { x: 10, y: 10 }, Rotation::Zero));
+        let building = academy(TilePos { x: 10, y: 10 }, Rotation::Zero);
+        idx.insert(id, &building);
+        map.get_mut(id).expect("id").clone_from(&building);
         // Synthetic slice whose envelope intersects the candidate but whose
         // building's cells do not overlap it.
         idx.tree.insert(IndexedSlice {
             id,
             envelope: AABB::from_corners([0, 0], [1, 1]),
         });
-        let collisions = idx.get_collisions(
-            TilePos { x: 0, y: 0 },
-            Rect {
-                width: NonZeroU32::new(2).expect("nonzero"),
-                height: NonZeroU32::new(2).expect("nonzero"),
-            },
-        );
+        let collisions = idx.get_collisions(&map, TilePos { x: 0, y: 0 }, rect(2, 2));
         assert_eq!(collisions, BTreeMap::new());
     }
 
     #[test]
     fn remove_clears_all_slices() {
-        let (_map, id) = make_id();
+        let (mut map, id) = make_id();
         let mut idx = SpatialIndex::default();
-        idx.insert(
-            id,
-            academy(
-                TilePos {
-                    x: i32::MAX - 1,
-                    y: i32::MAX - 1,
-                },
-                Rotation::Zero,
-            ),
+        let building = academy(
+            TilePos {
+                x: i32::MAX - 1,
+                y: i32::MAX - 1,
+            },
+            Rotation::Zero,
         );
+        idx.insert(id, &building);
+        map.get_mut(id).expect("id").clone_from(&building);
         assert!(idx.find_at_point(i32::MAX, i32::MAX).contains(&id));
         idx.remove(id);
         assert_eq!(idx.find_at_point(i32::MAX, i32::MAX), HashSet::new());
         assert_eq!(idx.find_at_point(i32::MIN, i32::MIN), HashSet::new());
         assert_eq!(
             idx.get_collisions(
+                &map,
                 TilePos {
                     x: i32::MAX - 1,
                     y: i32::MAX - 1
                 },
-                Rect {
-                    width: NonZeroU32::new(3).expect("nonzero"),
-                    height: NonZeroU32::new(3).expect("nonzero"),
-                }
+                rect(3, 3)
             ),
             BTreeMap::new()
         );
@@ -383,32 +348,21 @@ mod tests {
 
     #[test]
     fn update_moves_building() {
-        let (_map, id) = make_id();
+        let (mut map, id) = make_id();
         let mut idx = SpatialIndex::default();
         let old = academy(TilePos { x: 0, y: 0 }, Rotation::Zero);
-        idx.insert(id, old);
+        idx.insert(id, &old);
         let new = academy(TilePos { x: 100, y: 100 }, Rotation::Zero);
-        idx.update(id, new);
+        idx.update(id, &new);
+        map.get_mut(id).expect("id").clone_from(&new);
         assert!(!idx.find_at_point(0, 0).contains(&id));
         assert!(idx.find_at_point(100, 100).contains(&id));
         assert_eq!(
-            idx.get_collisions(
-                TilePos { x: 0, y: 0 },
-                Rect {
-                    width: NonZeroU32::new(2).expect("nonzero"),
-                    height: NonZeroU32::new(2).expect("nonzero"),
-                }
-            ),
+            idx.get_collisions(&map, TilePos { x: 0, y: 0 }, rect(2, 2)),
             BTreeMap::new()
         );
         assert_ne!(
-            idx.get_collisions(
-                TilePos { x: 100, y: 100 },
-                Rect {
-                    width: NonZeroU32::new(2).expect("nonzero"),
-                    height: NonZeroU32::new(2).expect("nonzero"),
-                }
-            ),
+            idx.get_collisions(&map, TilePos { x: 100, y: 100 }, rect(2, 2)),
             BTreeMap::new()
         );
     }
