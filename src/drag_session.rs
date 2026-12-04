@@ -221,9 +221,9 @@ impl DragSession {
         let world_min_x = (i64::from(self.anchor.0) + min_x) as i32;
         let world_min_y = (i64::from(self.anchor.1) + min_y) as i32;
         let world_dims = Rect {
-            width: NonZeroU32::new((max_x - min_x + 1) as u32)
+            width: NonZeroU32::new(u32::try_from(max_x - min_x + 1).unwrap_or(u32::MAX))
                 .expect("group AABB is at least 1x1 for nonempty entries"),
-            height: NonZeroU32::new((max_y - min_y + 1) as u32)
+            height: NonZeroU32::new(u32::try_from(max_y - min_y + 1).unwrap_or(u32::MAX))
                 .expect("group AABB is at least 1x1 for nonempty entries"),
         };
         to_i32_torus_aabbs(
@@ -819,6 +819,46 @@ mod tests {
             assert_eq!(ba.rotation, Rotation::Zero);
             assert_eq!(bb.rotation, Rotation::Zero);
         }
+    }
+
+    #[test]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "test geometry is small; wrapping cast is the intended torus semantics"
+    )]
+    fn target_i64_negative_coords_and_torus_wrap() {
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Academy", TilePos { x: -3, y: -2 }, Rotation::Zero)
+            .expect("a");
+        let w = NonZeroU32::new(5).expect("nonzero");
+        let h = NonZeroU32::new(4).expect("nonzero");
+        let session = fabricated_session(id, w, h, Rotation::Zero, TilePos { x: -3, y: -2 });
+        let entry = &session.entries[&id];
+        let (nx, ny, _) = session.target_i64(entry, Rotation::Zero, TilePos { x: 1, y: -1 });
+        assert_eq!((nx, ny), (-2, -3));
+        // Delta pushing across the torus seam: target_i64 stays unwrapped.
+        let (nx, ny, _) = session.target_i64(entry, Rotation::Zero, TilePos { x: i32::MAX, y: 0 });
+        assert_eq!(nx, -3i64 + i64::from(i32::MAX));
+        assert_eq!(ny, -2);
+        // target_pos wraps the unwrapped value into i32.
+        let (pos, _) = session.target_pos(entry, Rotation::Zero, TilePos { x: i32::MAX, y: 0 });
+        assert_eq!(pos.x, (-3i64 + i64::from(i32::MAX)) as i32);
+        assert_eq!(pos.y, -2);
+    }
+
+    #[test]
+    fn group_aabbs_inline_saturates_oversized_span() {
+        let (layout, a, b) = make_layout();
+        let mut session = DragSession::new(&layout, &[a, b]).expect("session");
+        // Force an oversized span: move b far away in local doubled coords.
+        let entry_b = session.entries.get_mut(&b).expect("b");
+        entry_b.rx2 = 2 * (i64::from(u32::MAX) + 1);
+        let aabbs = session.group_aabbs_inline(Rotation::Zero, TilePos { x: 0, y: 0 });
+        assert_eq!(aabbs.len(), 1);
+        let aabb = aabbs[0].0;
+        // Width saturates to u32::MAX, clamped to i32::MAX by torus_range.
+        assert_eq!(aabb.upper()[0] - aabb.lower()[0] + 1, i32::MAX);
     }
 }
 
