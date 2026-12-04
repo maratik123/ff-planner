@@ -6,7 +6,6 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 
 struct CaptureLogger;
 
-static CAPTURE_LOGGER: CaptureLogger = CaptureLogger;
 static MESSAGES: LazyLock<Mutex<Vec<String>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
 /// Serializes every capture → reset → log → assert cycle so one test cannot
@@ -48,6 +47,8 @@ pub(crate) fn messages(_guard: &CaptureGuard) -> MutexGuard<'static, Vec<String>
 /// Installs the shared capture logger (idempotent) and returns a guard that
 /// serializes the whole capture → reset → log → assert cycle.
 pub(crate) fn capture() -> CaptureGuard {
+    static CAPTURE_LOGGER: CaptureLogger = CaptureLogger;
+
     let lock = CAPTURE_LOCK.lock().expect("capture lock");
     // Ignore the error if another test already installed the logger.
     let _ignored: Result<(), _> = log::set_logger(&CAPTURE_LOGGER);

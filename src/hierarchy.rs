@@ -23,22 +23,23 @@ fn compute_dependents() -> BTreeMap<String, BTreeSet<String>> {
     map
 }
 
-static DIRECT_PREREQS: LazyLock<BTreeMap<String, BTreeSet<String>>> = LazyLock::new(|| {
-    BUILDING_DEFS
-        .iter()
-        .map(|(id, def)| (id.clone(), compute_direct_prerequisites(def)))
-        .collect()
-});
-
-static DEPENDENTS: LazyLock<BTreeMap<String, BTreeSet<String>>> = LazyLock::new(compute_dependents);
-
 /// Flattened, deduplicated, sorted list of direct prerequisite alternatives.
 pub(crate) fn direct_prerequisites(identifier: &str) -> BTreeSet<String> {
+    static DIRECT_PREREQS: LazyLock<BTreeMap<String, BTreeSet<String>>> = LazyLock::new(|| {
+        BUILDING_DEFS
+            .iter()
+            .map(|(id, def)| (id.clone(), compute_direct_prerequisites(def)))
+            .collect()
+    });
+
     DIRECT_PREREQS.get(identifier).cloned().unwrap_or_default()
 }
 
 /// Identifiers of buildings whose `lower_tier_identifiers` contains `identifier`.
 pub(crate) fn dependents(identifier: &str) -> BTreeSet<String> {
+    static DEPENDENTS: LazyLock<BTreeMap<String, BTreeSet<String>>> =
+        LazyLock::new(compute_dependents);
+
     DEPENDENTS.get(identifier).cloned().unwrap_or_default()
 }
 

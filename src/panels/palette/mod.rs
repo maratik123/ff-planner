@@ -103,8 +103,6 @@ impl TemplateApp {
     }
 }
 
-static EMPTY: PaletteGroups = PaletteGroups::new();
-
 fn cached_groups<'a>(
     cache: &'a mut Option<(PaletteFilter, PaletteGroups)>,
     query: &str,
@@ -123,7 +121,11 @@ fn cached_groups<'a>(
         let groups = key.group_entries();
         *cache = Some((key, groups));
     }
-    cache.as_ref().map(|(_, g)| g).unwrap_or_else(|| &EMPTY)
+    cache.as_ref().map(|(_, g)| g).unwrap_or_else(|| {
+        static EMPTY: PaletteGroups = PaletteGroups::new();
+
+        &EMPTY
+    })
 }
 
 fn palette_row(
