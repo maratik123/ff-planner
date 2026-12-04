@@ -140,7 +140,7 @@ impl Layout {
     /// Rebuild the auxiliary spatial index from the buildings. Called after
     /// deserialization (the index is not serialized).
     fn rebuild_spatial(&mut self) {
-        self.spatial = SpatialIndex::from_buildings(&*self);
+        self.spatial = SpatialIndex::from_buildings(self.iter());
     }
 
     pub(crate) fn get_collisions(
