@@ -73,19 +73,13 @@ impl Command {
                 }
                 true
             }
-            Self::Remove { id, .. } => {
-                layout.remove(*id);
-                true
-            }
+            Self::Remove { id, .. } => layout.remove(*id),
             Self::Move {
                 instance_id,
                 to,
                 to_rotation,
                 ..
-            } => {
-                layout.update_pos(*instance_id, *to, *to_rotation);
-                true
-            }
+            } => layout.update_pos(*instance_id, *to, *to_rotation),
             Self::Batch(_) => true,
         });
         ok.then_some(remaps)
@@ -97,10 +91,7 @@ impl Command {
     fn revert(&mut self, layout: &mut Layout) -> Option<Vec<(InstanceId, InstanceId)>> {
         let mut remaps = Vec::new();
         let ok = self.for_each_mut(true, &mut |c| match c {
-            Self::Add { id: Some(id), .. } => {
-                layout.remove(*id);
-                true
-            }
+            Self::Add { id: Some(id), .. } => layout.remove(*id),
             Self::Add { .. } | Self::Batch(_) => true,
             Self::Remove { placed, id } => {
                 let old = *id;
@@ -120,16 +111,14 @@ impl Command {
                 from,
                 from_rotation,
                 ..
-            } => {
-                layout.update_pos(*instance_id, *from, *from_rotation);
-                true
-            }
+            } => layout.update_pos(*instance_id, *from, *from_rotation),
         });
         ok.then_some(remaps)
     }
 
     /// Remap `old` to `new` inside the command (recursively for batches).
-    fn remap_id(&mut self, old: InstanceId, new: InstanceId) {
+    /// Returns `false` if a nested callback failed (currently never).
+    fn remap_id(&mut self, old: InstanceId, new: InstanceId) -> bool {
         self.for_each_mut(false, &mut |c| {
             match c {
                 Self::Add { id: Some(i), .. } => {
@@ -150,7 +139,7 @@ impl Command {
                 }
             }
             true
-        });
+        })
     }
 }
 
@@ -170,28 +159,29 @@ impl LayoutHistory {
         }
     }
 
-    fn remap_stacks(&mut self, old: InstanceId, new: InstanceId) {
+    fn remap_stacks(&mut self, old: InstanceId, new: InstanceId) -> bool {
         for cmd in &mut self.undo {
-            cmd.remap_id(old, new);
+            if !cmd.remap_id(old, new) {
+                return false;
+            }
         }
         for cmd in &mut self.redo {
-            cmd.remap_id(old, new);
+            if !cmd.remap_id(old, new) {
+                return false;
+            }
         }
+        true
     }
 
     pub(crate) fn exec(&mut self, mut cmd: Command, layout: &mut Layout) -> Option<InstanceId> {
-        if let Command::Add { placed, id } = &mut cmd {
-            let new_id = layout.add(&placed.building_identifier, placed.pos, placed.rotation)?;
-            *id = Some(new_id);
-            Self::push_capped(&mut self.undo, cmd);
-            self.redo.clear();
-            Some(new_id)
-        } else {
-            cmd.apply(layout)?;
-            Self::push_capped(&mut self.undo, cmd);
-            self.redo.clear();
-            None
-        }
+        cmd.apply(layout)?;
+        let new_id = match &cmd {
+            Command::Add { id: Some(i), .. } => Some(*i),
+            _ => None,
+        };
+        Self::push_capped(&mut self.undo, cmd);
+        self.redo.clear();
+        new_id
     }
 
     /// Revert the most recent command. Returns the list of `(old_id, new_id)`
@@ -205,7 +195,10 @@ impl LayoutHistory {
             return None;
         };
         for (old, new) in &remaps {
-            self.remap_stacks(*old, *new);
+            if !self.remap_stacks(*old, *new) {
+                self.undo.push_back(cmd);
+                return None;
+            }
         }
         Self::push_capped(&mut self.redo, cmd);
         Some(remaps)
@@ -226,7 +219,10 @@ impl LayoutHistory {
             return None;
         };
         for (old, new) in &remaps {
-            self.remap_stacks(*old, *new);
+            if !self.remap_stacks(*old, *new) {
+                self.redo.push_back(cmd);
+                return None;
+            }
         }
         Self::push_capped(&mut self.undo, cmd);
         Some(remaps)
@@ -821,5 +817,114 @@ mod failure_tests {
         let remaps = h.redo(&mut layout).expect("remaps");
         let new_id = layout.iter().next().expect("one building").0;
         assert_eq!(remaps, vec![(old_id, new_id)]);
+    }
+}
+
+#[cfg(test)]
+mod failure_tests_round3 {
+    use super::*;
+    use std::assert_matches;
+
+    #[test]
+    fn exec_failed_move_not_pushed() {
+        let mut layout = Layout::default();
+        let id_a = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("a");
+        let _id_b = layout
+            .add("Academy", TilePos { x: 5, y: 5 }, Rotation::Zero)
+            .expect("b");
+        let mut h = LayoutHistory::default();
+        let r = h.exec(
+            Command::Move {
+                instance_id: id_a,
+                from: TilePos { x: 0, y: 0 },
+                to: TilePos { x: 5, y: 5 },
+                from_rotation: Rotation::Zero,
+                to_rotation: Rotation::Zero,
+            },
+            &mut layout,
+        );
+        assert_matches!(r, None);
+        assert_eq!(h.undo, []);
+        assert_eq!(h.redo, []);
+        assert_eq!(layout.get(id_a).expect("a").pos, TilePos { x: 0, y: 0 });
+    }
+
+    #[test]
+    fn exec_failed_remove_not_pushed() {
+        let mut layout = Layout::default();
+        let mut h = LayoutHistory::default();
+        let stale_id = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        assert!(layout.remove(stale_id));
+        let r = h.exec(
+            Command::Remove {
+                placed: PlacedBuilding {
+                    building_identifier: "Academy".to_owned(),
+                    pos: TilePos { x: 0, y: 0 },
+                    rotation: Rotation::Zero,
+                },
+                id: stale_id,
+            },
+            &mut layout,
+        );
+        assert_matches!(r, None);
+        assert_eq!(h.undo, []);
+        assert_eq!(h.redo, []);
+    }
+
+    #[test]
+    fn undo_failed_move_restores_command() {
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        let mut h = LayoutHistory::default();
+        h.exec(
+            Command::Move {
+                instance_id: id,
+                from: TilePos { x: 0, y: 0 },
+                to: TilePos { x: 5, y: 5 },
+                from_rotation: Rotation::Zero,
+                to_rotation: Rotation::Zero,
+            },
+            &mut layout,
+        );
+        layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("occupy");
+        assert_matches!(h.undo(&mut layout), None);
+        assert_ne!(h.undo, []);
+        assert_eq!(h.redo, []);
+        assert_eq!(layout.get(id).expect("moved").pos, TilePos { x: 5, y: 5 });
+    }
+
+    #[test]
+    fn redo_failed_move_restores_command() {
+        let mut layout = Layout::default();
+        let id = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        let mut h = LayoutHistory::default();
+        h.exec(
+            Command::Move {
+                instance_id: id,
+                from: TilePos { x: 0, y: 0 },
+                to: TilePos { x: 5, y: 5 },
+                from_rotation: Rotation::Zero,
+                to_rotation: Rotation::Zero,
+            },
+            &mut layout,
+        );
+        assert_matches!(h.undo(&mut layout), Some(_));
+        layout
+            .add("Academy", TilePos { x: 5, y: 5 }, Rotation::Zero)
+            .expect("occupy");
+        assert_matches!(h.redo(&mut layout), None);
+        assert_eq!(h.undo, []);
+        assert_ne!(h.redo, []);
+        assert_eq!(layout.get(id).expect("at from").pos, TilePos { x: 0, y: 0 });
     }
 }
