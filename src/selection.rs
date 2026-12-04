@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use tinyvec::TinyVec;
 
-use crate::drag_session::DragSession;
+use crate::drag::session::DragSession;
 use crate::history::Command;
 use crate::placement::{InstanceId, Layout, Rotation, TilePos};
 

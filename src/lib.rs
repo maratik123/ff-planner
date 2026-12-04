@@ -2,7 +2,7 @@ mod app;
 mod assets;
 pub(crate) mod buildings;
 mod canvas;
-mod drag_session;
+mod drag;
 mod frame_cache;
 pub(crate) mod hierarchy;
 pub(crate) mod history;

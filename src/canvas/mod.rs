@@ -12,11 +12,13 @@ use crate::selection::Selection;
 
 pub(crate) use geometry::next_rotation_steps;
 
-use crate::drag_session::{
+use crate::drag::session::DragSession;
+use crate::drag::state::{
     DragEntry, DragState, drag_delta, pending_move, should_apply_drag, valid_drag,
 };
-use crate::drag_session::DragSession;
-use geometry::{DRAG_THRESHOLD_PX, building_rect, cell_size, hit_building, origin, palette_drop_pos};
+use geometry::{
+    DRAG_THRESHOLD_PX, building_rect, cell_size, hit_building, origin, palette_drop_pos,
+};
 
 const MAX_GRID_LINES: i32 = 200;
 
