@@ -54,7 +54,7 @@ trunk serve
 
 ## Проверки
 
-`check.sh` выполняет CI-подобные проверки: `cargo check`, `cargo fmt --check`, `cargo clippy`, `cargo test`, `trunk build` и проверку таргета `wasm32-unknown-unknown`.
+`check.sh` выполняет CI-подобные проверки: `cargo check` (native + wasm32), `cargo fmt --check`, `cargo clippy`, `cargo test` (unit + doc-тесты), `trunk build` (debug и release) и `actionlint`/`shellcheck` для workflow-файлов и shell-скриптов.
 
 ## Лицензия
 

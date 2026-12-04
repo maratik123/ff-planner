@@ -1,6 +1,10 @@
 name: Github Pages
 
 # By default, runs if you push to main. keeps your deployed app in sync with main branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
