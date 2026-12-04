@@ -123,8 +123,9 @@ impl TemplateApp {
     }
 
     fn issue_rows(&mut self) -> Vec<(String, egui::Color32)> {
-        let issues = self.frame_cache().issues().clone();
-        let selected = self.selected.clone();
+        self.frame_cache.ensure(&self.layout);
+        let issues = self.frame_cache.issues();
+        let selected = &self.selected;
         issues
             .iter()
             .filter(|issue| selected.is_empty() || selected.contains(&issue.instance_id))

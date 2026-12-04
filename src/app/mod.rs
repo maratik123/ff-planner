@@ -354,7 +354,7 @@ mod tests {
         let storage = MockStorage(Some("not valid ron {{{".to_owned()));
         let _app = TemplateApp::load_from_storage(Some(&storage));
 
-        let logged = crate::test_logging::messages(&guard).clone();
+        let logged = crate::test_logging::messages(&guard);
         assert!(
             logged
                 .iter()
@@ -382,7 +382,7 @@ mod tests {
             loaded.status_message.as_deref(),
             Some("Saved state could not be loaded; starting fresh")
         );
-        let logged = crate::test_logging::messages(&guard).clone();
+        let logged = crate::test_logging::messages(&guard);
         assert!(
             logged
                 .iter()

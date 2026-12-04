@@ -95,8 +95,8 @@ fn parse_dump(raw: &str) -> Option<BTreeMap<String, Building>> {
     Some(
         dump.buildings
             .into_iter()
-            .filter_map(|raw| {
-                let identifier = raw.identifier.clone();
+            .filter_map(|mut raw| {
+                let identifier = std::mem::take(&mut raw.identifier);
                 Building::from_raw(raw).map(|b| (identifier, b))
             })
             .collect(),

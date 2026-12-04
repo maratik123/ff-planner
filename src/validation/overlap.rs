@@ -169,14 +169,14 @@ mod tests {
         let before: Vec<_> = overlap_issues(&layout)
             .into_iter()
             .filter(|i| i.kind == IssueKind::Overlap)
-            .map(|i| (i.instance_id, i.detail.clone()))
+            .map(|i| (i.instance_id, i.detail))
             .collect();
         layout.remove(unrelated);
         force_add(&mut layout, "Barn", 60, 60); // reuses the freed slot
         let after: Vec<_> = overlap_issues(&layout)
             .into_iter()
             .filter(|i| i.kind == IssueKind::Overlap)
-            .map(|i| (i.instance_id, i.detail.clone()))
+            .map(|i| (i.instance_id, i.detail))
             .collect();
         assert_eq!(before, after);
     }
