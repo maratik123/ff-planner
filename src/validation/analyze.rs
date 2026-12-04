@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use itertools::Itertools as _;
 
-use crate::buildings::parse::building_def;
+use crate::buildings::parse::BUILDING_DEFS;
+use crate::buildings::types::Building;
 use crate::placement::layout::Layout;
 use crate::placement::types::InstanceId;
 use crate::validation::{Issue, IssueKind};
@@ -14,10 +15,11 @@ pub(crate) fn identifiers_of(layout: &Layout) -> BTreeSet<String> {
         .collect()
 }
 
-pub(crate) fn defs_of(layout: &Layout) -> HashMap<&str, &crate::buildings::types::Building> {
+pub(crate) fn defs_of(layout: &Layout) -> HashMap<&str, &Building> {
     let mut defs = HashMap::new();
+    let building_defs = &*BUILDING_DEFS;
     for (_, b) in layout.iter() {
-        if let Some(def) = building_def(&b.building_identifier) {
+        if let Some(def) = building_defs.get(&b.building_identifier) {
             defs.entry(b.building_identifier.as_str()).or_insert(def);
         }
     }
@@ -27,7 +29,7 @@ pub(crate) fn defs_of(layout: &Layout) -> HashMap<&str, &crate::buildings::types
 pub(crate) fn analyze_layout(
     layout: &Layout,
     identifiers: &BTreeSet<String>,
-    defs: &HashMap<&str, &crate::buildings::types::Building>,
+    defs: &HashMap<&str, &Building>,
 ) -> (BTreeSet<Issue>, crate::frame_cache::Stats) {
     let mut issues = BTreeSet::new();
     let mut total = 0u32;
@@ -40,6 +42,7 @@ pub(crate) fn analyze_layout(
     let mut materials: BTreeMap<String, u32> = BTreeMap::new();
     let mut materials_after_construction: BTreeMap<String, u32> = BTreeMap::new();
     let mut max_counts: HashMap<&str, Vec<InstanceId>> = HashMap::new();
+    let building_defs = &*BUILDING_DEFS;
 
     for (id, b) in layout.iter() {
         let Some(def) = defs.get(b.building_identifier.as_str()) else {
@@ -75,7 +78,7 @@ pub(crate) fn analyze_layout(
             let has_known = prereq
                 .alternatives
                 .iter()
-                .any(|alt| building_def(alt).is_some());
+                .any(|alt| building_defs.get(alt).is_some());
             if !has_known {
                 continue;
             }
@@ -321,14 +324,11 @@ mod tests {
         assert_matches!(building_def("TownCenter"), Some(_));
     }
 
-    fn fake_building(
-        grid: crate::buildings::types::Rect,
-        work: u32,
-    ) -> crate::buildings::types::Building {
+    fn fake_building(grid: crate::buildings::types::Rect, work: u32) -> Building {
         use crate::buildings::types::{
             BuildGroup, BuildsiteClearingMode, Category, PlaceableGridType,
         };
-        crate::buildings::types::Building {
+        Building {
             enforce_max_allowed: false,
             max_allowed: 0,
             weight_to_catch_fire: 0,

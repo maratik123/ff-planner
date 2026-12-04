@@ -1,10 +1,9 @@
 //! Export/import of plans and URL-sharing via hash encoding.
 
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-
 use crate::app::TemplateApp;
-use crate::buildings::parse::building_def;
+use crate::buildings::parse::BUILDING_DEFS;
 use crate::migrate::CURRENT_SCHEMA_VERSION;
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 
 /// Maximum size of a compressed URL-hash blob (before decompression).
 pub(crate) const MAX_COMPRESSED_BYTES: usize = 16 * 1024;
@@ -60,11 +59,12 @@ pub(crate) fn import_json(input: &str) -> Result<TemplateApp, ImportError> {
     if app.schema_version > CURRENT_SCHEMA_VERSION {
         return Err(ImportError::UnsupportedVersion(app.schema_version));
     }
+    let building_defs = &*BUILDING_DEFS;
     let unknown: Vec<String> = app
         .layout
         .iter()
         .filter_map(|(_, b)| {
-            if building_def(&b.building_identifier).is_some() {
+            if building_defs.get(&b.building_identifier).is_some() {
                 None
             } else {
                 Some(b.building_identifier.clone())

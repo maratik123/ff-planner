@@ -38,7 +38,7 @@ impl PaletteFilter {
     /// are skipped. Sorting applies within each group.
     pub(crate) fn group_entries(&self) -> PaletteGroups {
         let mut groups = BTreeMap::new();
-        let building_defs: &BTreeMap<_, _> = &BUILDING_DEFS;
+        let building_defs = &*BUILDING_DEFS;
         for cat in Category::ALL {
             if self.category.is_some_and(|c| c != cat) {
                 continue;

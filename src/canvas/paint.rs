@@ -2,7 +2,7 @@ use egui::{Color32, CornerRadius, Stroke, vec2};
 use std::collections::{BTreeMap, HashSet};
 
 use crate::app::TemplateApp;
-use crate::buildings::parse::building_def;
+use crate::buildings::parse::BUILDING_DEFS;
 use crate::buildings::types::{Building, Category};
 use crate::panels::category_color;
 use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos};
@@ -19,9 +19,10 @@ fn highlights_for(
     layout: &crate::placement::layout::Layout,
 ) -> BTreeMap<Category, bool> {
     let mut highlights = BTreeMap::new();
+    let building_defs = &*BUILDING_DEFS;
     for id in selected {
         let Some(b) = layout.get(*id) else { continue };
-        let Some(def) = building_def(&b.building_identifier) else {
+        let Some(def) = building_defs.get(&b.building_identifier) else {
             continue;
         };
         highlights
@@ -85,8 +86,9 @@ impl TemplateApp {
         issue_ids: &HashSet<InstanceId>,
     ) {
         let highlights = highlights_for(&self.selected, &self.layout);
+        let building_defs = &*BUILDING_DEFS;
         for (id, b) in self.layout.iter() {
-            let Some(def) = building_def(&b.building_identifier) else {
+            let Some(def) = building_defs.get(&b.building_identifier) else {
                 continue;
             };
             self.paint_one_building(painter, rect, id, b, def, &highlights);

@@ -106,7 +106,7 @@ fn parse_dump(raw: &str) -> Option<BTreeMap<String, Building>> {
 /// Lazily initialized (`LazyLock`) so the embedded dump is parsed on first
 /// use, not at startup. On parse failure the error is logged and an empty
 /// map is returned; all call sites must handle missing keys (validation
-/// reports `UnknownBuilding`, UI skips the building).
+/// reports `UnknownBuilding`, UI skips the building). Deref before looping.
 pub(crate) static BUILDING_DEFS: LazyLock<BTreeMap<String, Building>> = LazyLock::new(|| {
     parse_dump(RAW).unwrap_or_else(|| {
         log::error!("embedded building dump failed to parse; returning empty map");
@@ -114,14 +114,14 @@ pub(crate) static BUILDING_DEFS: LazyLock<BTreeMap<String, Building>> = LazyLock
     })
 });
 
-/// Look up a building definition by identifier.
+/// Look up a building definition by identifier. Do not use inside loops
 pub(crate) fn building_def(id: &str) -> Option<&'static Building> {
     BUILDING_DEFS.get(id)
 }
 
 /// Build the hover tooltip text for a building: identifier, size, work to
 /// construct and (up to 5) materials. `materials` is a `BTreeMap`, so iteration
-/// is already sorted. With `None` only the base line is produced.
+/// is already sorted. With `None` only the baseline is produced.
 pub(crate) fn format_building_tooltip(id: &str, size: &str, def: Option<&Building>) -> String {
     let mut text = format!("{id} — {size}");
     if let Some(def) = def {
@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn parses_without_failure() {
-        let building_defs: &BTreeMap<_, _> = &BUILDING_DEFS;
+        let building_defs = &*BUILDING_DEFS;
         assert_ne!(building_defs, &BTreeMap::new());
     }
 

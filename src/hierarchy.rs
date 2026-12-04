@@ -15,7 +15,7 @@ fn compute_direct_prerequisites(def: &Building) -> BTreeSet<String> {
 
 fn compute_dependents() -> BTreeMap<String, BTreeSet<String>> {
     let mut map: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
-    for (id, def) in BUILDING_DEFS.iter() {
+    for (id, def) in &*BUILDING_DEFS {
         for lower in &def.lower_tier_identifiers {
             map.entry(lower.clone()).or_default().insert(id.clone());
         }

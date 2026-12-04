@@ -1,6 +1,6 @@
 use super::{category_color, issue_count_label, render_section_header};
 use crate::app::TemplateApp;
-use crate::buildings::parse::building_def;
+use crate::buildings::parse::{BUILDING_DEFS, building_def};
 use crate::history::command::Command;
 use crate::validation::IssueKind;
 
@@ -24,9 +24,10 @@ impl TemplateApp {
         crate::placement::types::InstanceId,
         &crate::placement::types::PlacedBuilding,
     )> {
+        let building_defs = &*BUILDING_DEFS;
         for &id in self.selected.iter().rev() {
             if let Some(b) = self.layout.get(id)
-                && building_def(&b.building_identifier).is_some()
+                && building_defs.get(&b.building_identifier).is_some()
             {
                 return Some((id, b));
             }
@@ -71,7 +72,7 @@ impl TemplateApp {
                     ui.strong(&b.building_identifier);
                 });
                 ui.label(format!("Category: {:?}", def.category));
-                ui.label(format!("Size: {}x{} cells", dims.width, dims.height));
+                ui.label(format!("Size: {}×{} cells", dims.width, dims.height));
                 ui.label(format!("Pos: ({}, {})", b.pos.x, b.pos.y));
                 ui.label(format!("Rotation: {:?}", b.rotation));
                 ui.label(format!(

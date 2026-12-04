@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use itertools::Itertools as _;
 
+use crate::buildings::parse::BUILDING_DEFS;
 use crate::placement::layout::Layout;
 use crate::placement::types::{InstanceId, TilePos};
 use crate::validation::{Issue, IssueKind};
@@ -39,11 +40,12 @@ fn overlap_issue(
 
 pub(crate) fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
     let mut overlap_pairs: BTreeMap<(InstanceId, InstanceId), BTreeSet<TilePos>> = BTreeMap::new();
+    let building_defs = &*BUILDING_DEFS;
     for (id, b) in layout.iter() {
-        let Some(dims) = crate::placement::types::rotation_dims(&b.building_identifier, b.rotation)
-        else {
+        let Some(def) = building_defs.get(&b.building_identifier) else {
             continue;
         };
+        let dims = b.rotation.dimensions(def.grid);
         for (other_id, cells) in layout.get_collisions(b.pos, dims) {
             // Report each pair once, from the higher-id side, so attribution
             // does not depend on SlotMap iteration order.
