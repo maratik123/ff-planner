@@ -1,7 +1,8 @@
 //! Keyboard shortcut handling.
 
+pub(crate) mod rotation;
+
 use crate::app::TemplateApp;
-use crate::canvas::geometry::next_rotation_steps;
 use crate::placement::types::TilePos;
 use crate::selection;
 
@@ -70,26 +71,6 @@ impl TemplateApp {
             self.redo();
         } else if mods.command && (z || y) && !text_focused {
             self.undo();
-        }
-    }
-
-    /// R / Shift+R: rotate the in-progress drag, or the selection.
-    pub(crate) fn handle_rotation(&mut self, ui: &egui::Ui) {
-        let r = ui.input(|i| i.key_pressed(egui::Key::R));
-        if !r {
-            return;
-        }
-        let shift = ui.input(|i| i.modifiers.shift);
-        self.apply_rotation(shift);
-        ui.ctx().request_repaint();
-    }
-
-    /// Pure rotation step used by `handle_rotation`; testable without a Ui.
-    pub(crate) fn apply_rotation(&mut self, shift: bool) {
-        if let Some(drag) = self.drag.as_mut() {
-            drag.rotation = next_rotation_steps(drag.rotation, shift);
-        } else {
-            self.rotate_selected();
         }
     }
 }
@@ -229,33 +210,6 @@ mod tests {
             true,
         );
         assert_eq!(app.layout.iter().count(), before - 1);
-    }
-
-    #[test]
-    fn rotation_step_rotates_drag() {
-        let mut app = TemplateApp::default();
-        let id = app
-            .layout
-            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
-            .expect("add valid");
-        app.drag = Some(drag_with(id));
-        app.apply_rotation(false);
-        assert_eq!(app.drag.as_ref().expect("drag").rotation, Rotation::R90);
-        app.apply_rotation(true);
-        assert_eq!(app.drag.as_ref().expect("drag").rotation, Rotation::Zero);
-    }
-
-    #[test]
-    fn rotation_step_without_drag_rotates_selection() {
-        let mut app = TemplateApp::default();
-        let id = app
-            .layout
-            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
-            .expect("add valid");
-        app.selected.push(id);
-        app.apply_rotation(false);
-        let b = app.layout.get(id).expect("building present");
-        assert_eq!(b.rotation, Rotation::R90);
     }
 
     fn r_key_input() -> egui::RawInput {
