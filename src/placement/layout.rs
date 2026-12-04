@@ -4,6 +4,7 @@ use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos, rot
 use rstar::AABB;
 
 use crate::spatial::index::SpatialIndex;
+#[cfg(test)]
 use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
 use slotmap::SlotMap;
@@ -40,6 +41,7 @@ impl<'de> Deserialize<'de> for Layout {
     }
 }
 
+#[cfg(test)]
 impl PartialEq for Layout {
     fn eq(&self, other: &Self) -> bool {
         fn key(b: &PlacedBuilding) -> (&str, TilePos, Rotation) {
@@ -51,6 +53,7 @@ impl PartialEq for Layout {
     }
 }
 
+#[cfg(test)]
 impl Eq for Layout {}
 
 impl Layout {
