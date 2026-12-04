@@ -1,7 +1,7 @@
 mod app;
 mod assets;
 pub(crate) mod buildings;
-mod canvas;
+pub(crate) mod canvas;
 mod drag;
 mod frame_cache;
 pub(crate) mod hierarchy;

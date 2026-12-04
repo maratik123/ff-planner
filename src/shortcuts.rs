@@ -1,7 +1,7 @@
 //! Keyboard shortcut handling.
 
 use crate::app::TemplateApp;
-use crate::canvas::next_rotation_steps;
+use crate::canvas::geometry::next_rotation_steps;
 use crate::placement::types::TilePos;
 use crate::selection;
 
