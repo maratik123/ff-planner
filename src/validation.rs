@@ -64,22 +64,15 @@ fn overlap_issue(
 }
 
 pub(crate) fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
-    let id_positions: HashMap<InstanceId, usize> = layout
-        .iter()
-        .enumerate()
-        .map(|(i, (id, _))| (id, i))
-        .collect();
     let mut overlap_pairs: BTreeMap<(InstanceId, InstanceId), HashSet<TilePos>> = BTreeMap::new();
-    for (i, (id, b)) in layout.iter().enumerate() {
+    for (id, b) in layout.iter() {
         let Some(dims) = crate::placement::rotation_dims(&b.building_identifier, b.rotation) else {
             continue;
         };
         for (other_id, cells) in layout.get_collisions(b.pos, dims) {
-            // Report each pair once, from the later-processed side.
-            let Some(&other_idx) = id_positions.get(&other_id) else {
-                continue;
-            };
-            if i <= other_idx {
+            // Report each pair once, from the higher-id side, so attribution
+            // does not depend on SlotMap iteration order.
+            if id <= other_id {
                 continue;
             }
             overlap_pairs.insert((id, other_id), cells);
@@ -132,20 +125,24 @@ pub(crate) fn analyze_layout(
             continue;
         };
         let dims = b.rotation.dimensions(def.grid);
-        *by_category.entry(def.category).or_insert(0) += 1;
-        total += 1;
-        total_cells += dims.width.get() * dims.height.get();
-        total_work += def.work_required_to_construct;
-        total_gold_relocate += def.gold_required_to_relocate;
-        total_builders += def.max_builders;
-        total_workers += def.max_workers;
+        let entry = by_category.entry(def.category).or_insert(0);
+        *entry = entry.saturating_add(1);
+        total = total.saturating_add(1);
+        total_cells =
+            total_cells.saturating_add(dims.width.get().saturating_mul(dims.height.get()));
+        total_work = total_work.saturating_add(def.work_required_to_construct);
+        total_gold_relocate = total_gold_relocate.saturating_add(def.gold_required_to_relocate);
+        total_builders = total_builders.saturating_add(def.max_builders);
+        total_workers = total_workers.saturating_add(def.max_workers);
         for (item, qty) in &def.materials {
-            *materials.entry(item.clone()).or_insert(0) += qty;
+            let entry = materials.entry(item.clone()).or_insert(0);
+            *entry = entry.saturating_add(*qty);
         }
         for (item, qty) in &def.materials_after_construction {
-            *materials_after_construction
+            let entry = materials_after_construction
                 .entry(item.clone())
-                .or_insert(0) += qty;
+                .or_insert(0);
+            *entry = entry.saturating_add(*qty);
         }
         for prereq in &def.prerequisites {
             // Skip prereqs with no known building identifiers (e.g. Tech_NNN entries).
@@ -460,5 +457,91 @@ mod tests {
         assert_matches!(building_def("Barn"), Some(_));
         assert_matches!(building_def("Cheesemaker"), Some(_));
         assert_matches!(building_def("TownCenter"), Some(_));
+    }
+
+    fn fake_building(grid: crate::buildings::Rect, work: u32) -> crate::buildings::Building {
+        use crate::buildings::{BuildGroup, BuildsiteClearingMode, Category, PlaceableGridType};
+        crate::buildings::Building {
+            enforce_max_allowed: false,
+            max_allowed: 0,
+            weight_to_catch_fire: 0,
+            placeable_grid_type: PlaceableGridType::None,
+            default_builders: 0,
+            max_builders: 0,
+            work_required_to_construct: work,
+            gold_required_to_relocate: 0,
+            work_required_to_deconstruct: 0,
+            clear_details_border_width: 0.0,
+            buildsite_clearing_mode: BuildsiteClearingMode::NoClear,
+            build_group: BuildGroup::Building,
+            subject_to_reserves: false,
+            item_lifetime_modifier: 0.0,
+            default_workers: 0,
+            max_workers: 0,
+            category: Category::None,
+            highlight_similar_buildings_on_select: false,
+            materials_list_dirty: false,
+            grid,
+            prerequisites: BTreeSet::new(),
+            materials: BTreeMap::new(),
+            materials_after_construction: BTreeMap::new(),
+            lower_tier_identifiers: BTreeSet::new(),
+        }
+    }
+
+    #[test]
+    fn analyze_layout_saturates_on_overflow() {
+        let grid = crate::buildings::Rect {
+            width: std::num::NonZeroU32::new(u32::MAX).expect("nonzero"),
+            height: std::num::NonZeroU32::new(u32::MAX).expect("nonzero"),
+        };
+        let def = fake_building(grid, u32::MAX);
+        let mut layout = Layout::default();
+        force_add(&mut layout, "Fake", 0, 0);
+        force_add(&mut layout, "Fake", 1, 0);
+        let identifiers = identifiers_of(&layout);
+        let mut defs = HashMap::new();
+        defs.insert("Fake", &def);
+        let (_, stats) = analyze_layout(&layout, &identifiers, &defs);
+        assert_eq!(stats.total_cells, u32::MAX);
+        assert_eq!(stats.total_work, u32::MAX);
+    }
+
+    #[test]
+    fn overlap_attribution_reports_higher_instance_id() {
+        let mut layout = Layout::default();
+        let unrelated = force_add(&mut layout, "Academy", 50, 50);
+        let id2 = force_add(&mut layout, "School", 1, 0);
+        layout.remove(unrelated);
+        let id4 = force_add(&mut layout, "School", 1, 0);
+        let issues = overlap_issues(&layout);
+        let overlaps: Vec<_> = issues
+            .iter()
+            .filter(|i| i.kind == IssueKind::Overlap)
+            .collect();
+        assert_eq!(overlaps.len(), 1);
+        let expected = if id2 > id4 { id2 } else { id4 };
+        assert_eq!(overlaps[0].instance_id, expected);
+    }
+
+    #[test]
+    fn overlap_attribution_is_stable_across_slot_reuse() {
+        let mut layout = Layout::default();
+        let unrelated = force_add(&mut layout, "Academy", 50, 50);
+        force_add(&mut layout, "School", 1, 0);
+        force_add(&mut layout, "School", 1, 0);
+        let before: Vec<_> = overlap_issues(&layout)
+            .into_iter()
+            .filter(|i| i.kind == IssueKind::Overlap)
+            .map(|i| (i.instance_id, i.detail.clone()))
+            .collect();
+        layout.remove(unrelated);
+        force_add(&mut layout, "Barn", 60, 60); // reuses the freed slot
+        let after: Vec<_> = overlap_issues(&layout)
+            .into_iter()
+            .filter(|i| i.kind == IssueKind::Overlap)
+            .map(|i| (i.instance_id, i.detail.clone()))
+            .collect();
+        assert_eq!(before, after);
     }
 }
