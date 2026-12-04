@@ -9,7 +9,7 @@ pub(crate) struct LayoutVersion {
 
 impl Default for LayoutVersion {
     fn default() -> Self {
-        static COUNTER: AtomicUsize = AtomicUsize::new(1);
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
         Self {
             instance: COUNTER.fetch_add(1, Ordering::Relaxed),
             version: 0,

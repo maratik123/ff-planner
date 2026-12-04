@@ -19,33 +19,20 @@ pub(crate) struct Stats {
     pub(crate) materials_after_construction: BTreeMap<String, u32>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct FrameCache {
-    version: LayoutVersion,
+    version: Option<LayoutVersion>,
     issues: BTreeSet<Issue>,
     stats: Stats,
-}
-
-impl Default for FrameCache {
-    fn default() -> Self {
-        Self {
-            version: LayoutVersion {
-                instance: 0,
-                version: 0,
-            },
-            issues: BTreeSet::new(),
-            stats: Stats::default(),
-        }
-    }
 }
 
 impl FrameCache {
     pub(crate) fn ensure(&mut self, layout: &Layout) {
         let version = layout.version();
-        if self.version == version {
+        if self.version == Some(version) {
             return;
         }
-        self.version = version;
+        self.version = Some(version);
         let identifiers = identifiers_of(layout);
         let defs = defs_of(layout);
         let (mut issues, stats) = analyze_layout(layout, &identifiers, &defs);
