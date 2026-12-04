@@ -23,11 +23,14 @@ impl TemplateApp {
         crate::placement::InstanceId,
         &crate::placement::PlacedBuilding,
     )> {
-        let id = *self.selected.last()?;
-        let b = self.layout.get(id)?;
-        building_def(&b.building_identifier)
-            .is_some()
-            .then_some((id, b))
+        for &id in self.selected.iter().rev() {
+            if let Some(b) = self.layout.get(id)
+                && building_def(&b.building_identifier).is_some()
+            {
+                return Some((id, b));
+            }
+        }
+        None
     }
 
     fn selected_panel(&mut self, ui: &mut egui::Ui) {
@@ -235,6 +238,24 @@ mod tests {
         app.selected = Selection::from([first, last].as_slice());
         let (id, b) = app.single_selected_building().expect("some");
         assert_eq!(id, last);
+        assert_eq!(b.building_identifier, "Academy");
+    }
+
+    #[test]
+    fn single_selected_building_skips_stale_last_id() {
+        let mut app = TemplateApp::default();
+        let first = app
+            .layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let stale = app
+            .layout
+            .add("Academy", TilePos { x: 5, y: 5 }, Rotation::Zero)
+            .expect("add valid");
+        app.layout.remove(stale);
+        app.selected = Selection::from([first, stale].as_slice());
+        let (id, b) = app.single_selected_building().expect("some");
+        assert_eq!(id, first);
         assert_eq!(b.building_identifier, "Academy");
     }
 
