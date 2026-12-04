@@ -617,7 +617,7 @@ mod tests {
         let json = r#"{"schema_version":99,"zoom":1.5}"#;
         let mut app: TemplateApp = serde_json::from_str(json).expect("parse save");
         assert!(!app.migrate());
-        assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(app.schema_version, 99);
     }
 
     #[test]

@@ -44,9 +44,9 @@ enum RawLayout {
 #[serde(untagged)]
 enum RawSelection {
     Null,
+    New(Selection),
     Single(u64),
     List(Vec<u64>),
-    New(Selection),
 }
 
 #[derive(serde::Deserialize)]
@@ -196,7 +196,10 @@ impl TemplateApp {
     /// Lift a loaded save up to the current schema version. Returns true if any migration ran.
     pub(crate) fn migrate(&mut self) -> bool {
         if self.schema_version > CURRENT_SCHEMA_VERSION {
-            self.schema_version = CURRENT_SCHEMA_VERSION;
+            log::warn!(
+                "Unsupported schema version {}; refusing to migrate",
+                self.schema_version
+            );
             return false;
         }
         if self.schema_version == CURRENT_SCHEMA_VERSION {
@@ -207,5 +210,39 @@ impl TemplateApp {
             self.schema_version += 1;
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app_with_selection() -> (TemplateApp, InstanceId) {
+        let mut app = TemplateApp::default();
+        let id = app.layout.insert_unchecked(&PlacedBuilding {
+            building_identifier: "test".to_owned(),
+            pos: TilePos { x: 0, y: 0 },
+            rotation: Rotation::default(),
+        });
+        app.selected = Selection::from([id].as_slice());
+        (app, id)
+    }
+
+    #[test]
+    fn new_format_selection_roundtrips_through_migrate() {
+        let (app, id) = app_with_selection();
+        let json = ron::to_string(&app).expect("serialize");
+        let loaded: TemplateApp = ron::from_str(&json).expect("deserialize");
+        assert_eq!(loaded.selected, Selection::from([id].as_slice()));
+    }
+
+    #[test]
+    fn future_schema_version_is_not_silently_clamped() {
+        let mut app = TemplateApp {
+            schema_version: CURRENT_SCHEMA_VERSION + 1,
+            ..TemplateApp::default()
+        };
+        assert!(!app.migrate());
+        assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION + 1);
     }
 }
