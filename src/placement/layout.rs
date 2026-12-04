@@ -4,6 +4,7 @@ use crate::spatial::index::SpatialIndex;
 use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
 use slotmap::SlotMap;
+use slotmap::basic::Iter;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -128,7 +129,7 @@ impl Layout {
         true
     }
 
-    pub(crate) fn iter(&self) -> impl Iterator<Item = (InstanceId, &PlacedBuilding)> {
+    pub(crate) fn iter(&self) -> Iter<'_, InstanceId, PlacedBuilding> {
         self.buildings.iter()
     }
 
@@ -139,7 +140,7 @@ impl Layout {
     /// Rebuild the auxiliary spatial index from the buildings. Called after
     /// deserialization (the index is not serialized).
     fn rebuild_spatial(&mut self) {
-        self.spatial = SpatialIndex::from_buildings(self.iter());
+        self.spatial = SpatialIndex::from_buildings(&*self);
     }
 
     pub(crate) fn get_collisions(
@@ -156,6 +157,15 @@ impl Layout {
 
     pub(crate) fn spatial(&self) -> &SpatialIndex {
         &self.spatial
+    }
+}
+
+impl<'a> IntoIterator for &'a Layout {
+    type Item = (InstanceId, &'a PlacedBuilding);
+    type IntoIter = Iter<'a, InstanceId, PlacedBuilding>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
     }
 }
 

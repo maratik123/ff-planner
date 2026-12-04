@@ -87,7 +87,7 @@ impl TemplateApp {
     ) {
         let highlights = highlights_for(&self.selected, &self.layout);
         let building_defs = &*BUILDING_DEFS;
-        for (id, b) in self.layout.iter() {
+        for (id, b) in &self.layout {
             let Some(def) = building_defs.get(&b.building_identifier) else {
                 continue;
             };

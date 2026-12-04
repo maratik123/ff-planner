@@ -41,7 +41,7 @@ fn overlap_issue(
 pub(crate) fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
     let mut overlap_pairs: BTreeMap<(InstanceId, InstanceId), BTreeSet<TilePos>> = BTreeMap::new();
     let building_defs = &*BUILDING_DEFS;
-    for (id, b) in layout.iter() {
+    for (id, b) in layout {
         let Some(def) = building_defs.get(&b.building_identifier) else {
             continue;
         };
@@ -69,7 +69,7 @@ mod tests {
         let mut seen_cells: BTreeMap<TilePos, InstanceId> = BTreeMap::new();
         let mut overlap_cells: BTreeMap<(InstanceId, InstanceId), BTreeSet<TilePos>> =
             BTreeMap::new();
-        for (id, b) in layout.iter() {
+        for (id, b) in layout {
             if building_def(&b.building_identifier).is_none() {
                 continue;
             }

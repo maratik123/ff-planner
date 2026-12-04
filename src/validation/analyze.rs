@@ -18,7 +18,7 @@ pub(crate) fn identifiers_of(layout: &Layout) -> BTreeSet<String> {
 pub(crate) fn defs_of(layout: &Layout) -> HashMap<&str, &Building> {
     let mut defs = HashMap::new();
     let building_defs = &*BUILDING_DEFS;
-    for (_, b) in layout.iter() {
+    for (_, b) in layout {
         if let Some(def) = building_defs.get(&b.building_identifier) {
             defs.entry(b.building_identifier.as_str()).or_insert(def);
         }
@@ -44,7 +44,7 @@ pub(crate) fn analyze_layout(
     let mut max_counts: HashMap<&str, Vec<InstanceId>> = HashMap::new();
     let building_defs = &*BUILDING_DEFS;
 
-    for (id, b) in layout.iter() {
+    for (id, b) in layout {
         let Some(def) = defs.get(b.building_identifier.as_str()) else {
             issues.insert(Issue {
                 kind: IssueKind::UnknownBuilding,

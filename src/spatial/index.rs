@@ -39,9 +39,9 @@ pub(crate) struct SpatialIndex {
 
 impl SpatialIndex {
     pub(crate) fn from_buildings<'a>(
-        buildings: impl Iterator<Item = (InstanceId, &'a PlacedBuilding)>,
+        buildings: impl IntoIterator<Item = (InstanceId, &'a PlacedBuilding)>,
     ) -> Self {
-        let buildings: Vec<(InstanceId, &PlacedBuilding)> = buildings.collect();
+        let buildings: Vec<(InstanceId, &PlacedBuilding)> = buildings.into_iter().collect();
         let slices: Vec<IndexedSlice> = buildings
             .iter()
             .flat_map(|(id, b)| slices_for(*id, b))

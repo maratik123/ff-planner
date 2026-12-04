@@ -21,7 +21,7 @@ pub(crate) struct Stats {
 fn layout_hash(layout: &Layout) -> u64 {
     // Order-independent FNV-1a over per-building hashes: O(n), no sort.
     let mut h = 0xcbf29ce484222325u64;
-    for (_, b) in layout.iter() {
+    for (_, b) in layout {
         let mut bh = 0xcbf29ce484222325u64;
         for byte in b.building_identifier.as_bytes() {
             bh = (bh ^ u64::from(*byte)).wrapping_mul(0x100000001b3);

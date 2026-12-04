@@ -116,7 +116,7 @@ mod tests {
     #[test]
     fn undo_suppressed_when_text_focused() {
         let mut app = app_with_history_add();
-        let before = app.layout.iter().count();
+        let before = app.layout.len();
         app.handle_undo_redo(
             true,
             egui::Modifiers {
@@ -126,13 +126,13 @@ mod tests {
             true,
             false,
         );
-        assert_eq!(app.layout.iter().count(), before);
+        assert_eq!(app.layout.len(), before);
     }
 
     #[test]
     fn undo_runs_when_not_text_focused() {
         let mut app = app_with_history_add();
-        let before = app.layout.iter().count();
+        let before = app.layout.len();
         app.handle_undo_redo(
             false,
             egui::Modifiers {
@@ -142,7 +142,7 @@ mod tests {
             true,
             false,
         );
-        assert_eq!(app.layout.iter().count(), before - 1);
+        assert_eq!(app.layout.len(), before - 1);
     }
 
     #[test]
@@ -167,7 +167,7 @@ mod tests {
             true,
             false,
         );
-        assert_eq!(app.layout.iter().count(), 0);
+        assert_eq!(app.layout.len(), 0);
     }
 
     #[test]
@@ -182,7 +182,7 @@ mod tests {
             true,
             false,
         );
-        assert_eq!(app.layout.iter().count(), 0);
+        assert_eq!(app.layout.len(), 0);
         app.handle_undo_redo(
             false,
             egui::Modifiers {
@@ -193,13 +193,13 @@ mod tests {
             true,
             false,
         );
-        assert_eq!(app.layout.iter().count(), 1);
+        assert_eq!(app.layout.len(), 1);
     }
 
     #[test]
     fn undo_runs_via_y_when_not_text_focused() {
         let mut app = app_with_history_add();
-        let before = app.layout.iter().count();
+        let before = app.layout.len();
         app.handle_undo_redo(
             false,
             egui::Modifiers {
@@ -209,7 +209,7 @@ mod tests {
             false,
             true,
         );
-        assert_eq!(app.layout.iter().count(), before - 1);
+        assert_eq!(app.layout.len(), before - 1);
     }
 
     fn r_key_input() -> egui::RawInput {
