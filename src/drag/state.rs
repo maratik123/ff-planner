@@ -2,7 +2,7 @@ use egui::{Pos2, Vec2};
 use std::collections::BTreeMap;
 
 use crate::canvas::geometry::clamp_to_i32;
-use crate::history::Command;
+use crate::history::command::Command;
 use crate::placement::layout::Layout;
 use crate::placement::types::{InstanceId, Rotation, TilePos};
 

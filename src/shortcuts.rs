@@ -120,7 +120,7 @@ mod tests {
 
     fn app_with_history_add() -> TemplateApp {
         let mut app = TemplateApp::default();
-        let cmd = crate::history::Command::Add {
+        let cmd = crate::history::command::Command::Add {
             placed: crate::placement::types::PlacedBuilding {
                 building_identifier: "Academy".to_owned(),
                 pos: TilePos { x: 0, y: 0 },

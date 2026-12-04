@@ -8,7 +8,7 @@ use egui_async::Bind;
 use crate::app::TemplateApp;
 use crate::buildings::types::Category;
 use crate::frame_cache::FrameCache;
-use crate::history::LayoutHistory;
+use crate::history::layout_history::LayoutHistory;
 use crate::panels::palette::filter::PaletteSort;
 use crate::placement::layout::Layout;
 use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos};

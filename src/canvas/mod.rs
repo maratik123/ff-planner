@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use crate::app::TemplateApp;
 use crate::buildings::parse::building_def;
 use crate::buildings::types::{Building, Category};
-use crate::history::Command;
+use crate::history::command::Command;
 use crate::panels::category_color;
 use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos};
 use crate::selection::Selection;

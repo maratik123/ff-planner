@@ -3,7 +3,7 @@ use std::collections::{BTreeSet, HashSet};
 use tinyvec::TinyVec;
 
 use crate::drag::session::DragSession;
-use crate::history::Command;
+use crate::history::command::Command;
 use crate::placement::layout::Layout;
 use crate::placement::types::{InstanceId, Rotation, TilePos};
 

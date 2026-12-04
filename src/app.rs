@@ -6,7 +6,7 @@ use egui_async::Bind;
 use crate::buildings::types::Category;
 use crate::drag::state::DragState;
 use crate::frame_cache::FrameCache;
-use crate::history::LayoutHistory;
+use crate::history::layout_history::LayoutHistory;
 use crate::panels::palette::filter::{PaletteFilter, PaletteGroups, PaletteSort};
 use crate::placement::layout::Layout;
 use crate::selection::Selection;
@@ -704,14 +704,14 @@ mod tests {
         let id = app
             .history
             .exec(
-                crate::history::Command::Add { placed, id: None },
+                crate::history::command::Command::Add { placed, id: None },
                 &mut app.layout,
             )
             .expect("add");
         app.selected = Selection::from([id].as_slice());
         let placed = app.layout.get(id).cloned().expect("placed");
         app.history.exec(
-            crate::history::Command::Remove { placed, id },
+            crate::history::command::Command::Remove { placed, id },
             &mut app.layout,
         );
         app.undo();
@@ -730,7 +730,7 @@ mod tests {
         let old_id = app
             .history
             .exec(
-                crate::history::Command::Add { placed, id: None },
+                crate::history::command::Command::Add { placed, id: None },
                 &mut app.layout,
             )
             .expect("add");
