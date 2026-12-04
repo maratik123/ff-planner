@@ -1,9 +1,10 @@
 mod geometry;
 
 use egui::{Color32, CornerRadius, Pos2, Stroke, Vec2, vec2};
+use std::collections::{BTreeMap, HashSet};
 
 use crate::app::TemplateApp;
-use crate::buildings::building_def;
+use crate::buildings::{Building, Category, building_def};
 use crate::history::Command;
 use crate::panels::category_color;
 use crate::placement::{InstanceId, PlacedBuilding, Rotation, TilePos};
@@ -22,20 +23,29 @@ const MAX_GRID_LINES: i32 = 200;
 fn highlights_for(
     selected: &Selection,
     layout: &crate::placement::Layout,
-) -> Vec<(crate::buildings::Category, bool)> {
-    let mut highlights: Vec<(crate::buildings::Category, bool)> = Vec::new();
+) -> BTreeMap<Category, bool> {
+    let mut highlights = BTreeMap::new();
     for id in selected {
         let Some(b) = layout.get(*id) else { continue };
         let Some(def) = building_def(&b.building_identifier) else {
             continue;
         };
-        if let Some(existing) = highlights.iter_mut().find(|(cat, _)| *cat == def.category) {
-            existing.1 |= def.highlight_similar_buildings_on_select;
-        } else {
-            highlights.push((def.category, def.highlight_similar_buildings_on_select));
-        }
+        highlights
+            .entry(def.category)
+            .and_modify(|existing| {
+                *existing |= def.highlight_similar_buildings_on_select;
+            })
+            .or_insert(def.highlight_similar_buildings_on_select);
     }
     highlights
+}
+
+fn issue_stroke_color(selected: bool) -> Color32 {
+    if selected {
+        Color32::from_rgb(0xff, 0xa5, 0x00)
+    } else {
+        Color32::from_rgb(0x8a, 0x62, 0x00)
+    }
 }
 
 fn grid_step(start: i32, end: i32) -> i32 {
@@ -74,13 +84,29 @@ impl TemplateApp {
         }
     }
 
-    fn paint_buildings(&self, painter: &egui::Painter, rect: egui::Rect) {
+    fn paint_buildings(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        issue_ids: &HashSet<InstanceId>,
+    ) {
         let highlights = highlights_for(&self.selected, &self.layout);
         for (id, b) in self.layout.iter() {
             let Some(def) = building_def(&b.building_identifier) else {
                 continue;
             };
             self.paint_one_building(painter, rect, id, b, def, &highlights);
+            if issue_ids.contains(&id) {
+                let dims = b.rotation.dimensions(def.grid);
+                let br = building_rect(rect, self.pan, self.zoom, b, dims);
+                let selected = self.selected.contains(&id);
+                painter.rect_stroke(
+                    br,
+                    CornerRadius::ZERO,
+                    Stroke::new(2.0, issue_stroke_color(selected)),
+                    egui::StrokeKind::Inside,
+                );
+            }
         }
     }
 
@@ -90,8 +116,8 @@ impl TemplateApp {
         rect: egui::Rect,
         id: InstanceId,
         b: &PlacedBuilding,
-        def: &crate::buildings::Building,
-        highlights: &[(crate::buildings::Category, bool)],
+        def: &Building,
+        highlights: &BTreeMap<Category, bool>,
     ) {
         let dims = b.rotation.dimensions(def.grid);
         let br = building_rect(rect, self.pan, self.zoom, b, dims);
@@ -104,8 +130,7 @@ impl TemplateApp {
             color = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 0x55);
         }
         let selected = self.selected.contains(&id);
-        let highlight = highlights.iter().find(|(cat, _)| *cat == def.category);
-        if let Some((_, strong)) = highlight
+        if let Some(strong) = highlights.get(&def.category)
             && !selected
         {
             let stroke = if *strong {
@@ -197,7 +222,7 @@ impl TemplateApp {
         rect: egui::Rect,
         id: &str,
         place: TilePos,
-        def: &crate::buildings::Building,
+        def: &Building,
     ) {
         let cell = cell_size(self.zoom);
         let valid = self
@@ -254,13 +279,7 @@ impl TemplateApp {
         ui.ctx().request_repaint();
     }
 
-    fn palette_release(
-        &mut self,
-        rect: egui::Rect,
-        pointer: Pos2,
-        id: &str,
-        def: &crate::buildings::Building,
-    ) {
+    fn palette_release(&mut self, rect: egui::Rect, pointer: Pos2, id: &str, def: &Building) {
         if !rect.contains(pointer) {
             return;
         }
@@ -489,7 +508,13 @@ impl TemplateApp {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, CornerRadius::ZERO, Color32::from_gray(0x1e));
         self.paint_grid(&painter, rect);
-        self.paint_buildings(&painter, rect);
+        let issue_ids: HashSet<InstanceId> = self
+            .frame_cache()
+            .issues()
+            .iter()
+            .map(|i| i.instance_id)
+            .collect();
+        self.paint_buildings(&painter, rect, &issue_ids);
         self.paint_ghost(&painter, rect);
         self.handle_palette_drag(ui, &painter, rect);
 
@@ -545,6 +570,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn issue_stroke_color_bright_when_selected() {
+        assert_eq!(
+            issue_stroke_color(true),
+            egui::Color32::from_rgb(0xff, 0xa5, 0x00)
+        );
+        assert_eq!(
+            issue_stroke_color(false),
+            egui::Color32::from_rgb(0x8a, 0x62, 0x00)
+        );
+    }
+
+    #[test]
     fn zoom_at_cursor_ignores_non_finite_wheel() {
         let mut app = TemplateApp::default();
         let rect = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(100.0, 100.0));
@@ -597,7 +634,7 @@ mod tests {
         let highlights = highlights_for(&sel, &layout);
         assert_eq!(
             highlights,
-            vec![(crate::buildings::Category::AmenitiesAndServices, true)]
+            BTreeMap::from([(Category::AmenitiesAndServices, true)])
         );
     }
 
@@ -616,7 +653,7 @@ mod tests {
         let highlights = highlights_for(&sel, &layout);
         assert_eq!(
             highlights,
-            vec![(crate::buildings::Category::AmenitiesAndServices, false)]
+            BTreeMap::from([(Category::AmenitiesAndServices, false)])
         );
     }
 

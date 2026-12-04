@@ -7,11 +7,12 @@ use crate::validation::IssueKind;
 impl TemplateApp {
     pub(crate) fn inspector_panel(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(ui.available_width());
-        let issues_count = self.frame_cache().issues().len();
+        let issue_rows = self.issue_rows();
+        let issues_count = issue_rows.len();
         render_section_header(ui, "Inspector", |ui| self.selected_panel(ui));
         ui.separator();
         render_section_header(ui, &format!("Issues ({issues_count})"), |ui| {
-            self.issues_panel(ui);
+            Self::issues_panel(ui, &issue_rows);
         });
         ui.separator();
         render_section_header(ui, "Stats", |ui| self.stats_panel(ui));
@@ -120,8 +121,10 @@ impl TemplateApp {
 
     fn issue_rows(&mut self) -> Vec<(String, egui::Color32)> {
         let issues = self.frame_cache().issues().clone();
+        let selected = self.selected.clone();
         issues
             .iter()
+            .filter(|issue| selected.is_empty() || selected.contains(&issue.instance_id))
             .map(|issue| {
                 let desc = self
                     .layout
@@ -145,14 +148,13 @@ impl TemplateApp {
             .collect()
     }
 
-    fn issues_panel(&mut self, ui: &mut egui::Ui) {
-        let rows = self.issue_rows();
+    fn issues_panel(ui: &mut egui::Ui, rows: &[(String, egui::Color32)]) {
         if rows.is_empty() {
             ui.label("No issues.");
         } else {
             ui.label(issue_count_label(rows.len(), "issue"));
             ui.vertical(|ui| {
-                for (text, color) in &rows {
+                for (text, color) in rows {
                     ui.colored_label(*color, text);
                 }
             });
@@ -269,6 +271,27 @@ mod tests {
     fn issue_rows_empty_when_no_issues() {
         let mut app = TemplateApp::default();
         assert_eq!(app.issue_rows().len(), 0);
+    }
+
+    #[test]
+    fn issue_rows_filtered_to_selected() {
+        let mut app = TemplateApp::default();
+        let school = app
+            .layout
+            .add("School", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let well = app
+            .layout
+            .add("Well", TilePos { x: 5, y: 5 }, Rotation::Zero)
+            .expect("add valid");
+        app.selected = Selection::from([well].as_slice());
+        assert_eq!(app.issue_rows().len(), 0);
+        app.selected = Selection::from([school].as_slice());
+        assert_eq!(app.issue_rows().len(), 1);
+        app.selected = Selection::from([school, well].as_slice());
+        assert_eq!(app.issue_rows().len(), 1);
+        app.selected = Selection::from([].as_slice());
+        assert_eq!(app.issue_rows().len(), 1);
     }
 
     #[test]
