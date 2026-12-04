@@ -90,6 +90,9 @@ pub(crate) struct DragState {
 }
 
 /// Top-left grid pos for a building of `dims` centered under `pointer`.
+/// Uses integer division: odd widths/heights center exactly on the pointer cell,
+/// even widths/heights place the building one cell up-left of the pointer
+/// (pointer sits right of center). This is intentional and kept as-is.
 pub(crate) fn palette_drop_pos(
     rect: egui::Rect,
     pan: Vec2,
@@ -146,6 +149,8 @@ pub(crate) fn pending_move(layout: &Layout, drag: &mut DragState) -> Option<Comm
     if !valid_drag(layout, drag) {
         return None;
     }
+    // Silent-cancel semantics: a missing session (or a missing layout entry /
+    // target for an entry) cancels the whole batch, returning `None`.
     let session = drag.session.as_ref()?;
     let mut cmds = Vec::new();
     for e in &drag.entries {
@@ -181,12 +186,12 @@ pub(crate) fn hit_building(
     if ids.is_empty() {
         return None;
     }
-    // Preserve topmost (last-in-layout-order) semantics by scanning in reverse.
+    // Topmost (last-in-layout-order) match.
     layout
         .iter()
         .filter(|(id, _)| ids.contains(id))
-        .map(|(id, _)| id)
         .last()
+        .map(|(id, _)| id)
 }
 
 #[cfg(test)]
@@ -225,6 +230,31 @@ mod tests {
         let pos = palette_drop_pos(rect, Vec2::ZERO, 1.0, egui::pos2(40.0, 40.0), dims);
         // grid cell at (40,40) is (2,2); centered: (2 - 1, 2 - 1) = (1,1)
         assert_eq!(pos, TilePos { x: 1, y: 1 });
+    }
+
+    #[test]
+    fn palette_drop_pos_even_width_places_pointer_right_of_center() {
+        let rect = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(200.0, 200.0));
+        let dims = Rect {
+            width: std::num::NonZeroU32::new(4).expect("nonzero"),
+            height: std::num::NonZeroU32::new(4).expect("nonzero"),
+        };
+        let pos = palette_drop_pos(rect, Vec2::ZERO, 1.0, egui::pos2(40.0, 40.0), dims);
+        // grid cell at (40,40) is (2,2); even width: (2 - 2, 2 - 2) = (0,0), pointer right of center
+        assert_eq!(pos, TilePos { x: 0, y: 0 });
+    }
+
+    #[test]
+    fn hit_building_returns_none_when_no_building_contains_point() {
+        let mut layout = Layout::default();
+        layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let rect = egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(200.0, 200.0));
+        assert_eq!(
+            hit_building(&layout, rect, Vec2::ZERO, 1.0, Pos2::new(150.0, 150.0)),
+            None
+        );
     }
 
     #[test]
