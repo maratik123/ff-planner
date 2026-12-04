@@ -1,6 +1,8 @@
 use crate::buildings::types::Category;
 use crate::placement::layout::Layout;
-use crate::validation::{Issue, analyze_layout, defs_of, identifiers_of, overlap_issues};
+use crate::validation::Issue;
+use crate::validation::analyze::{analyze_layout, defs_of, identifiers_of};
+use crate::validation::overlap::overlap_issues;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -72,7 +74,7 @@ impl FrameCache {
 mod tests {
     use super::*;
     use crate::placement::types::{Rotation, TilePos};
-    use crate::validation::validate_layout;
+    use crate::validation::analyze::validate_layout;
 
     fn layout_with_academy() -> Layout {
         let mut layout = Layout::default();
