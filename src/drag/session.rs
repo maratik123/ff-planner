@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::buildings::types::Rect;
 use crate::placement::layout::Layout;
 use crate::placement::types::{InstanceId, Rotation, TilePos};
-use crate::spatial::{AABBWrapper, to_i32_torus_aabbs};
+use crate::spatial::torus::{AABBWrapper, to_i32_torus_aabbs};
 use itertools::Itertools as _;
 use std::num::NonZeroU32;
 use std::ops::Bound::{Excluded, Unbounded};

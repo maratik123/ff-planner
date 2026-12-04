@@ -231,7 +231,7 @@ mod tests {
             else {
                 continue;
             };
-            let cells = crate::spatial::torus_cells(b.pos, dims);
+            let cells = crate::spatial::torus::torus_cells(b.pos, dims);
             for cell in cells.iter().copied() {
                 if let Some(other_id) = seen_cells.get(&cell) {
                     if *other_id != id {

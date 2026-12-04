@@ -1,6 +1,6 @@
 use crate::buildings::types::Rect;
 use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos, rotation_dims};
-use crate::spatial::SpatialIndex;
+use crate::spatial::index::SpatialIndex;
 use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
 use slotmap::SlotMap;
@@ -164,7 +164,7 @@ mod tests {
     use std::num::NonZeroU32;
 
     use super::*;
-    use crate::spatial::torus_cells;
+    use crate::spatial::torus::torus_cells;
     use std::assert_matches;
 
     fn candidate_cells(
