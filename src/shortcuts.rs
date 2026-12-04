@@ -30,7 +30,7 @@ impl TemplateApp {
         } else if (delete || backspace)
             && self.drag.is_none()
             && !self.selected.is_empty()
-            && let Some(cmd) = selection::batch_delete(&self.layout, &self.selected)
+            && let Some(cmd) = selection::batch::batch_delete(&self.layout, &self.selected)
         {
             self.history.exec(cmd, &mut self.layout);
             self.selected.clear();
@@ -48,7 +48,7 @@ impl TemplateApp {
             }
             if let Some(delta) = delta
                 && !self.selected.is_empty()
-                && let Some(cmd) = selection::batch_move(&self.layout, &self.selected, delta)
+                && let Some(cmd) = selection::batch::batch_move(&self.layout, &self.selected, delta)
             {
                 self.history.exec(cmd, &mut self.layout);
             }

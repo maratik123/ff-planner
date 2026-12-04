@@ -47,7 +47,8 @@ impl TemplateApp {
                 .button("Rotate")
                 .on_hover_text("Rotate selected buildings 90°");
             if rotate_resp.clicked()
-                && let Some(cmd) = crate::selection::batch_rotate(&self.layout, &self.selected)
+                && let Some(cmd) =
+                    crate::selection::batch::batch_rotate(&self.layout, &self.selected)
             {
                 self.history.exec(cmd, &mut self.layout);
                 crate::selection::prune_selection(&self.layout, &mut self.selected);
@@ -56,7 +57,8 @@ impl TemplateApp {
                 .button("Delete")
                 .on_hover_text("Delete selected buildings");
             if delete_resp.clicked()
-                && let Some(cmd) = crate::selection::batch_delete(&self.layout, &self.selected)
+                && let Some(cmd) =
+                    crate::selection::batch::batch_delete(&self.layout, &self.selected)
             {
                 self.history.exec(cmd, &mut self.layout);
                 self.selected.clear();
