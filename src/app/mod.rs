@@ -11,7 +11,7 @@ use crate::panels::palette::filter::{PaletteFilter, PaletteGroups, PaletteSort};
 use crate::placement::layout::Layout;
 use crate::selection::Selection;
 
-pub(crate) use crate::migrate::CURRENT_SCHEMA_VERSION;
+use crate::migrate::CURRENT_SCHEMA_VERSION;
 
 pub(crate) mod import_export;
 
