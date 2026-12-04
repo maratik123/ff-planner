@@ -569,13 +569,13 @@ mod tests {
 
     #[test]
     fn corrupted_save_logs_warning() {
-        let messages = crate::test_logging::capture();
-        crate::test_logging::reset();
+        let guard = crate::test_logging::capture();
+        crate::test_logging::reset(&guard);
 
         let storage = MockStorage(Some("not valid ron {{{".to_owned()));
         let _app = TemplateApp::load_from_storage(Some(&storage));
 
-        let logged = messages.lock().expect("messages lock").clone();
+        let logged = crate::test_logging::messages(&guard).clone();
         assert!(
             logged
                 .iter()
@@ -586,8 +586,8 @@ mod tests {
 
     #[test]
     fn future_schema_version_falls_back_to_default() {
-        let messages = crate::test_logging::capture();
-        crate::test_logging::reset();
+        let guard = crate::test_logging::capture();
+        crate::test_logging::reset(&guard);
 
         let app = TemplateApp {
             schema_version: CURRENT_SCHEMA_VERSION + 1,
@@ -603,7 +603,7 @@ mod tests {
             loaded.status_message.as_deref(),
             Some("Saved state could not be loaded; starting fresh")
         );
-        let logged = messages.lock().expect("messages lock").clone();
+        let logged = crate::test_logging::messages(&guard).clone();
         assert!(
             logged
                 .iter()

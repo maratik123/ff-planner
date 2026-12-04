@@ -2,12 +2,16 @@
 //! assert on warnings without each installing their own (conflicting) logger.
 
 use log::{Metadata, Record};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, MutexGuard};
 
 struct CaptureLogger;
 
 static CAPTURE_LOGGER: CaptureLogger = CaptureLogger;
 static MESSAGES: LazyLock<Mutex<Vec<String>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+
+/// Serializes every capture → reset → log → assert cycle so one test cannot
+/// clear the buffer while another is asserting on it.
+static CAPTURE_LOCK: Mutex<()> = Mutex::new(());
 
 impl log::Log for CaptureLogger {
     // Filtering is done solely via `set_max_level` in `capture()`; enabled
@@ -26,18 +30,29 @@ impl log::Log for CaptureLogger {
     fn flush(&self) {}
 }
 
-/// Installs the shared capture logger (idempotent) and returns the message buffer.
-pub(crate) fn capture() -> &'static Mutex<Vec<String>> {
+/// Holds the capture lock for the whole test; drop it at the end.
+pub(crate) struct CaptureGuard {
+    _lock: MutexGuard<'static, ()>,
+}
+
+/// Clears the captured message buffer.
+pub(crate) fn reset(_guard: &CaptureGuard) {
+    MESSAGES.lock().expect("messages lock").clear();
+}
+
+/// Reads the captured message buffer.
+pub(crate) fn messages(_guard: &CaptureGuard) -> MutexGuard<'static, Vec<String>> {
+    MESSAGES.lock().expect("messages lock")
+}
+
+/// Installs the shared capture logger (idempotent) and returns a guard that
+/// serializes the whole capture → reset → log → assert cycle.
+pub(crate) fn capture() -> CaptureGuard {
+    let lock = CAPTURE_LOCK.lock().expect("capture lock");
     // Ignore the error if another test already installed the logger.
     let _ignored: Result<(), _> = log::set_logger(&CAPTURE_LOGGER);
     log::set_max_level(log::LevelFilter::Warn);
-    &MESSAGES
-}
-
-/// Clears the captured message buffer. Call at the start (or end) of any
-/// test that asserts on `capture()` output.
-pub(crate) fn reset() {
-    MESSAGES.lock().expect("messages lock").clear();
+    CaptureGuard { _lock: lock }
 }
 
 #[cfg(test)]
@@ -46,23 +61,33 @@ mod tests {
 
     #[test]
     fn captures_warn_but_not_info() {
-        let messages = capture();
-        reset();
+        let guard = capture();
+        reset(&guard);
         log::info!("info message");
         log::warn!("warn message");
-        let captured = messages.lock().expect("messages lock");
+        let captured = messages(&guard);
         assert!(captured.iter().any(|m| m.contains("warn message")));
         assert!(!captured.iter().any(|m| m.contains("info message")));
         drop(captured);
-        reset();
+        reset(&guard);
     }
 
     #[test]
     fn reset_clears_buffer() {
-        let messages = capture();
+        let guard = capture();
         log::warn!("test message");
-        assert!(!messages.lock().expect("messages lock").is_empty());
-        reset();
-        assert!(messages.lock().expect("messages lock").is_empty());
+        assert!(!messages(&guard).is_empty());
+        reset(&guard);
+        assert!(messages(&guard).is_empty());
+    }
+
+    #[test]
+    fn capture_tests_are_serialized() {
+        let guard = capture();
+        let handle = std::thread::spawn(|| CAPTURE_LOCK.try_lock().is_ok());
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!handle.join().expect("thread"));
+        drop(guard);
+        assert!(CAPTURE_LOCK.try_lock().is_ok());
     }
 }
