@@ -5,6 +5,7 @@ pub(crate) fn escape_html(message: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
@@ -21,7 +22,12 @@ pub(crate) fn show_loading_error(document: &web_sys::Document, message: &str) {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
-    use super::loading_text_error_html;
+    use super::{escape_html, loading_text_error_html};
+
+    #[test]
+    fn escape_html_escapes_single_quote() {
+        assert_eq!(escape_html("it's"), "it&#39;s");
+    }
 
     #[test]
     fn loading_text_error_html_wraps_message() {
