@@ -211,7 +211,7 @@ mod tests {
 
     #[test]
     fn indexed_slice_envelope_matches_stored_aabb() {
-        let mut map = slotmap::SlotMap::<InstanceId, ()>::with_key();
+        let mut map = SlotMap::<InstanceId, ()>::with_key();
         let id = map.insert(());
         let envelope = AABB::from_corners([0, 0], [1, 1]);
         let slice = IndexedSlice { id, envelope };

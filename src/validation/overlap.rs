@@ -59,20 +59,24 @@ pub(crate) fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::buildings::parse::building_def;
+    use crate::placement::types::{PlacedBuilding, Rotation, rotation_dims};
+    use crate::spatial::torus::torus_cells;
+    use std::collections::HashMap;
+
     fn overlap_issues_reference(layout: &Layout) -> BTreeSet<Issue> {
         let mut seen_cells: HashMap<TilePos, InstanceId> = HashMap::new();
         let mut overlap_cells: BTreeMap<(InstanceId, InstanceId), HashSet<TilePos>> =
             BTreeMap::new();
         for (id, b) in layout.iter() {
-            if crate::buildings::parse::building_def(&b.building_identifier).is_none() {
+            if building_def(&b.building_identifier).is_none() {
                 continue;
             }
-            let Some(dims) =
-                crate::placement::types::rotation_dims(&b.building_identifier, b.rotation)
-            else {
+            let Some(dims) = rotation_dims(&b.building_identifier, b.rotation) else {
                 continue;
             };
-            let cells = crate::spatial::torus::torus_cells(b.pos, dims);
+            let cells = torus_cells(b.pos, dims);
             for cell in cells.iter().copied() {
                 if let Some(other_id) = seen_cells.get(&cell) {
                     if *other_id != id {
@@ -88,11 +92,6 @@ mod tests {
         }
         overlap_issues_from_pairs(layout, overlap_cells)
     }
-
-    use super::*;
-    use crate::buildings::parse::building_def;
-    use crate::placement::types::{PlacedBuilding, Rotation};
-    use std::collections::HashMap;
 
     fn add(layout: &mut Layout, identifier: &str, x: i32, y: i32) -> InstanceId {
         layout

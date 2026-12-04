@@ -41,8 +41,8 @@ mod tests {
             .expect("start_url is a string");
         let id_relative = id.starts_with("./") || id.starts_with("../");
         let start_url_relative = start_url.starts_with("./") || start_url.starts_with("../");
-        assert!(
-            id_relative == start_url_relative,
+        assert_eq!(
+            id_relative, start_url_relative,
             "id and start_url must both be relative or both be absolute: id={id} start_url={start_url}"
         );
     }
