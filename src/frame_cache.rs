@@ -16,19 +16,41 @@ pub(crate) struct Stats {
     pub(crate) materials_after_construction: BTreeMap<String, u32>,
 }
 
+fn layout_hash(layout: &Layout) -> u64 {
+    // Order-independent FNV-1a over per-building hashes: O(n), no sort.
+    let mut h = 0xcbf29ce484222325u64;
+    for (_, b) in layout.iter() {
+        let mut bh = 0xcbf29ce484222325u64;
+        for byte in b.building_identifier.as_bytes() {
+            bh = (bh ^ u64::from(*byte)).wrapping_mul(0x100000001b3);
+        }
+        for val in [b.pos.x, b.pos.y] {
+            for byte in val.to_le_bytes() {
+                bh = (bh ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+            }
+        }
+        for byte in (b.rotation as u8).to_le_bytes() {
+            bh = (bh ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+        }
+        h = h.wrapping_add(bh);
+    }
+    h ^ layout.len() as u64
+}
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct FrameCache {
-    layout: Layout,
+    hash: u64,
     issues: BTreeSet<Issue>,
     stats: Stats,
 }
 
 impl FrameCache {
     pub(crate) fn ensure(&mut self, layout: &Layout) {
-        if self.layout == *layout {
+        let hash = layout_hash(layout);
+        if self.hash == hash && self.hash != 0 {
             return;
         }
-        self.layout = layout.clone();
+        self.hash = hash;
         let identifiers = identifiers_of(layout);
         let defs = defs_of(layout);
         let (mut issues, stats) = analyze_layout(layout, &identifiers, &defs);
@@ -146,5 +168,48 @@ mod tests {
         cache.ensure(&layout);
         let issues_ptr2 = std::ptr::from_ref(cache.issues());
         assert_eq!(issues_ptr1, issues_ptr2);
+    }
+}
+
+#[cfg(test)]
+mod invalidation_tests {
+    use super::*;
+    use crate::placement::{Rotation, TilePos};
+
+    #[test]
+    fn cache_reused_for_same_content_different_insertion_order() {
+        let mut a = Layout::default();
+        a.add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        a.add("School", TilePos { x: 10, y: 10 }, Rotation::Zero)
+            .expect("add");
+        let mut b = Layout::default();
+        b.add("School", TilePos { x: 10, y: 10 }, Rotation::Zero)
+            .expect("add");
+        b.add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        let mut cache = FrameCache::default();
+        cache.ensure(&a);
+        let ptr1 = std::ptr::from_ref(cache.issues());
+        cache.ensure(&b);
+        let ptr2 = std::ptr::from_ref(cache.issues());
+        assert_eq!(ptr1, ptr2);
+    }
+
+    #[test]
+    fn cache_invalidates_when_content_changes() {
+        let mut layout = Layout::default();
+        layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        let mut cache = FrameCache::default();
+        cache.ensure(&layout);
+        let before = cache.stats().clone();
+        layout
+            .add("School", TilePos { x: 10, y: 10 }, Rotation::Zero)
+            .expect("add");
+        cache.ensure(&layout);
+        assert_eq!(cache.stats().total, 2);
+        assert_ne!(cache.stats(), &before);
     }
 }
