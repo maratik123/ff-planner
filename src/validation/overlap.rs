@@ -100,7 +100,7 @@ mod tests {
     }
 
     fn force_add(layout: &mut Layout, identifier: &str, x: i32, y: i32) -> InstanceId {
-        layout.insert_unchecked(&PlacedBuilding {
+        layout.insert_unchecked(PlacedBuilding {
             building_identifier: identifier.to_owned(),
             pos: TilePos { x, y },
             rotation: Rotation::Zero,

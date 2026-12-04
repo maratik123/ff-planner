@@ -83,14 +83,12 @@ impl Layout {
             pos,
             rotation,
         };
-        let id = self.buildings.insert(building.clone());
-        self.spatial.insert(id, &building);
-        Some(id)
+        Some(self.insert_unchecked(building))
     }
 
     /// Insert a building without validation. Used by migration (old saves
     /// may contain buildings that no longer validate) and by tests.
-    pub(crate) fn insert_unchecked(&mut self, building: &PlacedBuilding) -> InstanceId {
+    pub(crate) fn insert_unchecked(&mut self, building: PlacedBuilding) -> InstanceId {
         let id = self.buildings.insert(building.clone());
         self.spatial.insert(id, building);
         id
@@ -125,7 +123,7 @@ impl Layout {
         b.pos = pos;
         b.rotation = rotation;
         let new = b.clone();
-        self.spatial.update(id, &new);
+        self.spatial.update(id, new);
         true
     }
 
@@ -423,7 +421,7 @@ mod tests {
     #[test]
     fn insert_unchecked_syncs_spatial_index() {
         let mut layout = Layout::default();
-        let id = layout.insert_unchecked(&PlacedBuilding {
+        let id = layout.insert_unchecked(PlacedBuilding {
             building_identifier: "Academy".to_owned(),
             pos: TilePos { x: 0, y: 0 },
             rotation: Rotation::Zero,

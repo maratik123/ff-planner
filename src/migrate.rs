@@ -90,7 +90,7 @@ impl RawApp {
             RawLayout::Old(old) => {
                 let mut layout = Layout::default();
                 for b in old.buildings {
-                    let id = layout.insert_unchecked(&PlacedBuilding {
+                    let id = layout.insert_unchecked(PlacedBuilding {
                         building_identifier: b.building_identifier,
                         pos: b.pos,
                         rotation: b.rotation,
@@ -220,7 +220,7 @@ mod tests {
 
     fn app_with_selection() -> (TemplateApp, InstanceId) {
         let mut app = TemplateApp::default();
-        let id = app.layout.insert_unchecked(&PlacedBuilding {
+        let id = app.layout.insert_unchecked(PlacedBuilding {
             building_identifier: "test".to_owned(),
             pos: TilePos { x: 0, y: 0 },
             rotation: Rotation::default(),

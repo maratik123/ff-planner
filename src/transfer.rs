@@ -168,7 +168,7 @@ mod tests {
     fn import_rejects_unknown_buildings() {
         let mut app = sample_app();
         // Corrupt the identifier directly.
-        let _id = app.layout.insert_unchecked(&PlacedBuilding {
+        let _id = app.layout.insert_unchecked(PlacedBuilding {
             building_identifier: "NoSuchBuilding".to_owned(),
             pos: TilePos { x: 50, y: 0 },
             rotation: Rotation::Zero,

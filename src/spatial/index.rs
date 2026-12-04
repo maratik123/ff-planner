@@ -56,11 +56,11 @@ impl SpatialIndex {
         }
     }
 
-    pub(crate) fn insert(&mut self, id: InstanceId, building: &PlacedBuilding) {
-        for slice in slices_for(id, building) {
+    pub(crate) fn insert(&mut self, id: InstanceId, building: PlacedBuilding) {
+        for slice in slices_for(id, &building) {
             self.tree.insert(slice);
         }
-        self.buildings.insert(id, building.clone());
+        self.buildings.insert(id, building);
     }
 
     // Known limitation: O(n) scan of the tree per removal; fine for the
@@ -78,7 +78,7 @@ impl SpatialIndex {
         self.buildings.remove(&id);
     }
 
-    pub(crate) fn update(&mut self, id: InstanceId, new: &PlacedBuilding) {
+    pub(crate) fn update(&mut self, id: InstanceId, new: PlacedBuilding) {
         self.remove(id);
         self.insert(id, new);
     }
@@ -223,7 +223,7 @@ mod tests {
     fn insert_and_find_at_point() {
         let (_map, id) = make_id();
         let mut idx = SpatialIndex::default();
-        idx.insert(id, &academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
+        idx.insert(id, academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
         assert!(idx.find_at_point(0, 0).contains(&id));
         assert!(idx.find_at_point(4, 3).contains(&id));
         assert!(!idx.find_at_point(5, 0).contains(&id));
@@ -234,7 +234,7 @@ mod tests {
     fn has_collision_detects_overlap_and_abutment() {
         let (_map, id) = make_id();
         let mut idx = SpatialIndex::default();
-        idx.insert(id, &academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
+        idx.insert(id, academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
         // Overlapping candidate
         assert_ne!(
             idx.get_collisions(
@@ -276,7 +276,7 @@ mod tests {
         // Building wrapping around the torus edge: x from MAX-1 to MIN+1
         idx.insert(
             id,
-            &academy(
+            academy(
                 TilePos {
                     x: i32::MAX - 1,
                     y: 0,
@@ -315,7 +315,7 @@ mod tests {
     fn get_collisions_returns_ids_and_cells() {
         let (_map, id) = make_id();
         let mut idx = SpatialIndex::default();
-        idx.insert(id, &academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
+        idx.insert(id, academy(TilePos { x: 0, y: 0 }, Rotation::Zero));
         let collisions = idx.get_collisions(
             TilePos { x: 4, y: 0 },
             Rect {
@@ -331,7 +331,7 @@ mod tests {
     fn get_collisions_filters_empty_overlaps() {
         let (_map, id) = make_id();
         let mut idx = SpatialIndex::default();
-        idx.insert(id, &academy(TilePos { x: 10, y: 10 }, Rotation::Zero));
+        idx.insert(id, academy(TilePos { x: 10, y: 10 }, Rotation::Zero));
         // Synthetic slice whose envelope intersects the candidate but whose
         // building's cells do not overlap it.
         idx.tree.insert(IndexedSlice {
@@ -354,7 +354,7 @@ mod tests {
         let mut idx = SpatialIndex::default();
         idx.insert(
             id,
-            &academy(
+            academy(
                 TilePos {
                     x: i32::MAX - 1,
                     y: i32::MAX - 1,
@@ -386,9 +386,9 @@ mod tests {
         let (_map, id) = make_id();
         let mut idx = SpatialIndex::default();
         let old = academy(TilePos { x: 0, y: 0 }, Rotation::Zero);
-        idx.insert(id, &old);
+        idx.insert(id, old);
         let new = academy(TilePos { x: 100, y: 100 }, Rotation::Zero);
-        idx.update(id, &new);
+        idx.update(id, new);
         assert!(!idx.find_at_point(0, 0).contains(&id));
         assert!(idx.find_at_point(100, 100).contains(&id));
         assert_eq!(
