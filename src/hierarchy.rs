@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use std::sync::LazyLock;
 
-use crate::buildings::{BUILDING_DEFS, Building};
+use crate::buildings::parse::BUILDING_DEFS;
+use crate::buildings::types::Building;
 
 fn compute_direct_prerequisites(def: &Building) -> BTreeSet<String> {
     def.prerequisites

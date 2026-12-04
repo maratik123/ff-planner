@@ -2,7 +2,7 @@ mod dialogs;
 mod inspector;
 pub(crate) mod palette;
 
-use crate::buildings::Category;
+use crate::buildings::types::Category;
 use egui::Color32;
 
 pub(crate) fn category_color(category: Category) -> Color32 {

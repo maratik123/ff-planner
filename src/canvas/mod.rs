@@ -4,7 +4,8 @@ use egui::{Color32, CornerRadius, Pos2, Stroke, Vec2, vec2};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use crate::app::TemplateApp;
-use crate::buildings::{Building, Category, building_def};
+use crate::buildings::parse::building_def;
+use crate::buildings::types::{Building, Category};
 use crate::history::Command;
 use crate::panels::category_color;
 use crate::placement::{InstanceId, PlacedBuilding, Rotation, TilePos};
@@ -496,7 +497,7 @@ impl TemplateApp {
             return;
         };
         let building_rect = building_rect(rect, self.pan, self.zoom, b, dims);
-        let text = crate::buildings::format_building_tooltip(
+        let text = crate::buildings::parse::format_building_tooltip(
             &b.building_identifier,
             &format!("{}×{}", dims.width.get(), dims.height.get()),
             building_def(&b.building_identifier),

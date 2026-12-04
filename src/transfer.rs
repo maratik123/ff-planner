@@ -3,7 +3,7 @@
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 
 use crate::app::{CURRENT_SCHEMA_VERSION, TemplateApp};
-use crate::buildings::building_def;
+use crate::buildings::parse::building_def;
 
 /// Maximum size of a compressed URL-hash blob (before decompression).
 pub(crate) const MAX_COMPRESSED_BYTES: usize = 16 * 1024;

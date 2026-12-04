@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use egui::Vec2;
 use egui_async::Bind;
 
-use crate::buildings::Category;
+use crate::buildings::types::Category;
 use crate::drag::state::DragState;
 use crate::frame_cache::FrameCache;
 use crate::history::LayoutHistory;

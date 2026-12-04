@@ -1,6 +1,6 @@
 use super::{category_color, issue_count_label, render_section_header};
 use crate::app::TemplateApp;
-use crate::buildings::building_def;
+use crate::buildings::parse::building_def;
 use crate::history::Command;
 use crate::validation::IssueKind;
 

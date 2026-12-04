@@ -1,4 +1,4 @@
-use crate::buildings::Category;
+use crate::buildings::types::Category;
 use crate::placement::Layout;
 use crate::validation::{Issue, analyze_layout, defs_of, identifiers_of, overlap_issues};
 use std::collections::{BTreeMap, BTreeSet};

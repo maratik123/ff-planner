@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use itertools::Itertools as _;
 
-use crate::buildings::building_def;
+use crate::buildings::parse::building_def;
 use crate::placement::{InstanceId, Layout, TilePos};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd)]
@@ -88,7 +88,7 @@ pub(crate) fn identifiers_of(layout: &Layout) -> BTreeSet<String> {
         .collect()
 }
 
-pub(crate) fn defs_of(layout: &Layout) -> HashMap<&str, &crate::buildings::Building> {
+pub(crate) fn defs_of(layout: &Layout) -> HashMap<&str, &crate::buildings::types::Building> {
     let mut defs = HashMap::new();
     for (_, b) in layout.iter() {
         if let Some(def) = building_def(&b.building_identifier) {
@@ -101,7 +101,7 @@ pub(crate) fn defs_of(layout: &Layout) -> HashMap<&str, &crate::buildings::Build
 pub(crate) fn analyze_layout(
     layout: &Layout,
     identifiers: &BTreeSet<String>,
-    defs: &HashMap<&str, &crate::buildings::Building>,
+    defs: &HashMap<&str, &crate::buildings::types::Building>,
 ) -> (BTreeSet<Issue>, crate::frame_cache::Stats) {
     let mut issues = BTreeSet::new();
     let mut total = 0u32;
@@ -110,7 +110,7 @@ pub(crate) fn analyze_layout(
     let mut total_gold_relocate = 0u32;
     let mut total_builders = 0u32;
     let mut total_workers = 0u32;
-    let mut by_category: BTreeMap<crate::buildings::Category, u32> = BTreeMap::new();
+    let mut by_category: BTreeMap<crate::buildings::types::Category, u32> = BTreeMap::new();
     let mut materials: BTreeMap<String, u32> = BTreeMap::new();
     let mut materials_after_construction: BTreeMap<String, u32> = BTreeMap::new();
     let mut max_counts: HashMap<&str, Vec<InstanceId>> = HashMap::new();
@@ -459,9 +459,14 @@ mod tests {
         assert_matches!(building_def("TownCenter"), Some(_));
     }
 
-    fn fake_building(grid: crate::buildings::Rect, work: u32) -> crate::buildings::Building {
-        use crate::buildings::{BuildGroup, BuildsiteClearingMode, Category, PlaceableGridType};
-        crate::buildings::Building {
+    fn fake_building(
+        grid: crate::buildings::types::Rect,
+        work: u32,
+    ) -> crate::buildings::types::Building {
+        use crate::buildings::types::{
+            BuildGroup, BuildsiteClearingMode, Category, PlaceableGridType,
+        };
+        crate::buildings::types::Building {
             enforce_max_allowed: false,
             max_allowed: 0,
             weight_to_catch_fire: 0,
@@ -491,7 +496,7 @@ mod tests {
 
     #[test]
     fn analyze_layout_saturates_on_overflow() {
-        let grid = crate::buildings::Rect {
+        let grid = crate::buildings::types::Rect {
             width: std::num::NonZeroU32::new(u32::MAX).expect("nonzero"),
             height: std::num::NonZeroU32::new(u32::MAX).expect("nonzero"),
         };

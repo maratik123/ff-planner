@@ -1,6 +1,6 @@
 use std::num::NonZeroU32;
 
-use crate::buildings::Rect;
+use crate::buildings::types::Rect;
 use crate::placement::{Rotation, TilePos};
 
 /// One element of a drag/rotation session, with its local offset from the

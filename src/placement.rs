@@ -1,4 +1,5 @@
-use crate::buildings::{Rect, building_def};
+use crate::buildings::parse::building_def;
+use crate::buildings::types::Rect;
 use crate::spatial::SpatialIndex;
 use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};

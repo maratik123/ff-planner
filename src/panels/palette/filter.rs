@@ -1,4 +1,5 @@
-use crate::buildings::{BUILDING_DEFS, Building, Category};
+use crate::buildings::parse::BUILDING_DEFS;
+use crate::buildings::types::{Building, Category};
 
 pub(crate) type PaletteGroups = Vec<(Category, Vec<(String, Building)>)>;
 
@@ -154,7 +155,7 @@ mod tests {
 
     #[test]
     fn size_key_handles_huge_dimensions() {
-        use crate::buildings::Rect;
+        use crate::buildings::types::Rect;
         use std::num::NonZeroU32;
         let mut b = BUILDING_DEFS.values().next().expect("defs").clone();
         b.grid = Rect {

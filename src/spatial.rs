@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroU32;
 use tinyvec::{TinyVec, tiny_vec};
 
-use crate::buildings::{Rect, building_def};
+use crate::buildings::parse::building_def;
+use crate::buildings::types::Rect;
 use crate::placement::{InstanceId, PlacedBuilding, TilePos};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

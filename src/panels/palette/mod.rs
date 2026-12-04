@@ -1,7 +1,7 @@
 pub(crate) mod filter;
 
 use crate::app::TemplateApp;
-use crate::buildings::{Building, Category};
+use crate::buildings::types::{Building, Category};
 use crate::selection::Selection;
 use filter::{PaletteFilter, PaletteGroups, PaletteSort};
 
@@ -143,7 +143,7 @@ fn palette_row(
     let btn = egui::Button::new(format!("{id}  {size}"))
         .selected(is_selected)
         .sense(egui::Sense::click_and_drag());
-    let tooltip = crate::buildings::format_building_tooltip(id, &size, Some(building));
+    let tooltip = crate::buildings::parse::format_building_tooltip(id, &size, Some(building));
     let resp = ui.add(btn).on_hover_text(tooltip);
     resp.dnd_set_drag_payload(id.to_owned());
     if resp.clicked() {
@@ -159,7 +159,8 @@ fn palette_row(
 #[cfg(test)]
 mod tests {
     use super::cached_groups;
-    use crate::buildings::{BUILDING_DEFS, Category};
+    use crate::buildings::parse::BUILDING_DEFS;
+    use crate::buildings::types::Category;
     use crate::panels::palette::filter::PaletteSort;
 
     #[test]

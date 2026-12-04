@@ -1,7 +1,7 @@
 use rstar::{AABB, Envelope as _};
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::buildings::Rect;
+use crate::buildings::types::Rect;
 use crate::placement::{InstanceId, Layout, Rotation, TilePos};
 use crate::spatial::{AABBWrapper, to_i32_torus_aabbs};
 use itertools::Itertools as _;
