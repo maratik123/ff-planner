@@ -32,7 +32,7 @@ Rust + egui/eframe desktop and WASM app ("ff-planner", a settlement/layout plann
 ## Planning docs
 - `docs/README.md` — index of the development plan; read it before starting work and pick a subtask, without touching other phases.
 - After completing a subtask: mark its `[x]` checkbox in the parent doc (e.g. `docs/1.5-...md`) and set `Статус: done` in the subtask doc (e.g. `docs/1.5.2-...md`).
-- Do not check the parent task's checkbox (e.g. 1.5) until all its subtasks are done; update `docs/README.md` only when the whole task/phase is closed.
+- When a top-level task is created, add it to `docs/README.md` (e.g. 6.3); subtasks (e.g. 6.3.1) are not added. Do not check the parent task's checkbox (e.g. 1.5) until all its subtasks are done; mark the top-level task done in `docs/README.md` only when the whole task/phase is closed.
 
 ## Final plan format (for handoff to Build)
 - Plan should specify exact files, structures and signatures for each step.
