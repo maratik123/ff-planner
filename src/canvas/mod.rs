@@ -1,4 +1,4 @@
-mod geometry;
+pub(crate) mod geometry;
 
 use egui::{Color32, CornerRadius, Pos2, Stroke, Vec2, vec2};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -10,13 +10,13 @@ use crate::panels::category_color;
 use crate::placement::{InstanceId, PlacedBuilding, Rotation, TilePos};
 use crate::selection::Selection;
 
-pub(crate) use geometry::{DragEntry, DragState, next_rotation_steps};
+pub(crate) use geometry::next_rotation_steps;
 
-use crate::drag_session::DragSession;
-use geometry::{
-    DRAG_THRESHOLD_PX, building_rect, cell_size, drag_delta, hit_building, origin,
-    palette_drop_pos, pending_move, should_apply_drag, valid_drag,
+use crate::drag_session::{
+    DragEntry, DragState, drag_delta, pending_move, should_apply_drag, valid_drag,
 };
+use crate::drag_session::DragSession;
+use geometry::{DRAG_THRESHOLD_PX, building_rect, cell_size, hit_building, origin, palette_drop_pos};
 
 const MAX_GRID_LINES: i32 = 200;
 

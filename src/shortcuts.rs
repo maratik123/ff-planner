@@ -97,7 +97,7 @@ impl TemplateApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::canvas::{DragEntry, DragState};
+    use crate::drag_session::{DragEntry, DragState};
     use crate::placement::{InstanceId, Rotation, TilePos};
     use std::collections::BTreeMap;
 

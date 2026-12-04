@@ -4,7 +4,7 @@ use egui::Vec2;
 use egui_async::Bind;
 
 use crate::buildings::Category;
-use crate::canvas::DragState;
+use crate::drag_session::DragState;
 use crate::frame_cache::FrameCache;
 use crate::history::LayoutHistory;
 use crate::panels::palette::filter::{PaletteFilter, PaletteGroups, PaletteSort};

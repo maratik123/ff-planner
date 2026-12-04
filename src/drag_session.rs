@@ -1,7 +1,10 @@
+use egui::{Pos2, Vec2};
 use rstar::{AABB, Envelope as _};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::buildings::Rect;
+use crate::canvas::geometry::clamp_to_i32;
+use crate::history::Command;
 use crate::placement::{InstanceId, Layout, Rotation, TilePos};
 use crate::spatial::{AABBWrapper, to_i32_torus_aabbs};
 use itertools::Itertools as _;
@@ -93,6 +96,89 @@ fn shift_to_pivot<'a>(
     for e in entries {
         e.rx2 -= pivot_local2.0;
         e.ry2 -= pivot_local2.1;
+    }
+}
+
+/// One building captured at the start of a drag.
+pub(crate) struct DragEntry {
+    pub(crate) orig_pos: TilePos,
+    pub(crate) orig_rotation: Rotation,
+}
+
+/// Transient state for an in-progress drag of a selection of buildings.
+pub(crate) struct DragState {
+    pub(crate) start_pointer: Pos2,
+    pub(crate) entries: BTreeMap<InstanceId, DragEntry>,
+    pub(crate) delta: TilePos,
+    pub(crate) rotation: Rotation,
+    pub(crate) moved: bool,
+    pub(crate) session: Option<DragSession>,
+}
+
+/// Destination tile for a drag: the original position shifted by the pointer delta.
+pub(crate) fn drag_target_pos(orig_pos: TilePos, delta_px: Vec2, cell: f32) -> TilePos {
+    TilePos {
+        x: orig_pos.x + clamp_to_i32((delta_px.x / cell).round()),
+        y: orig_pos.y + clamp_to_i32((delta_px.y / cell).round()),
+    }
+}
+
+pub(crate) fn drag_delta(delta_px: Vec2, cell: f32) -> TilePos {
+    drag_target_pos(TilePos { x: 0, y: 0 }, delta_px, cell)
+}
+
+pub(crate) fn rotation_changed(drag: &DragState) -> bool {
+    drag.rotation != Rotation::Zero
+}
+
+pub(crate) fn position_changed(drag: &DragState) -> bool {
+    drag.delta != TilePos { x: 0, y: 0 }
+}
+
+/// Whether a finished drag should be committed as a single Batch command.
+pub(crate) fn should_apply_drag(drag: &DragState) -> bool {
+    drag.moved && (position_changed(drag) || rotation_changed(drag))
+}
+
+/// Whether every entry in a drag would be valid at its target (ignoring all
+/// selected buildings, then checking they don't collide with each other).
+pub(crate) fn valid_drag(layout: &Layout, drag: &mut DragState) -> bool {
+    let Some(session) = drag.session.as_mut() else {
+        return false;
+    };
+    session.batch_move_preview(layout, drag.delta, drag.rotation)
+}
+
+/// The undoable command for a finished drag, or `None` if the drop should be cancelled.
+pub(crate) fn pending_move(layout: &Layout, drag: &mut DragState) -> Option<Command> {
+    if !should_apply_drag(drag) {
+        return None;
+    }
+    if !valid_drag(layout, drag) {
+        return None;
+    }
+    // Silent-cancel semantics: a missing session (or a missing layout entry /
+    // target for an entry) cancels the whole batch, returning `None`.
+    let session = drag.session.as_ref()?;
+    let mut cmds = Vec::new();
+    for (&instance_id, e) in &drag.entries {
+        layout.get(instance_id)?;
+        let (to, _) = session.target_pos_for(instance_id, drag.rotation, drag.delta)?;
+        let to_rot = e.orig_rotation + drag.rotation;
+        if to != e.orig_pos || to_rot != e.orig_rotation {
+            cmds.push(Command::Move {
+                instance_id,
+                from: e.orig_pos,
+                to,
+                from_rotation: e.orig_rotation,
+                to_rotation: to_rot,
+            });
+        }
+    }
+    if cmds.is_empty() {
+        None
+    } else {
+        Some(Command::Batch(cmds))
     }
 }
 
