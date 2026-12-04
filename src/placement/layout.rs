@@ -4,7 +4,7 @@ use crate::spatial::index::SpatialIndex;
 use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
 use slotmap::SlotMap;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 #[derive(Debug, Clone, Serialize, Default)]
 pub(crate) struct Layout {
@@ -146,7 +146,7 @@ impl Layout {
         &self,
         pos: TilePos,
         dims: Rect,
-    ) -> BTreeMap<InstanceId, HashSet<TilePos>> {
+    ) -> BTreeMap<InstanceId, BTreeSet<TilePos>> {
         self.spatial.get_collisions(pos, dims)
     }
 
@@ -171,12 +171,12 @@ mod tests {
         building_identifier: &str,
         pos: TilePos,
         rotation: Rotation,
-    ) -> Option<HashSet<TilePos>> {
+    ) -> Option<BTreeSet<TilePos>> {
         let dims = rotation_dims(building_identifier, rotation)?;
         Some(torus_cells(pos, dims))
     }
 
-    fn occupied_cells(building: &PlacedBuilding) -> Option<HashSet<TilePos>> {
+    fn occupied_cells(building: &PlacedBuilding) -> Option<BTreeSet<TilePos>> {
         candidate_cells(
             &building.building_identifier,
             building.pos,

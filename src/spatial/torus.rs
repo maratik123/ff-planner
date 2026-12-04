@@ -1,6 +1,6 @@
 use itertools::Itertools as _;
 use rstar::AABB;
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 use tinyvec::{TinyVec, tiny_vec};
 
@@ -54,8 +54,8 @@ pub(crate) fn to_i32_torus_aabbs(pos: TilePos, dims: Rect) -> TinyVec<[AABBWrapp
         .collect()
 }
 
-pub(crate) fn torus_cells(pos: TilePos, dims: Rect) -> HashSet<TilePos> {
-    let mut cells = HashSet::new();
+pub(crate) fn torus_cells(pos: TilePos, dims: Rect) -> BTreeSet<TilePos> {
+    let mut cells = BTreeSet::new();
     for dy in 0..dims.height.get() {
         for dx in 0..dims.width.get() {
             cells.insert(TilePos {

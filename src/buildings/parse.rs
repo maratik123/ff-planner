@@ -120,8 +120,8 @@ pub(crate) fn building_def(id: &str) -> Option<&'static Building> {
 }
 
 /// Build the hover tooltip text for a building: identifier, size, work to
-/// construct and (up to 5, sorted) materials. With `None` only the base line
-/// is produced.
+/// construct and (up to 5) materials. `materials` is a `BTreeMap`, so iteration
+/// is already sorted. With `None` only the base line is produced.
 pub(crate) fn format_building_tooltip(id: &str, size: &str, def: Option<&Building>) -> String {
     let mut text = format!("{id} — {size}");
     if let Some(def) = def {
@@ -131,7 +131,6 @@ pub(crate) fn format_building_tooltip(id: &str, size: &str, def: Option<&Buildin
             let list = def
                 .materials
                 .iter()
-                .sorted_by(|a, b| a.0.cmp(b.0))
                 .take(5)
                 .map(|(k, v)| format!("{k}×{v}"))
                 .join(", ");

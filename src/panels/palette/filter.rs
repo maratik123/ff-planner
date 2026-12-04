@@ -1,7 +1,8 @@
 use crate::buildings::parse::BUILDING_DEFS;
 use crate::buildings::types::{Building, Category};
+use std::collections::BTreeMap;
 
-pub(crate) type PaletteGroups = Vec<(Category, Vec<(String, Building)>)>;
+pub(crate) type PaletteGroups = BTreeMap<Category, Vec<(String, Building)>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -32,15 +33,17 @@ impl PaletteFilter {
         id.to_lowercase().contains(&self.query.to_lowercase())
     }
 
-    /// Buildings grouped by `Category` in declaration order; empty groups are
-    /// skipped. Sorting applies within each group.
+    /// Buildings grouped by `Category` in declaration order (`BTreeMap` iterates
+    /// in `Category`'s `Ord` order, which matches `Category::ALL`); empty groups
+    /// are skipped. Sorting applies within each group.
     pub(crate) fn group_entries(&self) -> PaletteGroups {
-        let mut groups = Vec::new();
+        let mut groups = BTreeMap::new();
+        let building_defs: &BTreeMap<_, _> = &BUILDING_DEFS;
         for cat in Category::ALL {
             if self.category.is_some_and(|c| c != cat) {
                 continue;
             }
-            let mut entries: Vec<(String, Building)> = BUILDING_DEFS
+            let mut entries: Vec<(String, Building)> = building_defs
                 .iter()
                 .filter(|(_, b)| b.category == cat)
                 .filter(|(id, b)| self.matches(id, b))
@@ -49,19 +52,12 @@ impl PaletteFilter {
             if entries.is_empty() {
                 continue;
             }
-            sort_entries(&mut entries, self.sort);
-            groups.push((cat, entries));
+            if self.sort == PaletteSort::Size {
+                entries.sort_by(|a, b| size_key(&a.1).cmp(&size_key(&b.1)).then(a.0.cmp(&b.0)));
+            }
+            groups.insert(cat, entries);
         }
         groups
-    }
-}
-
-fn sort_entries(entries: &mut [(String, Building)], sort: PaletteSort) {
-    match sort {
-        PaletteSort::Id => entries.sort_by(|a, b| a.0.cmp(&b.0)),
-        PaletteSort::Size => {
-            entries.sort_by(|a, b| size_key(&a.1).cmp(&size_key(&b.1)).then(a.0.cmp(&b.0)));
-        }
     }
 }
 
@@ -109,11 +105,11 @@ mod tests {
     fn groups_follow_declaration_order_and_skip_empty() {
         let filter = PaletteFilter::default();
         let groups = filter.group_entries();
-        let cats: Vec<Category> = groups.iter().map(|(c, _)| *c).collect();
+        let cats: Vec<Category> = groups.keys().copied().collect();
         let mut expected: Vec<Category> = Category::ALL.to_vec();
         expected.retain(|c| BUILDING_DEFS.values().any(|b| b.category == *c));
         assert_eq!(cats, expected);
-        for (_, entries) in &groups {
+        for entries in groups.values() {
             assert_ne!(entries.as_slice(), []);
         }
     }
@@ -138,19 +134,6 @@ mod tests {
             sorted.sort_unstable();
             assert_eq!(ids, sorted);
         }
-    }
-
-    #[test]
-    fn sort_by_id_sorts_out_of_order_entries() {
-        let b = BUILDING_DEFS.values().next().expect("defs").clone();
-        let mut entries = vec![
-            ("zebra".to_owned(), b.clone()),
-            ("apple".to_owned(), b.clone()),
-            ("mango".to_owned(), b.clone()),
-        ];
-        sort_entries(&mut entries, PaletteSort::Id);
-        let ids: Vec<&str> = entries.iter().map(|(id, _)| id.as_str()).collect();
-        assert_eq!(ids, ["apple", "mango", "zebra"]);
     }
 
     #[test]
@@ -188,7 +171,7 @@ mod tests {
             ..Default::default()
         };
         let groups = filter.group_entries();
-        for (_, entries) in &groups {
+        for entries in groups.values() {
             for (id, _) in entries {
                 assert!(id.to_lowercase().contains("house"));
             }
@@ -203,6 +186,6 @@ mod tests {
         };
         let groups = filter.group_entries();
         assert_eq!(groups.len(), 1);
-        assert_eq!(groups[0].0, Category::Defenses);
+        assert_eq!(groups.keys().next(), Some(&Category::Defenses));
     }
 }

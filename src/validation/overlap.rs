@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use itertools::Itertools as _;
 
@@ -8,7 +8,7 @@ use crate::validation::{Issue, IssueKind};
 
 fn overlap_issues_from_pairs(
     layout: &Layout,
-    overlap_pairs: BTreeMap<(InstanceId, InstanceId), HashSet<TilePos>>,
+    overlap_pairs: BTreeMap<(InstanceId, InstanceId), BTreeSet<TilePos>>,
 ) -> BTreeSet<Issue> {
     overlap_pairs
         .into_iter()
@@ -20,11 +20,10 @@ fn overlap_issue(
     layout: &Layout,
     id: InstanceId,
     other: InstanceId,
-    cells: &HashSet<TilePos>,
+    cells: &BTreeSet<TilePos>,
 ) -> Issue {
     let cell_list = cells
         .iter()
-        .sorted_unstable_by_key(|c| (c.y, c.x))
         .map(|c| format!("({}, {})", c.x, c.y))
         .join(", ");
     let other_desc = layout
@@ -39,7 +38,7 @@ fn overlap_issue(
 }
 
 pub(crate) fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
-    let mut overlap_pairs: BTreeMap<(InstanceId, InstanceId), HashSet<TilePos>> = BTreeMap::new();
+    let mut overlap_pairs: BTreeMap<(InstanceId, InstanceId), BTreeSet<TilePos>> = BTreeMap::new();
     for (id, b) in layout.iter() {
         let Some(dims) = crate::placement::types::rotation_dims(&b.building_identifier, b.rotation)
         else {
@@ -63,11 +62,10 @@ mod tests {
     use crate::buildings::parse::building_def;
     use crate::placement::types::{PlacedBuilding, Rotation, rotation_dims};
     use crate::spatial::torus::torus_cells;
-    use std::collections::HashMap;
 
     fn overlap_issues_reference(layout: &Layout) -> BTreeSet<Issue> {
-        let mut seen_cells: HashMap<TilePos, InstanceId> = HashMap::new();
-        let mut overlap_cells: BTreeMap<(InstanceId, InstanceId), HashSet<TilePos>> =
+        let mut seen_cells: BTreeMap<TilePos, InstanceId> = BTreeMap::new();
+        let mut overlap_cells: BTreeMap<(InstanceId, InstanceId), BTreeSet<TilePos>> =
             BTreeMap::new();
         for (id, b) in layout.iter() {
             if building_def(&b.building_identifier).is_none() {

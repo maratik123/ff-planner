@@ -127,6 +127,7 @@ impl TemplateApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::panels::palette::filter::PaletteGroups;
     use crate::placement::types::{Rotation, TilePos};
     use crate::selection::Selection;
     use egui::Vec2;
@@ -175,7 +176,7 @@ mod tests {
         app.status_message = Some("stale".to_owned());
         app.palette_cache = Some((
             crate::panels::palette::filter::PaletteFilter::default(),
-            vec![],
+            PaletteGroups::default(),
         ));
         app.import_bind
             .request(async { Ok::<Option<String>, String>(Some("x".to_owned())) });
@@ -202,7 +203,7 @@ mod tests {
             .expect("add");
         app.palette_cache = Some((
             crate::panels::palette::filter::PaletteFilter::default(),
-            vec![],
+            PaletteGroups::default(),
         ));
         app.import_bind
             .request(async { Ok::<Option<String>, String>(Some("x".to_owned())) });
@@ -214,7 +215,7 @@ mod tests {
         let mut target = TemplateApp {
             palette_cache: Some((
                 crate::panels::palette::filter::PaletteFilter::default(),
-                vec![],
+                PaletteGroups::default(),
             )),
             ..TemplateApp::default()
         };

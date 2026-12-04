@@ -103,6 +103,8 @@ impl TemplateApp {
     }
 }
 
+static EMPTY: PaletteGroups = PaletteGroups::new();
+
 fn cached_groups<'a>(
     cache: &'a mut Option<(PaletteFilter, PaletteGroups)>,
     query: &str,
@@ -121,10 +123,7 @@ fn cached_groups<'a>(
         let groups = key.group_entries();
         *cache = Some((key, groups));
     }
-    cache.as_ref().map(|(_, g)| g).unwrap_or_else(|| {
-        static EMPTY: Vec<(Category, Vec<(String, Building)>)> = Vec::new();
-        &EMPTY
-    })
+    cache.as_ref().map(|(_, g)| g).unwrap_or_else(|| &EMPTY)
 }
 
 fn palette_row(
@@ -161,7 +160,7 @@ mod tests {
     use super::cached_groups;
     use crate::buildings::parse::BUILDING_DEFS;
     use crate::buildings::types::Category;
-    use crate::panels::palette::filter::PaletteSort;
+    use crate::panels::palette::filter::{PaletteGroups, PaletteSort};
 
     #[test]
     fn palette_entries_are_non_empty() {
@@ -171,34 +170,45 @@ mod tests {
     #[test]
     fn cache_hit_returns_same_slice() {
         let mut cache = None;
-        let ptr1 = cached_groups(&mut cache, "house", None, PaletteSort::Id).as_ptr();
-        let ptr2 = cached_groups(&mut cache, "house", None, PaletteSort::Id).as_ptr();
+        let ptr1 = std::ptr::from_ref(cached_groups(&mut cache, "house", None, PaletteSort::Id));
+        let ptr2 = std::ptr::from_ref(cached_groups(&mut cache, "house", None, PaletteSort::Id));
         assert_eq!(ptr1, ptr2);
+    }
+
+    fn snapshot(groups: &PaletteGroups) -> Vec<(Category, Vec<String>)> {
+        groups
+            .iter()
+            .map(|(c, entries)| (*c, entries.iter().map(|(id, _)| id.clone()).collect()))
+            .collect()
     }
 
     #[test]
     fn cache_invalidated_on_query_change() {
         let mut cache = None;
-        let ptr1 = cached_groups(&mut cache, "house", None, PaletteSort::Id).as_ptr();
-        let ptr2 = cached_groups(&mut cache, "wall", None, PaletteSort::Id).as_ptr();
-        assert_ne!(ptr1, ptr2);
+        let before = snapshot(cached_groups(&mut cache, "house", None, PaletteSort::Id));
+        let after = snapshot(cached_groups(&mut cache, "wall", None, PaletteSort::Id));
+        assert_ne!(before, after);
     }
 
     #[test]
     fn cache_invalidated_on_category_change() {
         let mut cache = None;
-        let ptr1 = cached_groups(&mut cache, "", None, PaletteSort::Id).as_ptr();
-        let ptr2 =
-            cached_groups(&mut cache, "", Some(Category::Defenses), PaletteSort::Id).as_ptr();
-        assert_ne!(ptr1, ptr2);
+        let before = snapshot(cached_groups(&mut cache, "", None, PaletteSort::Id));
+        let after = snapshot(cached_groups(
+            &mut cache,
+            "",
+            Some(Category::Defenses),
+            PaletteSort::Id,
+        ));
+        assert_ne!(before, after);
     }
 
     #[test]
     fn cache_invalidated_on_sort_change() {
         let mut cache = None;
-        let ptr1 = cached_groups(&mut cache, "", None, PaletteSort::Id).as_ptr();
-        let ptr2 = cached_groups(&mut cache, "", None, PaletteSort::Size).as_ptr();
-        assert_ne!(ptr1, ptr2);
+        let before = snapshot(cached_groups(&mut cache, "", None, PaletteSort::Id));
+        let after = snapshot(cached_groups(&mut cache, "", None, PaletteSort::Size));
+        assert_ne!(before, after);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use rstar::{AABB, RTree, RTreeObject};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::torus::{AABBWrapper, to_i32_torus_aabbs, torus_cells};
 use crate::buildings::parse::building_def;
@@ -87,9 +87,9 @@ impl SpatialIndex {
         &self,
         pos: TilePos,
         dims: Rect,
-    ) -> BTreeMap<InstanceId, HashSet<TilePos>> {
+    ) -> BTreeMap<InstanceId, BTreeSet<TilePos>> {
         let candidate_cells = torus_cells(pos, dims);
-        let ids: HashSet<InstanceId> = to_i32_torus_aabbs(pos, dims)
+        let ids: BTreeSet<InstanceId> = to_i32_torus_aabbs(pos, dims)
             .into_iter()
             .flat_map(|AABBWrapper(aabb)| self.tree.locate_in_envelope_intersecting(aabb))
             .map(|slice| slice.id)
@@ -99,7 +99,7 @@ impl SpatialIndex {
                 let building = self.buildings.get(&id)?;
                 let def = building_def(&building.building_identifier)?;
                 let occupied = torus_cells(building.pos, building.rotation.dimensions(def.grid));
-                let overlap: HashSet<TilePos> =
+                let overlap: BTreeSet<TilePos> =
                     candidate_cells.intersection(&occupied).copied().collect();
                 if overlap.is_empty() {
                     None
