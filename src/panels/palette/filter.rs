@@ -48,12 +48,19 @@ impl PaletteFilter {
             if entries.is_empty() {
                 continue;
             }
-            if self.sort == PaletteSort::Size {
-                entries.sort_by(|a, b| size_key(&a.1).cmp(&size_key(&b.1)).then(a.0.cmp(&b.0)));
-            }
+            sort_entries(&mut entries, self.sort);
             groups.push((cat, entries));
         }
         groups
+    }
+}
+
+fn sort_entries(entries: &mut [(String, Building)], sort: PaletteSort) {
+    match sort {
+        PaletteSort::Id => entries.sort_by(|a, b| a.0.cmp(&b.0)),
+        PaletteSort::Size => {
+            entries.sort_by(|a, b| size_key(&a.1).cmp(&size_key(&b.1)).then(a.0.cmp(&b.0)));
+        }
     }
 }
 
@@ -130,6 +137,19 @@ mod tests {
             sorted.sort_unstable();
             assert_eq!(ids, sorted);
         }
+    }
+
+    #[test]
+    fn sort_by_id_sorts_out_of_order_entries() {
+        let b = BUILDING_DEFS.values().next().expect("defs").clone();
+        let mut entries = vec![
+            ("zebra".to_owned(), b.clone()),
+            ("apple".to_owned(), b.clone()),
+            ("mango".to_owned(), b.clone()),
+        ];
+        sort_entries(&mut entries, PaletteSort::Id);
+        let ids: Vec<&str> = entries.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["apple", "mango", "zebra"]);
     }
 
     #[test]
