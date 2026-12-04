@@ -42,9 +42,15 @@ impl From<AABBWrapper> for AABB<[i32; 2]> {
     }
 }
 
+/// Clamp a u32 length to the i32 range so torus math never wraps.
+fn clamp_signed(v: u32) -> i32 {
+    v.min(i32::MAX as u32).cast_signed()
+}
+
 /// Compute the torus segments for one axis (max 2 segments).
 fn torus_range(start: i32, len: NonZeroU32) -> TinyVec<[(i32, i32); 1]> {
-    let end = start.wrapping_add((len.get() - 1).cast_signed());
+    let len = len.get().min(i32::MAX as u32);
+    let end = start.wrapping_add(clamp_signed(len - 1));
     if start <= end {
         tiny_vec!([(i32, i32); 1] => (start, end))
     } else {
@@ -78,8 +84,8 @@ pub(crate) fn torus_cells(pos: TilePos, dims: Rect) -> HashSet<TilePos> {
     for dy in 0..dims.height.get() {
         for dx in 0..dims.width.get() {
             cells.insert(TilePos {
-                x: pos.x.wrapping_add(dx.cast_signed()),
-                y: pos.y.wrapping_add(dy.cast_signed()),
+                x: pos.x.wrapping_add(clamp_signed(dx)),
+                y: pos.y.wrapping_add(clamp_signed(dy)),
             });
         }
     }
@@ -118,6 +124,8 @@ impl SpatialIndex {
         self.buildings.insert(id, building.clone());
     }
 
+    // Known limitation: O(n) scan of the tree per removal; fine for the
+    // current building counts, revisit if the tree grows large.
     pub(crate) fn remove(&mut self, id: InstanceId) {
         let slices: Vec<(InstanceId, AABB<[i32; 2]>)> = self
             .tree
@@ -154,7 +162,11 @@ impl SpatialIndex {
                 let occupied = torus_cells(building.pos, building.rotation.dimensions(def.grid));
                 let overlap: HashSet<TilePos> =
                     candidate_cells.intersection(&occupied).copied().collect();
-                Some((id, overlap))
+                if overlap.is_empty() {
+                    None
+                } else {
+                    Some((id, overlap))
+                }
             })
             .collect()
     }
@@ -377,6 +389,20 @@ mod tests {
     }
 
     #[test]
+    fn length_over_i32_max_does_not_panic_and_stays_valid() {
+        let aabbs = to_i32_torus_aabbs(
+            TilePos { x: 0, y: 0 },
+            Rect {
+                width: NonZeroU32::new(u32::MAX).expect("nonzero"),
+                height: NonZeroU32::new(2).expect("nonzero"),
+            },
+        );
+        assert_eq!(aabbs.len(), 1);
+        let (x0, x1) = aabb_x_range(&aabbs[0]);
+        assert_eq!((x0, x1), (0, i32::MAX - 1));
+    }
+
+    #[test]
     fn indexed_slice_envelope_matches_stored_aabb() {
         let mut map = slotmap::SlotMap::<InstanceId, ()>::with_key();
         let id = map.insert(());
@@ -512,6 +538,27 @@ mod index_tests {
         );
         assert_eq!(collisions.len(), 1);
         assert!(collisions.get(&id).is_some_and(|cells| !cells.is_empty()));
+    }
+
+    #[test]
+    fn get_collisions_filters_empty_overlaps() {
+        let (_map, id) = make_id();
+        let mut idx = SpatialIndex::default();
+        idx.insert(id, &academy(TilePos { x: 10, y: 10 }, Rotation::Zero));
+        // Synthetic slice whose envelope intersects the candidate but whose
+        // building's cells do not overlap it.
+        idx.tree.insert(IndexedSlice {
+            id,
+            envelope: AABB::from_corners([0, 0], [1, 1]),
+        });
+        let collisions = idx.get_collisions(
+            TilePos { x: 0, y: 0 },
+            Rect {
+                width: NonZeroU32::new(2).expect("nonzero"),
+                height: NonZeroU32::new(2).expect("nonzero"),
+            },
+        );
+        assert_eq!(collisions, BTreeMap::new());
     }
 
     #[test]
