@@ -241,17 +241,32 @@ impl TemplateApp {
         let Some(pointer) = ui.ctx().pointer_hover_pos() else {
             return;
         };
+        if ui.ctx().input(|i| i.pointer.any_released()) {
+            let _payload = egui::DragAndDrop::take_payload::<String>(ui.ctx());
+            self.palette_release(rect, pointer, &id, def);
+            return;
+        }
         if !rect.contains(pointer) {
             return;
         }
         let place = palette_drop_pos(rect, self.pan, self.zoom, pointer, def.grid);
         self.paint_palette_ghost(painter, rect, &id, place, def);
         ui.ctx().request_repaint();
-        if ui.ctx().input(|i| i.pointer.any_released()) {
-            let _payload = egui::DragAndDrop::take_payload::<String>(ui.ctx());
-            let ok = self.place_building(&id, place);
-            self.palette_drop_feedback(ok);
+    }
+
+    fn palette_release(
+        &mut self,
+        rect: egui::Rect,
+        pointer: Pos2,
+        id: &str,
+        def: &crate::buildings::Building,
+    ) {
+        if !rect.contains(pointer) {
+            return;
         }
+        let place = palette_drop_pos(rect, self.pan, self.zoom, pointer, def.grid);
+        let ok = self.place_building(id, place);
+        self.palette_drop_feedback(ok);
     }
 
     fn palette_drop_feedback(&mut self, ok: bool) {
@@ -355,6 +370,20 @@ impl TemplateApp {
         let Some(id) = hit_building(&self.layout, rect, self.pan, self.zoom, pointer) else {
             return;
         };
+        crate::selection::prune_selection(&self.layout, &mut self.selected);
+        if self.selected.is_empty() {
+            // All selection entries were stale (e.g. after undo): refuse the
+            // drag instead of degrading to panning.
+            self.drag = Some(DragState {
+                start_pointer: pointer,
+                entries: Vec::new(),
+                delta: TilePos { x: 0, y: 0 },
+                rotation: Rotation::Zero,
+                moved: false,
+                session: None,
+            });
+            return;
+        }
         if !self.selected.contains(&id) {
             self.selected = Selection::from([id]);
         }
@@ -370,6 +399,14 @@ impl TemplateApp {
             })
             .collect();
         if entries.is_empty() {
+            self.drag = Some(DragState {
+                start_pointer: pointer,
+                entries: Vec::new(),
+                delta: TilePos { x: 0, y: 0 },
+                rotation: Rotation::Zero,
+                moved: false,
+                session: None,
+            });
             return;
         }
         let ids: Vec<InstanceId> = entries.iter().map(|e| e.instance_id).collect();
@@ -402,6 +439,9 @@ impl TemplateApp {
         let Some(mut drag) = self.drag.take() else {
             return;
         };
+        if drag.entries.is_empty() {
+            return;
+        }
         let Some(cmd) = pending_move(&self.layout, &mut drag) else {
             if should_apply_drag(&drag) {
                 self.status_message = Some("Move not allowed".to_owned());
@@ -587,6 +627,35 @@ mod tests {
         let lines = (0..=1000).step_by(step as usize).count();
         assert!(lines <= MAX_GRID_LINES as usize);
         assert_eq!(grid_step(0, 0), 1);
+    }
+
+    #[test]
+    fn begin_drag_refuses_when_selection_is_all_stale() {
+        let mut app = TemplateApp::default();
+        app.layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let stale = app
+            .layout
+            .add("Graveyard", TilePos { x: 10, y: 10 }, Rotation::Zero)
+            .expect("add valid");
+        app.layout.remove(stale);
+        app.selected = Selection::from([stale]);
+        let rect = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(100.0, 100.0));
+        app.begin_drag(rect, egui::pos2(8.0, 8.0));
+        let drag = app.drag.as_ref().expect("drag recorded as refused");
+        assert!(drag.entries.is_empty());
+        assert!(app.selected.is_empty());
+    }
+
+    #[test]
+    fn palette_release_outside_canvas_places_nothing() {
+        let mut app = TemplateApp::default();
+        let def = building_def("Academy").expect("def");
+        let rect = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(100.0, 100.0));
+        app.palette_release(rect, egui::pos2(500.0, 500.0), "Academy", def);
+        assert!(app.layout.iter().next().is_none());
+        assert!(app.status_message.is_none());
     }
 
     #[test]
