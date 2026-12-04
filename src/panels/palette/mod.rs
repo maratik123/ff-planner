@@ -3,7 +3,7 @@ pub(crate) mod filter;
 use crate::app::TemplateApp;
 use crate::buildings::{Building, Category};
 use crate::selection::Selection;
-use filter::{PaletteFilter, PaletteSort};
+use filter::{PaletteFilter, PaletteGroups, PaletteSort};
 
 impl TemplateApp {
     pub(crate) fn palette_panel(&mut self, ui: &mut egui::Ui) {
@@ -66,17 +66,12 @@ impl TemplateApp {
             ..
         } = self;
 
-        let key = PaletteFilter {
-            query: palette_search.clone(),
-            category: *palette_category_filter,
-            sort: *palette_sort,
-        };
-        let cache_hit = palette_cache.as_ref().is_some_and(|(k, _)| *k == key);
-        if !cache_hit {
-            let groups = key.group_entries();
-            *palette_cache = Some((key, groups));
-        }
-        let groups = &palette_cache.as_ref().expect("cache just set").1;
+        let groups = cached_groups(
+            palette_cache,
+            palette_search,
+            *palette_category_filter,
+            *palette_sort,
+        );
 
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
@@ -106,6 +101,30 @@ impl TemplateApp {
                 }
             });
     }
+}
+
+fn cached_groups<'a>(
+    cache: &'a mut Option<(PaletteFilter, PaletteGroups)>,
+    query: &str,
+    category: Option<Category>,
+    sort: PaletteSort,
+) -> &'a PaletteGroups {
+    let cache_hit = cache
+        .as_ref()
+        .is_some_and(|(k, _)| k.query == query && k.category == category && k.sort == sort);
+    if !cache_hit {
+        let key = PaletteFilter {
+            query: query.to_owned(),
+            category,
+            sort,
+        };
+        let groups = key.group_entries();
+        *cache = Some((key, groups));
+    }
+    cache.as_ref().map(|(_, g)| g).unwrap_or_else(|| {
+        static EMPTY: Vec<(Category, Vec<(String, Building)>)> = Vec::new();
+        &EMPTY
+    })
 }
 
 fn palette_row(
@@ -139,10 +158,53 @@ fn palette_row(
 
 #[cfg(test)]
 mod tests {
-    use crate::buildings::BUILDING_DEFS;
+    use super::cached_groups;
+    use crate::buildings::{BUILDING_DEFS, Category};
+    use crate::panels::palette::filter::PaletteSort;
 
     #[test]
     fn palette_entries_are_non_empty() {
         assert!(!BUILDING_DEFS.is_empty());
+    }
+
+    #[test]
+    fn cache_hit_returns_same_slice() {
+        let mut cache = None;
+        let ptr1 = cached_groups(&mut cache, "house", None, PaletteSort::Id).as_ptr();
+        let ptr2 = cached_groups(&mut cache, "house", None, PaletteSort::Id).as_ptr();
+        assert_eq!(ptr1, ptr2);
+    }
+
+    #[test]
+    fn cache_invalidated_on_query_change() {
+        let mut cache = None;
+        let ptr1 = cached_groups(&mut cache, "house", None, PaletteSort::Id).as_ptr();
+        let ptr2 = cached_groups(&mut cache, "wall", None, PaletteSort::Id).as_ptr();
+        assert_ne!(ptr1, ptr2);
+    }
+
+    #[test]
+    fn cache_invalidated_on_category_change() {
+        let mut cache = None;
+        let ptr1 = cached_groups(&mut cache, "", None, PaletteSort::Id).as_ptr();
+        let ptr2 =
+            cached_groups(&mut cache, "", Some(Category::Defenses), PaletteSort::Id).as_ptr();
+        assert_ne!(ptr1, ptr2);
+    }
+
+    #[test]
+    fn cache_invalidated_on_sort_change() {
+        let mut cache = None;
+        let ptr1 = cached_groups(&mut cache, "", None, PaletteSort::Id).as_ptr();
+        let ptr2 = cached_groups(&mut cache, "", None, PaletteSort::Size).as_ptr();
+        assert_ne!(ptr1, ptr2);
+    }
+
+    #[test]
+    fn cache_stores_key_without_per_frame_clone() {
+        let mut cache = None;
+        cached_groups(&mut cache, "house", None, PaletteSort::Id);
+        let (key, _) = cache.as_ref().expect("cache set");
+        assert_eq!(key.query, "house");
     }
 }
