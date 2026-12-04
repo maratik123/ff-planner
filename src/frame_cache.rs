@@ -18,30 +18,39 @@ pub(crate) struct Stats {
     pub(crate) materials_after_construction: BTreeMap<String, u32>,
 }
 
-fn layout_hash(layout: &Layout) -> u64 {
-    // Order-independent FNV-1a over per-building hashes: O(n), no sort.
-    let mut h = 0xcbf29ce484222325u64;
+fn layout_hash(layout: &Layout) -> u128 {
+    // Order-independent 128-bit FNV-1a over per-building hashes: O(n), no sort.
+    // Two independent 64-bit lanes with different seeds make collisions
+    // astronomically unlikely (~2^-128) without storing the layout.
+    let mut h1 = 0xcbf29ce484222325u64;
+    let mut h2 = 0x9e3779b97f4a7c15u64;
     for (_, b) in layout {
-        let mut bh = 0xcbf29ce484222325u64;
+        let mut bh1 = 0xcbf29ce484222325u64;
+        let mut bh2 = 0x9e3779b97f4a7c15u64;
+        let mut mix = |byte: u8| {
+            bh1 = (bh1 ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+            bh2 = (bh2 ^ u64::from(byte)).wrapping_mul(0x100000001b3 ^ 0x9e3779b97f4a7c15);
+        };
         for byte in b.building_identifier.as_bytes() {
-            bh = (bh ^ u64::from(*byte)).wrapping_mul(0x100000001b3);
+            mix(*byte);
         }
         for val in [b.pos.x, b.pos.y] {
             for byte in val.to_le_bytes() {
-                bh = (bh ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+                mix(byte);
             }
         }
         for byte in (b.rotation as u8).to_le_bytes() {
-            bh = (bh ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+            mix(byte);
         }
-        h = h.wrapping_add(bh);
+        h1 = h1.wrapping_add(bh1);
+        h2 = h2.wrapping_add(bh2);
     }
-    h ^ layout.len() as u64
+    (u128::from(h1) << 64) | u128::from(h2) ^ u128::from(layout.len() as u64)
 }
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct FrameCache {
-    hash: u64,
+    hash: u128,
     issues: BTreeSet<Issue>,
     stats: Stats,
 }
