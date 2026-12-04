@@ -1,4 +1,5 @@
-var cacheName = 'ff-planner-pwa';
+var CACHE_VERSION = 'v2';
+var cacheName = 'ff-planner-pwa-' + CACHE_VERSION;
 var filesToCache = [
   './',
   './index.html',
@@ -11,6 +12,23 @@ self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(cacheName).then(function (cache) {
       return cache.addAll(filesToCache);
+    }).then(function () {
+      return self.skipWaiting();
+    })
+  );
+});
+
+/* Delete outdated caches and claim clients */
+self.addEventListener('activate', function (e) {
+  e.waitUntil(
+    caches.keys().then(function (keys) {
+      return Promise.all(
+        keys.filter(function (key) { return key !== cacheName; }).map(function (key) {
+          return caches.delete(key);
+        })
+      );
+    }).then(function () {
+      return self.clients.claim();
     })
   );
 });

@@ -1,4 +1,5 @@
 mod app;
+mod assets;
 pub(crate) mod buildings;
 mod canvas;
 mod drag_session;
