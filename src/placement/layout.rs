@@ -4,8 +4,6 @@ use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos, rot
 use rstar::AABB;
 
 use crate::spatial::index::SpatialIndex;
-#[cfg(test)]
-use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
 use slotmap::SlotMap;
 use slotmap::basic::Iter;
@@ -47,6 +45,7 @@ impl PartialEq for Layout {
         fn key(b: &PlacedBuilding) -> (&str, TilePos, Rotation) {
             (&b.building_identifier, b.pos, b.rotation)
         }
+        use itertools::Itertools as _;
         let a = self.buildings.values().map(key).sorted_unstable();
         let b = other.buildings.values().map(key).sorted_unstable();
         a.eq(b)
