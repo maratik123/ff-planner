@@ -1,4 +1,5 @@
 use crate::buildings::types::Rect;
+use crate::placement::layout_version::LayoutVersion;
 use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos, rotation_dims};
 use rstar::AABB;
 
@@ -14,6 +15,8 @@ pub(crate) struct Layout {
     buildings: SlotMap<InstanceId, PlacedBuilding>,
     #[serde(skip)]
     spatial: SpatialIndex,
+    #[serde(skip)]
+    version: LayoutVersion,
 }
 
 #[derive(Deserialize)]
@@ -30,6 +33,7 @@ impl<'de> Deserialize<'de> for Layout {
         let mut layout = Self {
             buildings: repr.buildings,
             spatial: SpatialIndex::default(),
+            version: LayoutVersion::default(),
         };
         layout.rebuild_spatial();
         Ok(layout)
@@ -94,6 +98,7 @@ impl Layout {
         let id = self.buildings.insert(building);
         let stored = self.buildings.get(id).expect("just inserted");
         self.spatial.insert(id, stored);
+        self.version.bump();
         id
     }
 
@@ -101,6 +106,7 @@ impl Layout {
         let removed = self.buildings.remove(id).is_some();
         if removed {
             self.spatial.remove(id);
+            self.version.bump();
         }
         removed
     }
@@ -125,6 +131,7 @@ impl Layout {
         b.pos = pos;
         b.rotation = rotation;
         self.spatial.update(id, b);
+        self.version.bump();
         true
     }
 
@@ -134,6 +141,10 @@ impl Layout {
 
     pub(crate) fn len(&self) -> usize {
         self.buildings.len()
+    }
+
+    pub(crate) fn version(&self) -> LayoutVersion {
+        self.version
     }
 
     /// Rebuild the auxiliary spatial index from the buildings. Called after

@@ -1,5 +1,6 @@
 use crate::buildings::types::Category;
 use crate::placement::layout::Layout;
+use crate::placement::layout_version::LayoutVersion;
 use crate::validation::Issue;
 use crate::validation::analyze::{analyze_layout, defs_of, identifiers_of};
 use crate::validation::overlap::overlap_issues;
@@ -18,50 +19,33 @@ pub(crate) struct Stats {
     pub(crate) materials_after_construction: BTreeMap<String, u32>,
 }
 
-fn layout_hash(layout: &Layout) -> u128 {
-    // Order-independent 128-bit FNV-1a over per-building hashes: O(n), no sort.
-    // Two independent 64-bit lanes with different seeds make collisions
-    // astronomically unlikely (~2^-128) without storing the layout.
-    let mut h1 = 0xcbf29ce484222325u64;
-    let mut h2 = 0x9e3779b97f4a7c15u64;
-    for (_, b) in layout {
-        let mut bh1 = 0xcbf29ce484222325u64;
-        let mut bh2 = 0x9e3779b97f4a7c15u64;
-        let mut mix = |byte: u8| {
-            bh1 = (bh1 ^ u64::from(byte)).wrapping_mul(0x100000001b3);
-            bh2 = (bh2 ^ u64::from(byte)).wrapping_mul(0x100000001b3 ^ 0x9e3779b97f4a7c15);
-        };
-        for byte in b.building_identifier.as_bytes() {
-            mix(*byte);
-        }
-        for val in [b.pos.x, b.pos.y] {
-            for byte in val.to_le_bytes() {
-                mix(byte);
-            }
-        }
-        for byte in (b.rotation as u8).to_le_bytes() {
-            mix(byte);
-        }
-        h1 = h1.wrapping_add(bh1);
-        h2 = h2.wrapping_add(bh2);
-    }
-    (u128::from(h1) << 64) | u128::from(h2) ^ u128::from(layout.len() as u64)
-}
-
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub(crate) struct FrameCache {
-    hash: u128,
+    version: LayoutVersion,
     issues: BTreeSet<Issue>,
     stats: Stats,
 }
 
+impl Default for FrameCache {
+    fn default() -> Self {
+        Self {
+            version: LayoutVersion {
+                instance: 0,
+                version: 0,
+            },
+            issues: BTreeSet::new(),
+            stats: Stats::default(),
+        }
+    }
+}
+
 impl FrameCache {
     pub(crate) fn ensure(&mut self, layout: &Layout) {
-        let hash = layout_hash(layout);
-        if self.hash == hash && self.hash != 0 {
+        let version = layout.version();
+        if self.version == version {
             return;
         }
-        self.hash = hash;
+        self.version = version;
         let identifiers = identifiers_of(layout);
         let defs = defs_of(layout);
         let (mut issues, stats) = analyze_layout(layout, &identifiers, &defs);
@@ -186,25 +170,37 @@ mod tests {
 mod invalidation_tests {
     use super::*;
     use crate::placement::types::{Rotation, TilePos};
+    use crate::validation::analyze::validate_layout;
 
     #[test]
-    fn cache_reused_for_same_content_different_insertion_order() {
+    fn cache_reused_for_clone_of_same_instance() {
         let mut a = Layout::default();
         a.add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
         a.add("School", TilePos { x: 10, y: 10 }, Rotation::Zero)
             .expect("add");
-        let mut b = Layout::default();
-        b.add("School", TilePos { x: 10, y: 10 }, Rotation::Zero)
-            .expect("add");
-        b.add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
-            .expect("add");
+        let b = a.clone();
         let mut cache = FrameCache::default();
         cache.ensure(&a);
         let ptr1 = std::ptr::from_ref(cache.issues());
         cache.ensure(&b);
         let ptr2 = std::ptr::from_ref(cache.issues());
         assert_eq!(ptr1, ptr2);
+    }
+
+    #[test]
+    fn cache_recomputes_for_different_instances() {
+        let mut a = Layout::default();
+        a.add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        let mut b = Layout::default();
+        b.add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        let mut cache = FrameCache::default();
+        cache.ensure(&a);
+        cache.ensure(&b);
+        assert_eq!(cache.stats().total, 1);
+        assert_eq!(cache.issues(), &validate_layout(&b));
     }
 
     #[test]
