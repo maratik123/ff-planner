@@ -383,8 +383,11 @@ mod tests {
         // collision check rejects it.
         let (layout, a, b) = make_layout();
         let mut session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
-        let entry_a = session.entries.get(&a).expect("a").clone();
-        let (pos_a, _) = session.target_pos(&entry_a, Rotation::Zero, TilePos { x: 0, y: 0 });
+        let (pos_a, _) = session.target_pos(
+            session.entries.get(&a).expect("a"),
+            Rotation::Zero,
+            TilePos { x: 0, y: 0 },
+        );
         let (ax, ay) = (pos_a.x, pos_a.y);
         if let Some(entry) = session.entries.get_mut(&b) {
             // Make b land on a: target = pivot + rx2 + shift (steps=Zero, shift=1).

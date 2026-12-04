@@ -116,8 +116,7 @@ impl Layout {
         let Some(b) = self.buildings.get(id) else {
             return false;
         };
-        let identifier = b.building_identifier.clone();
-        if !self.can_place_ignoring(&identifier, pos, rotation, Some(id)) {
+        if !self.can_place_ignoring(&b.building_identifier, pos, rotation, Some(id)) {
             return false;
         }
         let Some(b) = self.buildings.get_mut(id) else {
@@ -125,8 +124,7 @@ impl Layout {
         };
         b.pos = pos;
         b.rotation = rotation;
-        let new = b.clone();
-        self.spatial.update(id, &new);
+        self.spatial.update(id, b);
         true
     }
 
