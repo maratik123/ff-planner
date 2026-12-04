@@ -2,7 +2,8 @@ use rstar::{AABB, Envelope as _};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::buildings::types::Rect;
-use crate::placement::{InstanceId, Layout, Rotation, TilePos};
+use crate::placement::layout::Layout;
+use crate::placement::types::{InstanceId, Rotation, TilePos};
 use crate::spatial::{AABBWrapper, to_i32_torus_aabbs};
 use itertools::Itertools as _;
 use std::num::NonZeroU32;
@@ -30,7 +31,8 @@ impl DragSession {
         let mut entries = BTreeMap::new();
         for &id in ids {
             let b = layout.get(id)?;
-            let orig_dims = crate::placement::rotation_dims(&b.building_identifier, b.rotation)?;
+            let orig_dims =
+                crate::placement::types::rotation_dims(&b.building_identifier, b.rotation)?;
             entries.insert(
                 id,
                 SessionEntry {
@@ -242,7 +244,7 @@ impl DragSession {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::placement::Layout;
+    use crate::placement::layout::Layout;
 
     fn make_layout() -> (Layout, InstanceId, InstanceId) {
         let mut layout = Layout::default();
@@ -261,9 +263,11 @@ mod tests {
         let mut entries = BTreeMap::new();
         for &id in &[a, b] {
             let building = layout.get(id).expect("building");
-            let orig_dims =
-                crate::placement::rotation_dims(&building.building_identifier, building.rotation)
-                    .expect("dims");
+            let orig_dims = crate::placement::types::rotation_dims(
+                &building.building_identifier,
+                building.rotation,
+            )
+            .expect("dims");
             entries.insert(
                 id,
                 SessionEntry {
@@ -313,9 +317,11 @@ mod tests {
         let mut entries = Vec::new();
         for &id in &[a, b] {
             let building = layout.get(id).expect("building");
-            let orig_dims =
-                crate::placement::rotation_dims(&building.building_identifier, building.rotation)
-                    .expect("dims");
+            let orig_dims = crate::placement::types::rotation_dims(
+                &building.building_identifier,
+                building.rotation,
+            )
+            .expect("dims");
             entries.push(SessionEntry {
                 orig_pos: building.pos,
                 orig_rotation: building.rotation,

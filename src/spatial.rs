@@ -6,7 +6,7 @@ use tinyvec::{TinyVec, tiny_vec};
 
 use crate::buildings::parse::building_def;
 use crate::buildings::types::Rect;
-use crate::placement::{InstanceId, PlacedBuilding, TilePos};
+use crate::placement::types::{InstanceId, PlacedBuilding, TilePos};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct IndexedSlice {
@@ -208,7 +208,8 @@ impl SpatialIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::placement::{Layout, Rotation};
+    use crate::placement::layout::Layout;
+    use crate::placement::types::Rotation;
 
     fn aabb_x_range(AABBWrapper(a): &AABBWrapper) -> (i32, i32) {
         (a.lower()[0], a.upper()[0])
@@ -416,7 +417,7 @@ mod tests {
 #[cfg(test)]
 mod index_tests {
     use super::*;
-    use crate::placement::{PlacedBuilding, Rotation};
+    use crate::placement::types::{PlacedBuilding, Rotation};
     use slotmap::SlotMap;
 
     fn make_id() -> (SlotMap<InstanceId, ()>, InstanceId) {

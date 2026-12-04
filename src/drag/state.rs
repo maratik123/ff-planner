@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 
 use crate::canvas::geometry::clamp_to_i32;
 use crate::history::Command;
-use crate::placement::{InstanceId, Layout, Rotation, TilePos};
+use crate::placement::layout::Layout;
+use crate::placement::types::{InstanceId, Rotation, TilePos};
 
 use super::session::DragSession;
 

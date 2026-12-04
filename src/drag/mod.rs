@@ -1,7 +1,7 @@
 use std::num::NonZeroU32;
 
 use crate::buildings::types::Rect;
-use crate::placement::{Rotation, TilePos};
+use crate::placement::types::{Rotation, TilePos};
 
 /// One element of a drag/rotation session, with its local offset from the
 /// group pivot. `rx2`/`ry2` are doubled-cell i64 offsets (half-cell units),

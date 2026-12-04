@@ -1,5 +1,5 @@
 use crate::buildings::types::Category;
-use crate::placement::Layout;
+use crate::placement::layout::Layout;
 use crate::validation::{Issue, analyze_layout, defs_of, identifiers_of, overlap_issues};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -71,7 +71,7 @@ impl FrameCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::placement::{Rotation, TilePos};
+    use crate::placement::types::{Rotation, TilePos};
     use crate::validation::validate_layout;
 
     fn layout_with_academy() -> Layout {
@@ -174,7 +174,7 @@ mod tests {
 #[cfg(test)]
 mod invalidation_tests {
     use super::*;
-    use crate::placement::{Rotation, TilePos};
+    use crate::placement::types::{Rotation, TilePos};
 
     #[test]
     fn cache_reused_for_same_content_different_insertion_order() {

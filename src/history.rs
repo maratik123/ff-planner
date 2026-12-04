@@ -1,4 +1,5 @@
-use crate::placement::{InstanceId, Layout, PlacedBuilding, Rotation, TilePos};
+use crate::placement::layout::Layout;
+use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos};
 
 /// A single undoable layout action with its inverse.
 #[derive(Debug, Clone, PartialEq, Eq)]

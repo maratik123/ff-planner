@@ -10,7 +10,8 @@ use crate::buildings::types::Category;
 use crate::frame_cache::FrameCache;
 use crate::history::LayoutHistory;
 use crate::panels::palette::filter::PaletteSort;
-use crate::placement::{InstanceId, Layout, PlacedBuilding, Rotation, TilePos};
+use crate::placement::layout::Layout;
+use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos};
 use crate::selection::Selection;
 
 /// Current schema version of the persisted app state.

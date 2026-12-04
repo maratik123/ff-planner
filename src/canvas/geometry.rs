@@ -1,7 +1,8 @@
 use egui::{Pos2, Vec2};
 
 use crate::buildings::types::Rect;
-use crate::placement::{InstanceId, Layout, PlacedBuilding, Rotation, TilePos};
+use crate::placement::layout::Layout;
+use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos};
 
 pub(crate) const CELL_PX: f32 = 16.0;
 pub(crate) const DRAG_THRESHOLD_PX: f32 = 5.0;

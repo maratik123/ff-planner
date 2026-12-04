@@ -4,7 +4,8 @@ use tinyvec::TinyVec;
 
 use crate::drag::session::DragSession;
 use crate::history::Command;
-use crate::placement::{InstanceId, Layout, Rotation, TilePos};
+use crate::placement::layout::Layout;
+use crate::placement::types::{InstanceId, Rotation, TilePos};
 
 pub(crate) type Selection = TinyVec<[InstanceId; 1]>;
 
@@ -151,7 +152,8 @@ fn build_batch_move_command(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::placement::{Layout, Rotation, TilePos};
+    use crate::placement::layout::Layout;
+    use crate::placement::types::{Rotation, TilePos};
     use std::assert_matches;
 
     fn add_two() -> (Layout, InstanceId, InstanceId) {
@@ -320,12 +322,12 @@ mod tests {
 
     fn manual_layout_with_overlap() -> (Layout, InstanceId) {
         let mut layout = Layout::default();
-        let id_a = layout.insert_unchecked(&crate::placement::PlacedBuilding {
+        let id_a = layout.insert_unchecked(&crate::placement::types::PlacedBuilding {
             building_identifier: "Academy".to_owned(),
             pos: TilePos { x: 0, y: 0 },
             rotation: Rotation::Zero,
         });
-        layout.insert_unchecked(&crate::placement::PlacedBuilding {
+        layout.insert_unchecked(&crate::placement::types::PlacedBuilding {
             building_identifier: "Academy".to_owned(),
             pos: TilePos { x: 2, y: 0 },
             rotation: Rotation::Zero,

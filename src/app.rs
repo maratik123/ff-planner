@@ -8,7 +8,7 @@ use crate::drag::state::DragState;
 use crate::frame_cache::FrameCache;
 use crate::history::LayoutHistory;
 use crate::panels::palette::filter::{PaletteFilter, PaletteGroups, PaletteSort};
-use crate::placement::Layout;
+use crate::placement::layout::Layout;
 use crate::selection::Selection;
 
 pub(crate) use crate::migrate::CURRENT_SCHEMA_VERSION;
@@ -393,7 +393,7 @@ impl eframe::App for TemplateApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::placement::{PlacedBuilding, Rotation, TilePos};
+    use crate::placement::types::{PlacedBuilding, Rotation, TilePos};
 
     #[test]
     fn import_share_url_applies_decoded_plan() {

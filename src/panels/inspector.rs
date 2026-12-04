@@ -21,8 +21,8 @@ impl TemplateApp {
     fn single_selected_building(
         &self,
     ) -> Option<(
-        crate::placement::InstanceId,
-        &crate::placement::PlacedBuilding,
+        crate::placement::types::InstanceId,
+        &crate::placement::types::PlacedBuilding,
     )> {
         for &id in self.selected.iter().rev() {
             if let Some(b) = self.layout.get(id)
@@ -203,7 +203,7 @@ impl TemplateApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::placement::{Rotation, TilePos};
+    use crate::placement::types::{Rotation, TilePos};
     use crate::selection::Selection;
     use std::assert_matches;
 

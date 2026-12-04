@@ -2,7 +2,7 @@
 
 use crate::app::TemplateApp;
 use crate::canvas::next_rotation_steps;
-use crate::placement::TilePos;
+use crate::placement::types::TilePos;
 use crate::selection;
 
 impl TemplateApp {
@@ -98,7 +98,7 @@ impl TemplateApp {
 mod tests {
     use super::*;
     use crate::drag::state::{DragEntry, DragState};
-    use crate::placement::{InstanceId, Rotation, TilePos};
+    use crate::placement::types::{InstanceId, Rotation, TilePos};
     use std::collections::BTreeMap;
 
     fn drag_with(id: InstanceId) -> DragState {
@@ -121,7 +121,7 @@ mod tests {
     fn app_with_history_add() -> TemplateApp {
         let mut app = TemplateApp::default();
         let cmd = crate::history::Command::Add {
-            placed: crate::placement::PlacedBuilding {
+            placed: crate::placement::types::PlacedBuilding {
                 building_identifier: "Academy".to_owned(),
                 pos: TilePos { x: 0, y: 0 },
                 rotation: Rotation::Zero,

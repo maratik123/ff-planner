@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use itertools::Itertools as _;
 
 use crate::buildings::parse::building_def;
-use crate::placement::{InstanceId, Layout, TilePos};
+use crate::placement::layout::Layout;
+use crate::placement::types::{InstanceId, TilePos};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd)]
 pub(crate) enum IssueKind {
@@ -66,7 +67,8 @@ fn overlap_issue(
 pub(crate) fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
     let mut overlap_pairs: BTreeMap<(InstanceId, InstanceId), HashSet<TilePos>> = BTreeMap::new();
     for (id, b) in layout.iter() {
-        let Some(dims) = crate::placement::rotation_dims(&b.building_identifier, b.rotation) else {
+        let Some(dims) = crate::placement::types::rotation_dims(&b.building_identifier, b.rotation)
+        else {
             continue;
         };
         for (other_id, cells) in layout.get_collisions(b.pos, dims) {
@@ -224,7 +226,8 @@ mod tests {
             if building_def(&b.building_identifier).is_none() {
                 continue;
             }
-            let Some(dims) = crate::placement::rotation_dims(&b.building_identifier, b.rotation)
+            let Some(dims) =
+                crate::placement::types::rotation_dims(&b.building_identifier, b.rotation)
             else {
                 continue;
             };
@@ -246,7 +249,7 @@ mod tests {
     }
 
     use super::*;
-    use crate::placement::{PlacedBuilding, Rotation};
+    use crate::placement::types::{PlacedBuilding, Rotation};
     use std::assert_matches;
 
     fn add(layout: &mut Layout, identifier: &str, x: i32, y: i32) -> InstanceId {

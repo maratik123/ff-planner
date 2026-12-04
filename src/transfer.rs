@@ -110,7 +110,7 @@ pub(crate) fn decode_url_hash(hash: &str) -> Result<TemplateApp, ImportError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::placement::{PlacedBuilding, Rotation, TilePos};
+    use crate::placement::types::{PlacedBuilding, Rotation, TilePos};
     use crate::selection::Selection;
 
     fn sample_app() -> TemplateApp {

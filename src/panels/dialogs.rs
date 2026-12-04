@@ -98,7 +98,7 @@ impl TemplateApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::placement::{Rotation, TilePos};
+    use crate::placement::types::{Rotation, TilePos};
 
     fn enter_input() -> egui::RawInput {
         egui::RawInput {

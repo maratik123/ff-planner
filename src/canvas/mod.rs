@@ -8,7 +8,7 @@ use crate::buildings::parse::building_def;
 use crate::buildings::types::{Building, Category};
 use crate::history::Command;
 use crate::panels::category_color;
-use crate::placement::{InstanceId, PlacedBuilding, Rotation, TilePos};
+use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos};
 use crate::selection::Selection;
 
 pub(crate) use geometry::next_rotation_steps;
@@ -26,7 +26,7 @@ const MAX_GRID_LINES: i32 = 200;
 /// Union of (category, strong) highlight flags from all selected buildings.
 fn highlights_for(
     selected: &Selection,
-    layout: &crate::placement::Layout,
+    layout: &crate::placement::layout::Layout,
 ) -> BTreeMap<Category, bool> {
     let mut highlights = BTreeMap::new();
     for id in selected {
@@ -493,7 +493,8 @@ impl TemplateApp {
         let Some(b) = self.layout.get(id) else {
             return;
         };
-        let Some(dims) = crate::placement::rotation_dims(&b.building_identifier, b.rotation) else {
+        let Some(dims) = crate::placement::types::rotation_dims(&b.building_identifier, b.rotation)
+        else {
             return;
         };
         let building_rect = building_rect(rect, self.pan, self.zoom, b, dims);
@@ -629,7 +630,7 @@ mod tests {
 
     #[test]
     fn highlights_for_unions_categories_across_selection() {
-        let mut layout = crate::placement::Layout::default();
+        let mut layout = crate::placement::layout::Layout::default();
         let academy = layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add valid");
@@ -648,7 +649,7 @@ mod tests {
 
     #[test]
     fn highlights_for_weak_when_all_selected_weak() {
-        let mut layout = crate::placement::Layout::default();
+        let mut layout = crate::placement::layout::Layout::default();
         let graveyard = layout
             .add("Graveyard", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add valid");
