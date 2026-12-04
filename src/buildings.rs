@@ -38,6 +38,8 @@ fn clamp_dim(v: f32) -> Option<NonZeroU32> {
     if floored < 1.0 {
         return None;
     }
+    // `u32::MAX as f32` rounds up to 2^32, so this clamp also covers values
+    // between u32::MAX and 2^32; the cast then truncates only unreachable huge values.
     let clamped = floored.min(u32::MAX as f32) as u32;
     NonZeroU32::new(clamped)
 }

@@ -72,7 +72,7 @@ impl Add for Rotation {
     type Output = Self;
 
     fn add(self, rhs: Self) -> Self::Output {
-        u32::from(self).wrapping_add(rhs.into()).into()
+        u32::from(self).wrapping_add(u32::from(rhs)).into()
     }
 }
 
@@ -308,6 +308,16 @@ mod tests {
         assert_eq!(json, "\"R90\"");
         let back: Rotation = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(back, Rotation::R90);
+    }
+
+    #[test]
+    fn rotation_add_wraps_modulo_4() {
+        assert_eq!(Rotation::Zero + Rotation::R90, Rotation::R90);
+        assert_eq!(Rotation::R270 + Rotation::R90, Rotation::Zero);
+        assert_eq!(Rotation::R180 + Rotation::R180, Rotation::Zero);
+        let mut r = Rotation::R270;
+        r += Rotation::R90;
+        assert_eq!(r, Rotation::Zero);
     }
 
     #[test]

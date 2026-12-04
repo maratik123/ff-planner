@@ -108,4 +108,11 @@ mod tests {
     fn embedded_icon_loads() {
         assert_matches!(load_icon(), Some(_));
     }
+
+    #[test]
+    fn embedded_icon_has_dimensions() {
+        let icon = load_icon().expect("icon must load");
+        assert!(icon.width > 0 && icon.height > 0);
+        assert_eq!(icon.rgba.len(), (icon.width * icon.height * 4) as usize);
+    }
 }
