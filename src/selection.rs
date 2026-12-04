@@ -22,6 +22,12 @@ pub(crate) fn toggle_selection(selected: &mut Selection, id: InstanceId) -> bool
 /// Extend `selected` with the layout-order range between the first selected id
 /// (the anchor) and `id`, inclusive. Used by Shift+click.
 pub(crate) fn extend_selection_range(layout: &Layout, selected: &mut Selection, id: InstanceId) {
+    let live: Vec<InstanceId> = selected
+        .iter()
+        .copied()
+        .filter(|i| layout.get(*i).is_some())
+        .collect();
+    *selected = Selection::from(live.as_slice());
     let Some(anchor) = selected.first().copied() else {
         if !selected.contains(&id) {
             selected.push(id);
@@ -90,12 +96,11 @@ pub(crate) fn batch_delete(layout: &Layout, ids: &Selection) -> Option<Command> 
 pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> {
     let id_vec: Vec<InstanceId> = ids.iter().copied().collect();
     let mut session = DragSession::new(layout, &id_vec)?;
-    let preview_ok = session.batch_rotate_preview(layout, Rotation::R90);
-    if !preview_ok {
+    if !session.batch_rotate_preview(layout, Rotation::R90) {
         return None;
     }
     let targets = session.rotate_targets(Rotation::R90);
-    build_batch_move_command(layout, preview_ok, targets)
+    build_batch_move_command(layout, targets)
 }
 
 /// Build a single Batch command moving every selected building by `delta`.
@@ -104,8 +109,7 @@ pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> 
 pub(crate) fn batch_move(layout: &Layout, ids: &Selection, delta: TilePos) -> Option<Command> {
     let id_vec: Vec<InstanceId> = ids.iter().copied().collect();
     let mut session = DragSession::new(layout, &id_vec)?;
-    let preview_ok = session.batch_move_preview(layout, delta, Rotation::Zero);
-    if !preview_ok {
+    if !session.batch_move_preview(layout, delta, Rotation::Zero) {
         return None;
     }
     let mut targets = Vec::new();
@@ -114,7 +118,7 @@ pub(crate) fn batch_move(layout: &Layout, ids: &Selection, delta: TilePos) -> Op
         let (pos, _dims) = session.target_pos_for(id, Rotation::Zero, delta)?;
         targets.push((id, pos, b.rotation));
     }
-    build_batch_move_command(layout, preview_ok, targets)
+    build_batch_move_command(layout, targets)
 }
 
 /// Shared tail of the batch builders: turn `targets` into a single Batch
@@ -122,12 +126,8 @@ pub(crate) fn batch_move(layout: &Layout, ids: &Selection, delta: TilePos) -> Op
 /// no move is needed.
 fn build_batch_move_command(
     layout: &Layout,
-    preview_ok: bool,
     targets: Vec<(InstanceId, TilePos, Rotation)>,
 ) -> Option<Command> {
-    if !preview_ok {
-        return None;
-    }
     let mut cmds = Vec::new();
     for (id, pos, rotation) in targets {
         let b = layout.get(id)?;
@@ -236,6 +236,17 @@ mod tests {
     }
 
     #[test]
+    fn extend_range_prunes_stale_anchor() {
+        let (layout, a, b) = add_two();
+        let stale = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
+        let mut sel = Selection::from([stale, a].as_slice());
+        extend_selection_range(&layout, &mut sel, b);
+        assert!(!sel.contains(&stale));
+        assert!(sel.contains(&a));
+        assert!(sel.contains(&b));
+    }
+
+    #[test]
     fn extend_range_missing_id_pushes_id() {
         let (layout, a, _) = add_two();
         let mut sel = Selection::from([a].as_slice());
@@ -330,6 +341,12 @@ mod tests {
             batch_rotate(&layout, &Selection::from([id].as_slice())),
             None
         );
+    }
+
+    #[test]
+    fn batch_rotate_empty_selection_returns_none() {
+        let (layout, _, _) = add_two();
+        assert_matches!(batch_rotate(&layout, &Selection::new()), None);
     }
 
     #[test]
