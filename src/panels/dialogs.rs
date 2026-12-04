@@ -77,6 +77,8 @@ impl TemplateApp {
                         cancel = true;
                     }
                 });
+                // Enter confirms the import even while the URL field is focused:
+                // that is the intended behavior (Enter = Import), not a stray shortcut.
                 if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     confirm = true;
                 }
@@ -90,5 +92,86 @@ impl TemplateApp {
             open = false;
         }
         self.share_url_dialog_open = open;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::placement::{Rotation, TilePos};
+
+    fn enter_input() -> egui::RawInput {
+        egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::default(),
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn share_url_dialog_enter_imports_and_closes() {
+        let mut app = TemplateApp::default();
+        app.layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        let hash = crate::transfer::encode_url_hash(&app).expect("encode");
+
+        let mut fresh = TemplateApp {
+            share_url_input: format!("https://example.com/app/#{hash}"),
+            share_url_dialog_open: true,
+            ..TemplateApp::default()
+        };
+
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(enter_input(), |ui| fresh.share_url_dialog(ui.ctx()));
+        out.textures_delta.clear();
+
+        assert_eq!(fresh.layout.len(), 1);
+        assert!(!fresh.share_url_dialog_open);
+        assert_eq!(fresh.status_message.as_deref(), Some("Plan imported"));
+    }
+
+    #[test]
+    fn share_url_dialog_enter_confirms_with_text_focused() {
+        let mut app = TemplateApp::default();
+        app.layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add");
+        let hash = crate::transfer::encode_url_hash(&app).expect("encode");
+
+        let mut fresh = TemplateApp {
+            share_url_input: hash,
+            share_url_dialog_open: true,
+            share_url_focus_pending: true,
+            ..TemplateApp::default()
+        };
+
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(enter_input(), |ui| fresh.share_url_dialog(ui.ctx()));
+        out.textures_delta.clear();
+
+        assert_eq!(fresh.layout.len(), 1);
+        assert!(!fresh.share_url_dialog_open);
+    }
+
+    #[test]
+    fn shortcuts_dialog_stays_open_without_interaction() {
+        let mut app = TemplateApp {
+            shortcuts_dialog_open: true,
+            ..TemplateApp::default()
+        };
+
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            app.shortcuts_dialog(ui.ctx());
+        });
+        out.textures_delta.clear();
+
+        assert!(app.shortcuts_dialog_open);
     }
 }
