@@ -53,7 +53,9 @@ impl TemplateApp {
                 self.history.exec(cmd, &mut self.layout);
             }
         }
-        self.handle_rotation(ui);
+        if !text_focused {
+            self.handle_rotation(ui);
+        }
     }
 
     /// Undo/redo; suppressed while a text field has focus.
@@ -251,5 +253,50 @@ mod tests {
         app.apply_rotation(false);
         let b = app.layout.get(id).expect("building present");
         assert_eq!(b.rotation, Rotation::R90);
+    }
+
+    fn r_key_input() -> egui::RawInput {
+        egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::R,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::default(),
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn rotation_suppressed_when_text_focused() {
+        let mut app = TemplateApp::default();
+        let id = app
+            .layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        app.drag = Some(drag_with(id));
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(r_key_input(), |ui| {
+            ui.ctx()
+                .memory_mut(|m| m.request_focus(egui::Id::unique("text_field")));
+            app.handle_shortcuts(ui);
+        });
+        out.textures_delta.clear();
+        assert_eq!(app.drag.as_ref().expect("drag").rotation, Rotation::Zero);
+    }
+
+    #[test]
+    fn rotation_runs_when_text_not_focused() {
+        let mut app = TemplateApp::default();
+        let id = app
+            .layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        app.drag = Some(drag_with(id));
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(r_key_input(), |ui| app.handle_shortcuts(ui));
+        out.textures_delta.clear();
+        assert_eq!(app.drag.as_ref().expect("drag").rotation, Rotation::R90);
     }
 }
