@@ -1,6 +1,6 @@
 pub(crate) mod batch;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use tinyvec::TinyVec;
 
@@ -45,8 +45,9 @@ pub(crate) fn extend_selection_range(layout: &Layout, selected: &mut Selection, 
         return;
     };
     let (lo, hi) = (a.min(b), a.max(b));
+    let mut selected_set: HashSet<InstanceId> = selected.iter().copied().collect();
     for &iid in &ids[lo..=hi] {
-        if !selected.contains(&iid) {
+        if selected_set.insert(iid) {
             selected.push(iid);
         }
     }
@@ -55,12 +56,13 @@ pub(crate) fn extend_selection_range(layout: &Layout, selected: &mut Selection, 
 /// Apply `(old, new)` remaps to `selected`, removing duplicates. Stale ids
 /// are left in place; call `prune_selection` afterwards to drop them.
 pub(crate) fn remap_selection(selected: &mut Selection, remaps: &[(InstanceId, InstanceId)]) {
+    let mut map: HashMap<InstanceId, InstanceId> = HashMap::new();
+    for &(old, new) in remaps {
+        map.entry(old).or_insert(new);
+    }
     for id in selected.iter_mut() {
-        for (old, new) in remaps {
-            if *id == *old {
-                *id = *new;
-                break;
-            }
+        if let Some(&new) = map.get(id) {
+            *id = new;
         }
     }
     let mut seen = HashSet::new();
