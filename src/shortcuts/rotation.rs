@@ -77,21 +77,69 @@ mod tests {
 
 #[cfg(test)]
 mod saved_plan_tests {
+    use crate::app::TemplateApp;
     use crate::placement::types::InstanceId;
     use crate::selection::Selection;
 
     #[test]
     fn rotation_works_on_saved_plan() {
-        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/data/test/plan.ffplan"))
-            .expect("read saved plan");
+        let text = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/data/test/plan.ffplan"
+        ))
+        .expect("read saved plan");
         let mut app = crate::transfer::import_json(&text).expect("import");
         app.selected = app.layout.iter().map(|(id, _)| id).collect::<Selection>();
-        let before: Vec<(InstanceId, crate::placement::types::Rotation)> =
-            app.layout.iter().map(|(id, b)| (id, b.rotation)).collect();
+        let before: Vec<(
+            InstanceId,
+            crate::placement::types::TilePos,
+            crate::placement::types::Rotation,
+        )> = app
+            .layout
+            .iter()
+            .map(|(id, b)| (id, b.pos, b.rotation))
+            .collect();
+        let aabb_center = |app: &TemplateApp| {
+            let mut min = (i32::MAX, i32::MAX);
+            let mut max = (i32::MIN, i32::MIN);
+            for b in app.layout.iter().map(|(_, b)| b) {
+                let dims =
+                    crate::placement::types::rotation_dims(&b.building_identifier, b.rotation)
+                        .expect("dims");
+                min.0 = min.0.min(b.pos.x);
+                min.1 = min.1.min(b.pos.y);
+                max.0 = max.0.max(b.pos.x + dims.width.get().cast_signed());
+                max.1 = max.1.max(b.pos.y + dims.height.get().cast_signed());
+            }
+            ((min.0 + max.0) as f64 / 2.0, (min.1 + max.1) as f64 / 2.0)
+        };
+        let center_before = aabb_center(&app);
         app.apply_rotation(false);
-        let after: Vec<(InstanceId, crate::placement::types::Rotation)> =
-            app.layout.iter().map(|(id, b)| (id, b.rotation)).collect();
-        assert_ne!(before, after, "rotation should change the layout");
+        let after: Vec<(
+            InstanceId,
+            crate::placement::types::TilePos,
+            crate::placement::types::Rotation,
+        )> = app
+            .layout
+            .iter()
+            .map(|(id, b)| (id, b.pos, b.rotation))
+            .collect();
+        let changed = after
+            .iter()
+            .zip(before.iter())
+            .filter(|((_, p1, r1), (_, p0, r0))| p1 != p0 || r1 != r0)
+            .count();
+        assert_eq!(
+            changed,
+            before.len(),
+            "every selected building should rotate"
+        );
+        let center_after = aabb_center(&app);
+        assert!(
+            (center_before.0 - center_after.0).abs() < 1.0
+                && (center_before.1 - center_after.1).abs() < 1.0,
+            "group AABB center should be preserved (rigid rotation)"
+        );
     }
 
     #[test]
@@ -101,8 +149,11 @@ mod saved_plan_tests {
         use crate::placement::types::TilePos;
         use std::collections::{BTreeMap, BTreeSet};
 
-        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/data/test/plan.ffplan"))
-            .expect("read saved plan");
+        let text = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/data/test/plan.ffplan"
+        ))
+        .expect("read saved plan");
         let app = crate::transfer::import_json(&text).expect("import");
         let ids: BTreeSet<_> = app.layout.iter().map(|(id, _)| id).collect();
 

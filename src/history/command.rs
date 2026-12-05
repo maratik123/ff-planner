@@ -57,6 +57,31 @@ impl Command {
     /// the caller can remap stale ids across the undo/redo stacks.
     /// Returns `None` if the command failed to apply (e.g. placement invalid).
     pub(crate) fn apply(&mut self, layout: &mut Layout) -> Option<Vec<(InstanceId, InstanceId)>> {
+        // Batches apply atomically: apply to a scratch copy first so a
+        // failing leaf (e.g. a move whose target overlaps a not-yet-moved
+        // sibling) leaves the real layout untouched.
+        if let Self::Batch(cmds) = self {
+            let mut scratch = layout.clone();
+            let mut remaps = Vec::new();
+            for c in cmds.iter_mut() {
+                if let Self::Move {
+                    instance_id,
+                    to,
+                    to_rotation,
+                    ..
+                } = c
+                {
+                    if !scratch.set_pos_unchecked(*instance_id, *to, *to_rotation) {
+                        return None;
+                    }
+                } else {
+                    let r = c.apply(&mut scratch)?;
+                    remaps.extend(r);
+                }
+            }
+            *layout = scratch;
+            return Some(remaps);
+        }
         let mut remaps = Vec::new();
         let ok = self.for_each_mut(false, &mut |c| match c {
             Self::Add { placed, id } => {
@@ -90,6 +115,28 @@ impl Command {
     /// the command re-created a building under a fresh id (Remove on undo).
     /// Returns `None` if the command failed to revert.
     pub(crate) fn revert(&mut self, layout: &mut Layout) -> Option<Vec<(InstanceId, InstanceId)>> {
+        if let Self::Batch(cmds) = self {
+            let mut scratch = layout.clone();
+            let mut remaps = Vec::new();
+            for c in cmds.iter_mut().rev() {
+                if let Self::Move {
+                    instance_id,
+                    from,
+                    from_rotation,
+                    ..
+                } = c
+                {
+                    if !scratch.set_pos_unchecked(*instance_id, *from, *from_rotation) {
+                        return None;
+                    }
+                } else {
+                    let r = c.revert(&mut scratch)?;
+                    remaps.extend(r);
+                }
+            }
+            *layout = scratch;
+            return Some(remaps);
+        }
         let mut remaps = Vec::new();
         let ok = self.for_each_mut(true, &mut |c| match c {
             Self::Add { id: Some(id), .. } => layout.remove(*id),

@@ -137,6 +137,24 @@ impl Layout {
         true
     }
 
+    /// Set pos/rotation without collision validation. Used by atomic batch
+    /// application, where the preview has already validated the whole group.
+    pub(crate) fn set_pos_unchecked(
+        &mut self,
+        id: InstanceId,
+        pos: TilePos,
+        rotation: Rotation,
+    ) -> bool {
+        let Some(b) = self.buildings.get_mut(id) else {
+            return false;
+        };
+        b.pos = pos;
+        b.rotation = rotation;
+        self.spatial.update(id, b);
+        self.version.bump();
+        true
+    }
+
     pub(crate) fn iter(&self) -> Iter<'_, InstanceId, PlacedBuilding> {
         self.buildings.iter()
     }
