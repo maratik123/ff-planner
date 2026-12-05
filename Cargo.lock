@@ -1225,6 +1225,7 @@ dependencies = [
  "egui-async",
  "env_logger",
  "itertools",
+ "js-sys",
  "log",
  "miniz_oxide 0.9.1",
  "rfd",
@@ -1234,6 +1235,7 @@ dependencies = [
  "serde_json",
  "slotmap",
  "tinyvec",
+ "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
 ]

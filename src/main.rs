@@ -1,6 +1,8 @@
 #![warn(clippy::all, rust_2018_idioms)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // hide console window on Windows in release
 
+#[cfg(target_arch = "wasm32")]
+mod fonts;
 mod loading_error;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -53,6 +55,18 @@ fn wasm_main() {
             return;
         };
 
+        let font_definitions = match fonts::load_font_definitions().await {
+            Ok(defs) => defs,
+            Err(err) => {
+                log::error!("Failed to load fonts: {err}");
+                show_loading_error(
+                    &document,
+                    "The app failed to initialize: fonts could not be loaded.",
+                );
+                return;
+            }
+        };
+
         let Some(canvas) = document
             .get_element_by_id("the_canvas_id")
             .and_then(|el| el.dyn_into::<web_sys::HtmlCanvasElement>().ok())
@@ -66,7 +80,10 @@ fn wasm_main() {
             .start(
                 canvas,
                 web_options,
-                Box::new(|cc| Ok(Box::new(ff_planner::TemplateApp::new(cc)))),
+                Box::new(move |cc| {
+                    cc.egui_ctx.set_fonts(font_definitions.clone());
+                    Ok(Box::new(ff_planner::TemplateApp::new(cc)))
+                }),
             )
             .await;
 

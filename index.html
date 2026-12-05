@@ -23,6 +23,12 @@
     <link data-trunk rel="copy-file" href="assets/favicon-512x512.png" data-target-path="assets"/>
     <link data-trunk rel="copy-file" href="assets/apple-touch-icon.png" data-target-path="assets"/>
 
+    <!-- Fonts are loaded at runtime (see src/main.rs); keep them out of the wasm binary -->
+    <link data-trunk rel="copy-file" href="assets/fonts/Ubuntu-Light.ttf" data-target-path="assets/fonts"/>
+    <link data-trunk rel="copy-file" href="assets/fonts/Hack-Regular.ttf" data-target-path="assets/fonts"/>
+    <link data-trunk rel="copy-file" href="assets/fonts/NotoEmoji-Regular.ttf" data-target-path="assets/fonts"/>
+    <link data-trunk rel="copy-file" href="assets/fonts/emoji-icon-font.ttf" data-target-path="assets/fonts"/>
+
 
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
