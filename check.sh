@@ -11,4 +11,4 @@ cargo test --quiet --workspace --doc
 trunk build
 trunk build --release
 actionlint .github/workflows/*.yml
-shellcheck check.sh
+shellcheck check.sh scripts/post_build.sh

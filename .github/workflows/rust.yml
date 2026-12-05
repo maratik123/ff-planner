@@ -81,7 +81,7 @@ jobs:
       - name: Lint workflows
         run: ./actionlint .github/workflows/*.yml
       - name: Lint shell scripts
-        run: shellcheck check.sh
+        run: shellcheck check.sh scripts/post_build.sh
 
   build:
     name: Build ${{ matrix.target }}
