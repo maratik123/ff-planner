@@ -67,6 +67,23 @@ pub(crate) fn export_json(app: &TemplateApp) -> Result<String, ImportError> {
     serde_json::to_string(&payload).map_err(|e| ImportError::Serialization(e.to_string()))
 }
 
+impl TemplateApp {
+    /// Reset all transient UI/session state to fresh defaults.
+    fn reset_transient_state(&mut self) {
+        self.history = LayoutHistory::default();
+        self.drag = None;
+        self.frame_cache = FrameCache::default();
+        self.palette_cache = None;
+        self.import_bind = Bind::new(false);
+        self.export_bind = Bind::new(false);
+        self.status_message = None;
+        self.share_url_dialog_open = false;
+        self.share_url_input.clear();
+        self.share_url_focus_pending = false;
+        self.shortcuts_dialog_open = false;
+    }
+}
+
 /// Parse and validate a plan from JSON.
 pub(crate) fn import_json(input: &str) -> Result<TemplateApp, ImportError> {
     if input.len() > MAX_DECOMPRESSED_BYTES {
@@ -75,17 +92,7 @@ pub(crate) fn import_json(input: &str) -> Result<TemplateApp, ImportError> {
     let mut app: TemplateApp =
         serde_json::from_str(input).map_err(|e| ImportError::InvalidJson(e.to_string()))?;
     // Fresh transient state: nothing from the source session may survive an import.
-    app.history = LayoutHistory::default();
-    app.drag = None;
-    app.frame_cache = FrameCache::default();
-    app.palette_cache = None;
-    app.import_bind = Bind::new(false);
-    app.export_bind = Bind::new(false);
-    app.status_message = None;
-    app.share_url_dialog_open = false;
-    app.share_url_input.clear();
-    app.share_url_focus_pending = false;
-    app.shortcuts_dialog_open = false;
+    app.reset_transient_state();
     if app.schema_version > CURRENT_SCHEMA_VERSION {
         return Err(ImportError::UnsupportedVersion(app.schema_version));
     }

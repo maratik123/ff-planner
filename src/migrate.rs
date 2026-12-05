@@ -67,12 +67,53 @@ struct RawApp {
     zoom: f32,
 }
 
-impl Default for RawApp {
-    fn default() -> Self {
+/// Durable plan state (everything except transient UI/session fields).
+struct DurableState {
+    schema_version: u32,
+    layout: Layout,
+    selected: Selection,
+    palette_selection: Option<String>,
+    palette_search: String,
+    palette_category_filter: Option<Category>,
+    palette_sort: PaletteSort,
+    palette_expanded: HashSet<Category>,
+    pan: Vec2,
+    zoom: f32,
+}
+
+/// Build a `TemplateApp` from its durable fields, filling transient fields with defaults.
+fn build_app(state: DurableState) -> TemplateApp {
+    TemplateApp {
+        schema_version: state.schema_version,
+        layout: state.layout,
+        selected: state.selected,
+        palette_selection: state.palette_selection,
+        palette_search: state.palette_search,
+        palette_category_filter: state.palette_category_filter,
+        palette_sort: state.palette_sort,
+        palette_expanded: state.palette_expanded,
+        pan: state.pan,
+        zoom: state.zoom,
+        history: LayoutHistory::default(),
+        drag: None,
+        frame_cache: FrameCache::default(),
+        palette_cache: None,
+        import_bind: Bind::new(false),
+        export_bind: Bind::new(false),
+        status_message: None,
+        share_url_dialog_open: false,
+        share_url_input: String::new(),
+        share_url_focus_pending: false,
+        shortcuts_dialog_open: false,
+    }
+}
+
+impl RawApp {
+    fn empty(schema_version: u32, layout: RawLayout, selected: RawSelection) -> Self {
         Self {
-            schema_version: 0,
-            layout: RawLayout::New(Layout::default()),
-            selected: RawSelection::Null,
+            schema_version,
+            layout,
+            selected,
             palette_selection: None,
             palette_search: String::new(),
             palette_category_filter: None,
@@ -81,6 +122,12 @@ impl Default for RawApp {
             pan: Vec2::ZERO,
             zoom: 1.0,
         }
+    }
+}
+
+impl Default for RawApp {
+    fn default() -> Self {
+        Self::empty(0, RawLayout::New(Layout::default()), RawSelection::Null)
     }
 }
 
@@ -114,7 +161,7 @@ impl RawApp {
                 .collect(),
             RawSelection::New(ids) => ids,
         };
-        TemplateApp {
+        build_app(DurableState {
             schema_version: self.schema_version,
             layout,
             selected,
@@ -125,18 +172,7 @@ impl RawApp {
             palette_expanded: self.palette_expanded,
             pan: self.pan,
             zoom: self.zoom,
-            history: LayoutHistory::default(),
-            drag: None,
-            frame_cache: FrameCache::default(),
-            palette_cache: None,
-            import_bind: Bind::new(false),
-            export_bind: Bind::new(false),
-            status_message: None,
-            share_url_dialog_open: false,
-            share_url_input: String::new(),
-            share_url_focus_pending: false,
-            shortcuts_dialog_open: false,
-        }
+        })
     }
 }
 
@@ -152,7 +188,7 @@ impl<'de> serde::Deserialize<'de> for TemplateApp {
 
 impl Default for TemplateApp {
     fn default() -> Self {
-        Self {
+        build_app(DurableState {
             schema_version: CURRENT_SCHEMA_VERSION,
             layout: Layout::default(),
             selected: Selection::new(),
@@ -163,18 +199,7 @@ impl Default for TemplateApp {
             palette_expanded: HashSet::new(),
             pan: Vec2::ZERO,
             zoom: 1.0,
-            history: LayoutHistory::default(),
-            drag: None,
-            frame_cache: FrameCache::default(),
-            palette_cache: None,
-            import_bind: Bind::new(false),
-            export_bind: Bind::new(false),
-            status_message: None,
-            share_url_dialog_open: false,
-            share_url_input: String::new(),
-            share_url_focus_pending: false,
-            shortcuts_dialog_open: false,
-        }
+        })
     }
 }
 

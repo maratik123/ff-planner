@@ -26,27 +26,38 @@ pub(crate) fn defs_of(layout: &Layout) -> HashMap<&str, &Building> {
     defs
 }
 
-pub(crate) fn analyze_layout(
-    layout: &Layout,
-    identifiers: &BTreeSet<String>,
-    defs: &HashMap<&str, &Building>,
-) -> (BTreeSet<Issue>, crate::frame_cache::Stats) {
-    let mut issues = BTreeSet::new();
-    let mut total = 0u32;
-    let mut total_cells = 0u32;
-    let mut total_work = 0u32;
-    let mut total_gold_relocate = 0u32;
-    let mut total_builders = 0u32;
-    let mut total_workers = 0u32;
-    let mut by_category: BTreeMap<crate::buildings::types::Category, u32> = BTreeMap::new();
-    let mut materials: BTreeMap<String, u32> = BTreeMap::new();
-    let mut materials_after_construction: BTreeMap<String, u32> = BTreeMap::new();
-    let mut max_counts: HashMap<&str, Vec<InstanceId>> = HashMap::new();
-    let building_defs = &*BUILDING_DEFS;
+struct Collected<'a> {
+    issues: BTreeSet<Issue>,
+    total: u32,
+    total_cells: u32,
+    total_work: u32,
+    total_gold_relocate: u32,
+    total_builders: u32,
+    total_workers: u32,
+    by_category: BTreeMap<crate::buildings::types::Category, u32>,
+    materials: BTreeMap<String, u32>,
+    materials_after_construction: BTreeMap<String, u32>,
+    max_counts: HashMap<&'a str, Vec<InstanceId>>,
+}
+
+fn collect_buildings<'a>(layout: &'a Layout, defs: &HashMap<&'a str, &Building>) -> Collected<'a> {
+    let mut collected = Collected {
+        issues: BTreeSet::new(),
+        total: 0,
+        total_cells: 0,
+        total_work: 0,
+        total_gold_relocate: 0,
+        total_builders: 0,
+        total_workers: 0,
+        by_category: BTreeMap::new(),
+        materials: BTreeMap::new(),
+        materials_after_construction: BTreeMap::new(),
+        max_counts: HashMap::new(),
+    };
 
     for (id, b) in layout {
         let Some(def) = defs.get(b.building_identifier.as_str()) else {
-            issues.insert(Issue {
+            collected.issues.insert(Issue {
                 kind: IssueKind::UnknownBuilding,
                 instance_id: id,
                 detail: b.building_identifier.clone(),
@@ -54,25 +65,53 @@ pub(crate) fn analyze_layout(
             continue;
         };
         let dims = b.rotation.dimensions(def.grid);
-        let entry = by_category.entry(def.category).or_insert(0);
+        let entry = collected.by_category.entry(def.category).or_insert(0);
         *entry = entry.saturating_add(1);
-        total = total.saturating_add(1);
-        total_cells =
-            total_cells.saturating_add(dims.width.get().saturating_mul(dims.height.get()));
-        total_work = total_work.saturating_add(def.work_required_to_construct);
-        total_gold_relocate = total_gold_relocate.saturating_add(def.gold_required_to_relocate);
-        total_builders = total_builders.saturating_add(def.max_builders);
-        total_workers = total_workers.saturating_add(def.max_workers);
+        collected.total = collected.total.saturating_add(1);
+        collected.total_cells = collected
+            .total_cells
+            .saturating_add(dims.width.get().saturating_mul(dims.height.get()));
+        collected.total_work = collected
+            .total_work
+            .saturating_add(def.work_required_to_construct);
+        collected.total_gold_relocate = collected
+            .total_gold_relocate
+            .saturating_add(def.gold_required_to_relocate);
+        collected.total_builders = collected.total_builders.saturating_add(def.max_builders);
+        collected.total_workers = collected.total_workers.saturating_add(def.max_workers);
         for (item, qty) in &def.materials {
-            let entry = materials.entry(item.clone()).or_insert(0);
+            let entry = collected.materials.entry(item.clone()).or_insert(0);
             *entry = entry.saturating_add(*qty);
         }
         for (item, qty) in &def.materials_after_construction {
-            let entry = materials_after_construction
+            let entry = collected
+                .materials_after_construction
                 .entry(item.clone())
                 .or_insert(0);
             *entry = entry.saturating_add(*qty);
         }
+        if def.enforce_max_allowed {
+            collected
+                .max_counts
+                .entry(b.building_identifier.as_str())
+                .or_default()
+                .push(id);
+        }
+    }
+    collected
+}
+
+fn count_prerequisites(
+    layout: &Layout,
+    identifiers: &BTreeSet<String>,
+    defs: &HashMap<&str, &Building>,
+    issues: &mut BTreeSet<Issue>,
+) {
+    let building_defs = &*BUILDING_DEFS;
+    for (id, b) in layout {
+        let Some(def) = defs.get(b.building_identifier.as_str()) else {
+            continue;
+        };
         for prereq in &def.prerequisites {
             // Skip prereqs with no known building identifiers (e.g. Tech_NNN entries).
             let has_known = prereq
@@ -90,14 +129,15 @@ pub(crate) fn analyze_layout(
                 });
             }
         }
-        if def.enforce_max_allowed {
-            max_counts
-                .entry(b.building_identifier.as_str())
-                .or_default()
-                .push(id);
-        }
     }
+}
 
+fn build_max_counts(
+    layout: &Layout,
+    defs: &HashMap<&str, &Building>,
+    max_counts: &HashMap<&str, Vec<InstanceId>>,
+    issues: &mut BTreeSet<Issue>,
+) {
     for (identifier, ids) in max_counts.iter().sorted_by_key(|(k, _)| *k) {
         let Some(def) = defs.get(identifier) else {
             continue;
@@ -119,19 +159,29 @@ pub(crate) fn analyze_layout(
             });
         }
     }
+}
+
+pub(crate) fn analyze_layout(
+    layout: &Layout,
+    identifiers: &BTreeSet<String>,
+    defs: &HashMap<&str, &Building>,
+) -> (BTreeSet<Issue>, crate::frame_cache::Stats) {
+    let mut collected = collect_buildings(layout, defs);
+    count_prerequisites(layout, identifiers, defs, &mut collected.issues);
+    build_max_counts(layout, defs, &collected.max_counts, &mut collected.issues);
 
     let stats = crate::frame_cache::Stats {
-        total,
-        total_cells,
-        by_category,
-        total_work,
-        total_gold_relocate,
-        total_builders,
-        total_workers,
-        materials,
-        materials_after_construction,
+        total: collected.total,
+        total_cells: collected.total_cells,
+        by_category: collected.by_category,
+        total_work: collected.total_work,
+        total_gold_relocate: collected.total_gold_relocate,
+        total_builders: collected.total_builders,
+        total_workers: collected.total_workers,
+        materials: collected.materials,
+        materials_after_construction: collected.materials_after_construction,
     };
-    (issues, stats)
+    (collected.issues, stats)
 }
 
 #[cfg(test)]
