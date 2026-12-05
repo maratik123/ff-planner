@@ -58,6 +58,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings -W clippy::all
 
+  clippy_wasm:
+    name: Clippy wasm32
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --locked --workspace --all-features --lib --target wasm32-unknown-unknown -- -D warnings -W clippy::all
+
   trunk:
     name: trunk
     runs-on: ubuntu-latest

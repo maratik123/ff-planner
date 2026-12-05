@@ -21,9 +21,9 @@ pub struct TemplateApp {
     pub(crate) schema_version: u32,
     pub(crate) layout: Layout,
     pub(crate) selected: Selection,
-    pub(crate) palette: crate::app::state::PaletteState,
-    pub(crate) view: crate::app::state::ViewState,
-    pub(crate) dialogs: crate::app::state::DialogState,
+    pub(crate) palette: state::PaletteState,
+    pub(crate) view: state::ViewState,
+    pub(crate) dialogs: state::DialogState,
     pub(crate) history: LayoutHistory,
     pub(crate) drag: Option<DragState>,
     pub(crate) frame_cache: FrameCache,
@@ -98,16 +98,16 @@ impl TemplateApp {
         let hash = crate::transfer::encode_url_hash(self)?;
         #[cfg(target_arch = "wasm32")]
         {
-            if let Some(window) = web_sys::window() {
-                if let Ok(href) = window.location().href() {
-                    // Strip any existing hash and append ours.
-                    let base = href
-                        .split('#')
-                        .next()
-                        .expect("split always yields at least one element")
-                        .to_owned();
-                    return Ok(format!("{base}#{hash}"));
-                }
+            if let Some(window) = web_sys::window()
+                && let Ok(href) = window.location().href()
+            {
+                // Strip any existing hash and append ours.
+                let base = href
+                    .split('#')
+                    .next()
+                    .expect("split always yields at least one element")
+                    .to_owned();
+                return Ok(format!("{base}#{hash}"));
             }
         }
         Ok(format!("#{hash}"))
