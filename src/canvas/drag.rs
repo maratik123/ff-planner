@@ -78,8 +78,10 @@ impl TemplateApp {
         if delta_px.length() >= DRAG_THRESHOLD_PX {
             drag.moved = true;
         }
-        if drag.moved {
-            drag.delta = drag_delta(delta_px, cell);
+        if drag.moved
+            && let Some(d) = drag_delta(delta_px, cell)
+        {
+            drag.delta = d;
         }
     }
 

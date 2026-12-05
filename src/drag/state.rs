@@ -1,5 +1,5 @@
 use egui::{Pos2, Vec2};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::canvas::geometry::clamp_to_i32;
 use crate::history::command::Command;
@@ -25,14 +25,18 @@ pub(crate) struct DragState {
 }
 
 /// Destination tile for a drag: the original position shifted by the pointer delta.
-pub(crate) fn drag_target_pos(orig_pos: TilePos, delta_px: Vec2, cell: f32) -> TilePos {
-    TilePos {
+/// Returns `None` when the cell size is unusable (zero/negative/non-finite).
+pub(crate) fn drag_target_pos(orig_pos: TilePos, delta_px: Vec2, cell: f32) -> Option<TilePos> {
+    if !cell.is_finite() || cell <= 0.0 {
+        return None;
+    }
+    Some(TilePos {
         x: orig_pos.x + clamp_to_i32((delta_px.x / cell).round()),
         y: orig_pos.y + clamp_to_i32((delta_px.y / cell).round()),
-    }
+    })
 }
 
-pub(crate) fn drag_delta(delta_px: Vec2, cell: f32) -> TilePos {
+pub(crate) fn drag_delta(delta_px: Vec2, cell: f32) -> Option<TilePos> {
     drag_target_pos(TilePos { x: 0, y: 0 }, delta_px, cell)
 }
 
@@ -63,16 +67,31 @@ pub(crate) fn pending_move(layout: &Layout, drag: &mut DragState) -> Option<Comm
     if !should_apply_drag(drag) {
         return None;
     }
+    // Stale entries are dropped up front; the session is rebuilt from the
+    // entries still present so the valid remainder still applies.
+    let valid_ids: BTreeSet<InstanceId> = drag
+        .entries
+        .keys()
+        .copied()
+        .filter(|id| layout.get(*id).is_some())
+        .collect();
+    if valid_ids.is_empty() {
+        return None;
+    }
+    let session = DragSession::new(layout, &valid_ids)?;
+    drag.session = Some(session);
     if !valid_drag(layout, drag) {
         return None;
     }
-    // Silent-cancel semantics: a missing session (or a missing layout entry /
-    // target for an entry) cancels the whole batch, returning `None`.
     let session = drag.session.as_ref()?;
     let mut cmds = Vec::new();
     for (&instance_id, e) in &drag.entries {
-        layout.get(instance_id)?;
-        let (to, _) = session.target_pos_for(instance_id, drag.rotation, drag.delta)?;
+        if layout.get(instance_id).is_none() {
+            continue;
+        }
+        let Some((to, _)) = session.target_pos_for(instance_id, drag.rotation, drag.delta) else {
+            continue;
+        };
         let to_rot = e.orig_rotation + drag.rotation;
         if to != e.orig_pos || to_rot != e.orig_rotation {
             cmds.push(Command::Move {
@@ -120,19 +139,35 @@ mod tests {
     #[test]
     fn drag_target_pos_rounds_delta_to_nearest_cell() {
         let d = drag_target_pos(TilePos { x: 2, y: 2 }, Vec2::new(40.0, -30.0), 16.0);
-        assert_eq!(d, TilePos { x: 5, y: 0 });
+        assert_eq!(d, Some(TilePos { x: 5, y: 0 }));
+    }
+
+    #[test]
+    fn drag_target_pos_returns_none_for_unusable_cell() {
+        assert_eq!(
+            drag_target_pos(TilePos { x: 0, y: 0 }, Vec2::new(40.0, 0.0), 0.0),
+            None
+        );
+        assert_eq!(
+            drag_target_pos(TilePos { x: 0, y: 0 }, Vec2::new(40.0, 0.0), -1.0),
+            None
+        );
+        assert_eq!(
+            drag_target_pos(TilePos { x: 0, y: 0 }, Vec2::new(40.0, 0.0), f32::NAN),
+            None
+        );
     }
 
     #[test]
     fn drag_target_pos_rounds_halves() {
         let d = drag_target_pos(TilePos { x: 0, y: 0 }, Vec2::new(12.0, 12.0), 16.0);
-        assert_eq!(d, TilePos { x: 1, y: 1 });
+        assert_eq!(d, Some(TilePos { x: 1, y: 1 }));
     }
 
     #[test]
     fn drag_delta_rounds_to_nearest_cell() {
         let d = drag_delta(Vec2::new(40.0, -30.0), 16.0);
-        assert_eq!(d, TilePos { x: 3, y: -2 });
+        assert_eq!(d, Some(TilePos { x: 3, y: -2 }));
     }
 
     #[test]
@@ -211,6 +246,31 @@ mod tests {
                 assert_eq!(cmds.len(), 2);
                 assert!(matches!(cmds[0], Command::Move { instance_id, .. } if instance_id == a));
                 assert!(matches!(cmds[1], Command::Move { instance_id, .. } if instance_id == b));
+            }
+            _ => panic!("expected Batch"),
+        }
+    }
+
+    #[test]
+    fn pending_move_returns_partial_batch_when_entry_missing() {
+        let mut layout = Layout::default();
+        let a = layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let b = layout
+            .add("Academy", TilePos { x: 0, y: 5 }, Rotation::Zero)
+            .expect("add valid");
+        assert!(layout.remove(b));
+        let mut d = drag_with(
+            &layout,
+            BTreeMap::from([(a, entry(0, 0)), (b, entry(0, 5))]),
+        );
+        d.delta = TilePos { x: 5, y: 0 };
+        let cmd = pending_move(&layout, &mut d).expect("cmd");
+        match cmd {
+            Command::Batch(cmds) => {
+                assert_eq!(cmds.len(), 1);
+                assert!(matches!(cmds[0], Command::Move { instance_id, .. } if instance_id == a));
             }
             _ => panic!("expected Batch"),
         }
