@@ -1,7 +1,6 @@
 #![warn(clippy::all, rust_2018_idioms)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // hide console window on Windows in release
 
-#[cfg(target_arch = "wasm32")]
 mod fonts;
 mod loading_error;
 
@@ -89,19 +88,34 @@ fn wasm_main() {
 
         // Remove the loading text and spinner:
         if let Some(loading_text) = document.get_element_by_id("loading_text") {
-            match start_result {
-                Ok(()) => {
-                    loading_text.remove();
-                }
-                Err(err) => {
-                    log::error!("Failed to start eframe: {err:?}");
-                    loading_text.set_inner_html(&loading_text_error_html(
-                        "The app has crashed. See the developer console for details.",
-                    ));
+            if let Err(err) = &start_result {
+                log::error!("Failed to start eframe: {err:?}");
+            }
+            match loading_text_action(start_result.is_ok()) {
+                LoadingTextAction::Remove => loading_text.remove(),
+                LoadingTextAction::ShowError(msg) => {
+                    loading_text.set_inner_html(&loading_text_error_html(&msg));
                 }
             }
         }
     });
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+enum LoadingTextAction {
+    Remove,
+    ShowError(String),
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn loading_text_action(start_ok: bool) -> LoadingTextAction {
+    if start_ok {
+        LoadingTextAction::Remove
+    } else {
+        LoadingTextAction::ShowError(
+            "The app has crashed. See the developer console for details.".to_owned(),
+        )
+    }
 }
 
 // When compiling natively:
@@ -118,8 +132,26 @@ fn main() {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
-    use super::load_icon;
+    use super::{LoadingTextAction, load_icon, loading_text_action};
     use std::assert_matches;
+
+    #[test]
+    fn loading_text_action_removes_on_success() {
+        match loading_text_action(true) {
+            LoadingTextAction::Remove => {}
+            LoadingTextAction::ShowError(_) => panic!("expected Remove"),
+        }
+    }
+
+    #[test]
+    fn loading_text_action_shows_error_on_failure() {
+        match loading_text_action(false) {
+            LoadingTextAction::ShowError(msg) => {
+                assert!(msg.contains("crashed"));
+            }
+            LoadingTextAction::Remove => panic!("expected ShowError"),
+        }
+    }
 
     #[test]
     fn embedded_icon_loads() {

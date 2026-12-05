@@ -5,9 +5,6 @@
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) async fn load_font_definitions() -> Result<egui::FontDefinitions, String> {
-    use egui::{FontData, FontDefinitions, FontFamily, FontTweak};
-    use std::collections::BTreeMap;
-    use std::sync::Arc;
     use wasm_bindgen::JsCast as _;
 
     let window = web_sys::window().ok_or_else(|| "no window".to_owned())?;
@@ -39,6 +36,20 @@ pub(crate) async fn load_font_definitions() -> Result<egui::FontDefinitions, Str
         fetch_font(&window, "assets/fonts/NotoEmoji-Regular.ttf"),
         fetch_font(&window, "assets/fonts/emoji-icon-font.ttf"),
     )?;
+
+    Ok(build_font_definitions(hack, ubuntu, noto, emoji))
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn build_font_definitions(
+    hack: Vec<u8>,
+    ubuntu: Vec<u8>,
+    noto: Vec<u8>,
+    emoji: Vec<u8>,
+) -> egui::FontDefinitions {
+    use egui::{FontData, FontDefinitions, FontFamily, FontTweak};
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
 
     let mut font_data: BTreeMap<String, Arc<FontData>> = BTreeMap::new();
 
@@ -85,8 +96,64 @@ pub(crate) async fn load_font_definitions() -> Result<egui::FontDefinitions, Str
     families.insert(FontFamily::Monospace, fallback(&["Hack", "Ubuntu-Light"]));
     families.insert(FontFamily::Proportional, fallback(&["Ubuntu-Light"]));
 
-    Ok(FontDefinitions {
+    FontDefinitions {
         font_data,
         families,
-    })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_font_definitions;
+    use egui::FontFamily;
+
+    #[test]
+    fn builds_expected_font_data_keys() {
+        let defs = build_font_definitions(vec![0], vec![0], vec![0], vec![0]);
+        let keys: Vec<_> = defs.font_data.keys().cloned().collect();
+        assert_eq!(
+            keys,
+            vec![
+                "Hack".to_owned(),
+                "NotoEmoji-Regular".to_owned(),
+                "Ubuntu-Light".to_owned(),
+                "egui-icons".to_owned(),
+                "emoji-icon-font".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn applies_expected_scales() {
+        let defs = build_font_definitions(vec![0], vec![0], vec![0], vec![0]);
+        assert_eq!(defs.font_data["egui-icons"].tweak.scale, 0.90);
+        assert_eq!(defs.font_data["NotoEmoji-Regular"].tweak.scale, 0.81);
+        assert_eq!(defs.font_data["emoji-icon-font"].tweak.scale, 0.90);
+        assert_eq!(defs.font_data["Hack"].tweak.scale, 1.0);
+        assert_eq!(defs.font_data["Ubuntu-Light"].tweak.scale, 1.0);
+    }
+
+    #[test]
+    fn builds_expected_fallback_chains() {
+        let defs = build_font_definitions(vec![0], vec![0], vec![0], vec![0]);
+        assert_eq!(
+            defs.families[&FontFamily::Monospace],
+            vec![
+                "Hack".to_owned(),
+                "Ubuntu-Light".to_owned(),
+                "egui-icons".to_owned(),
+                "NotoEmoji-Regular".to_owned(),
+                "emoji-icon-font".to_owned(),
+            ]
+        );
+        assert_eq!(
+            defs.families[&FontFamily::Proportional],
+            vec![
+                "Ubuntu-Light".to_owned(),
+                "egui-icons".to_owned(),
+                "NotoEmoji-Regular".to_owned(),
+                "emoji-icon-font".to_owned(),
+            ]
+        );
+    }
 }

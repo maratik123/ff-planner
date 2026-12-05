@@ -62,6 +62,13 @@ impl serde::Serialize for TemplateApp {
     }
 }
 
+#[cfg(any(target_arch = "wasm32", test))]
+fn base_url_without_hash(href: &str) -> &str {
+    href.split('#')
+        .next()
+        .expect("split always yields at least one element")
+}
+
 impl TemplateApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         if let Some(mut app) = Self::load_from_url_hash() {
@@ -77,21 +84,26 @@ impl TemplateApp {
     fn load_from_url_hash() -> Option<Self> {
         let window = web_sys::window()?;
         let hash = window.location().hash().ok()?;
+        Self::load_from_hash(&hash)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn load_from_url_hash() -> Option<Self> {
+        None
+    }
+
+    #[cfg(any(target_arch = "wasm32", test))]
+    fn load_from_hash(hash: &str) -> Option<Self> {
         if hash.is_empty() {
             return None;
         }
-        match crate::transfer::decode_url_hash(&hash) {
+        match crate::transfer::decode_url_hash(hash) {
             Ok(app) => Some(app),
             Err(err) => {
                 log::warn!("Failed to decode URL hash: {err}; starting fresh");
                 None
             }
         }
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    fn load_from_url_hash() -> Option<Self> {
-        None
     }
 
     fn share_url(&self) -> Result<String, crate::transfer::ImportError> {
@@ -102,12 +114,7 @@ impl TemplateApp {
                 && let Ok(href) = window.location().href()
             {
                 // Strip any existing hash and append ours.
-                let base = href
-                    .split('#')
-                    .next()
-                    .expect("split always yields at least one element")
-                    .to_owned();
-                return Ok(format!("{base}#{hash}"));
+                return Ok(format!("{}#{hash}", base_url_without_hash(&href)));
             }
         }
         Ok(format!("#{hash}"))
@@ -288,6 +295,37 @@ impl eframe::App for TemplateApp {
 mod tests {
     use super::*;
     use crate::placement::types::{PlacedBuilding, Rotation, TilePos};
+
+    #[test]
+    fn base_url_without_hash_strips_hash() {
+        assert_eq!(
+            base_url_without_hash("https://example.com/app#abc"),
+            "https://example.com/app"
+        );
+        assert_eq!(
+            base_url_without_hash("https://example.com/app"),
+            "https://example.com/app"
+        );
+        assert_eq!(base_url_without_hash(""), "");
+    }
+
+    #[test]
+    fn load_from_hash_empty_returns_none() {
+        assert!(TemplateApp::load_from_hash("").is_none());
+    }
+
+    #[test]
+    fn load_from_hash_invalid_returns_none() {
+        assert!(TemplateApp::load_from_hash("not-a-valid-hash").is_none());
+    }
+
+    #[test]
+    fn load_from_hash_valid_decodes() {
+        let app = TemplateApp::default();
+        let hash = crate::transfer::encode_url_hash(&app).expect("encode");
+        let loaded = TemplateApp::load_from_hash(&hash).expect("decode");
+        assert_eq!(loaded.schema_version, app.schema_version);
+    }
 
     #[test]
     fn old_save_without_schema_version_migrates() {
