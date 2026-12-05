@@ -33,10 +33,12 @@ pub(crate) async fn load_font_definitions() -> Result<egui::FontDefinitions, Str
         Ok(js_sys::Uint8Array::new(&buffer).to_vec())
     }
 
-    let ubuntu = fetch_font(&window, "assets/fonts/Ubuntu-Light.ttf").await?;
-    let hack = fetch_font(&window, "assets/fonts/Hack-Regular.ttf").await?;
-    let noto = fetch_font(&window, "assets/fonts/NotoEmoji-Regular.ttf").await?;
-    let emoji = fetch_font(&window, "assets/fonts/emoji-icon-font.ttf").await?;
+    let (ubuntu, hack, noto, emoji) = futures::try_join!(
+        fetch_font(&window, "assets/fonts/Ubuntu-Light.ttf"),
+        fetch_font(&window, "assets/fonts/Hack-Regular.ttf"),
+        fetch_font(&window, "assets/fonts/NotoEmoji-Regular.ttf"),
+        fetch_font(&window, "assets/fonts/emoji-icon-font.ttf"),
+    )?;
 
     let mut font_data: BTreeMap<String, Arc<FontData>> = BTreeMap::new();
 

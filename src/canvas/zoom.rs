@@ -2,8 +2,14 @@ use egui::{Pos2, Vec2};
 
 use crate::app::TemplateApp;
 use crate::buildings::parse::building_def;
+use crate::placement::types::{InstanceId, Rotation};
 
 use super::geometry::{building_rect, cell_size, hit_building, origin};
+
+thread_local! {
+    static TOOLTIP_CACHE: std::cell::RefCell<Option<(InstanceId, Rotation, String)>> =
+        const { std::cell::RefCell::new(None) };
+}
 
 impl TemplateApp {
     pub(crate) fn zoom_at_cursor(&mut self, rect: egui::Rect, cursor: Pos2, wheel: f32) {
@@ -45,17 +51,28 @@ impl TemplateApp {
             return;
         };
         let building_rect = building_rect(rect, self.pan, self.zoom, b, dims);
-        let text = crate::buildings::parse::format_building_tooltip(
-            &b.building_identifier,
-            &format!("{}×{}", dims.width.get(), dims.height.get()),
-            building_def(&b.building_identifier),
-        );
         let hover_resp = ui.interact(
             building_rect,
             ui.scope_id().with(("building_tooltip", id)),
             egui::Sense::hover(),
         );
-        hover_resp.on_hover_text(text);
+        TOOLTIP_CACHE.with(|cache| {
+            let mut borrow = cache.borrow_mut();
+            if let Some((cached_id, cached_rotation, cached_text)) = borrow.as_ref()
+                && *cached_id == id
+                && *cached_rotation == b.rotation
+            {
+                hover_resp.on_hover_text(cached_text);
+                return;
+            }
+            let text = crate::buildings::parse::format_building_tooltip(
+                &b.building_identifier,
+                &format!("{}×{}", dims.width.get(), dims.height.get()),
+                building_def(&b.building_identifier),
+            );
+            *borrow = Some((id, b.rotation, text.clone()));
+            hover_resp.on_hover_text(text);
+        });
     }
 }
 

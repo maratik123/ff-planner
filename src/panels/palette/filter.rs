@@ -21,16 +21,16 @@ pub(crate) struct PaletteFilter {
 }
 
 impl PaletteFilter {
-    pub(crate) fn matches(&self, id: &str, building: &Building) -> bool {
+    fn matches_with_query(&self, id: &str, building: &Building, query: &str) -> bool {
         if let Some(cat) = self.category
             && building.category != cat
         {
             return false;
         }
-        if self.query.is_empty() {
+        if query.is_empty() {
             return true;
         }
-        id.to_lowercase().contains(&self.query.to_lowercase())
+        id.to_lowercase().contains(query)
     }
 
     /// Buildings grouped by `Category` in declaration order (`BTreeMap` iterates
@@ -39,6 +39,7 @@ impl PaletteFilter {
     pub(crate) fn group_entries(&self) -> PaletteGroups {
         let mut groups = BTreeMap::new();
         let building_defs = &*BUILDING_DEFS;
+        let query = self.query.to_lowercase();
         for cat in Category::ALL {
             if self.category.is_some_and(|c| c != cat) {
                 continue;
@@ -46,7 +47,7 @@ impl PaletteFilter {
             let mut entries: Vec<(String, Building)> = building_defs
                 .iter()
                 .filter(|(_, b)| b.category == cat)
-                .filter(|(id, b)| self.matches(id, b))
+                .filter(|(id, b)| self.matches_with_query(id, b, &query))
                 .map(|(id, b)| (id.clone(), b.clone()))
                 .collect();
             if entries.is_empty() {
@@ -79,15 +80,15 @@ mod tests {
             ..Default::default()
         };
         let b = BUILDING_DEFS.values().next().expect("defs");
-        assert!(filter.matches("House", b));
-        assert!(!filter.matches("Wall", b));
+        assert!(filter.matches_with_query("House", b, &filter.query.to_lowercase()));
+        assert!(!filter.matches_with_query("Wall", b, &filter.query.to_lowercase()));
     }
 
     #[test]
     fn empty_query_matches_everything() {
         let filter = PaletteFilter::default();
         let b = BUILDING_DEFS.values().next().expect("defs");
-        assert!(filter.matches("anything", b));
+        assert!(filter.matches_with_query("anything", b, &filter.query.to_lowercase()));
     }
 
     #[test]
@@ -98,7 +99,10 @@ mod tests {
         };
         let b = BUILDING_DEFS.values().next().expect("defs");
         let expected = b.category == Category::Defenses;
-        assert_eq!(filter.matches("x", b), expected);
+        assert_eq!(
+            filter.matches_with_query("x", b, &filter.query.to_lowercase()),
+            expected
+        );
     }
 
     #[test]

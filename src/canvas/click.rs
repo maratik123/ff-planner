@@ -41,15 +41,30 @@ impl TemplateApp {
     }
 
     fn place_at_click(&mut self, rect: egui::Rect, click: Pos2) {
-        let Some(sel) = self.palette_selection.clone() else {
+        let Some(sel) = self.palette_selection.as_deref() else {
             return;
         };
-        let Some(def) = building_def(&sel) else {
+        let Some(def) = building_def(sel) else {
             return;
         };
         let place = palette_drop_pos(rect, self.pan, self.zoom, click, def.grid);
-        if !self.place_building(&sel, place) {
+        if !self
+            .layout
+            .can_place_ignoring(sel, place, Rotation::Zero, None)
+        {
             self.selected.clear();
+            return;
+        }
+        let placed = PlacedBuilding {
+            building_identifier: sel.to_owned(),
+            pos: place,
+            rotation: Rotation::Zero,
+        };
+        let id = self
+            .history
+            .exec(Command::Add { placed, id: None }, &mut self.layout);
+        if let Some(id) = id {
+            self.selected = Selection::from([id]);
         }
     }
 
