@@ -11,6 +11,10 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+pub(crate) fn reset_tooltip_cache() {
+    TOOLTIP_CACHE.with(|cache| cache.borrow_mut().take());
+}
+
 impl TemplateApp {
     pub(crate) fn zoom_at_cursor(&mut self, rect: egui::Rect, cursor: Pos2, wheel: f32) {
         if !wheel.is_finite() || wheel == 0.0 {

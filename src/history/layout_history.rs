@@ -58,25 +58,27 @@ impl LayoutHistory {
             self.undo.push_back(cmd);
             return None;
         };
-        let mut undo_stack = self.undo.clone();
-        let mut redo_stack = self.redo.clone();
+        let mut applied = 0usize;
         let mut ok = true;
         for (old, new) in &remaps {
-            if !Self::remap_stacks(&mut undo_stack, &mut redo_stack, *old, *new) {
+            if !Self::remap_stacks(&mut self.undo, &mut self.redo, *old, *new) {
                 ok = false;
                 break;
             }
+            applied += 1;
         }
         if !ok {
-            // Roll back the layout mutation so the command stays consistent
-            // with the stacks; if the rollback itself fails the layout is
+            // Roll back the stack remaps already applied (reverse order) so
+            // the stacks stay consistent with the layout; then roll back the
+            // layout mutation. If the rollback itself fails the layout is
             // left inconsistent, which is surfaced via the `None` return.
+            for (old, new) in remaps[..applied].iter().rev() {
+                let _ignored = Self::remap_stacks(&mut self.undo, &mut self.redo, *new, *old);
+            }
             let _rollback: Option<Vec<(InstanceId, InstanceId)>> = cmd.apply(layout);
             self.undo.push_back(cmd);
             return None;
         }
-        self.undo = undo_stack;
-        self.redo = redo_stack;
         Self::push_capped(&mut self.redo, cmd);
         Some(remaps)
     }
@@ -95,25 +97,27 @@ impl LayoutHistory {
             self.redo.push_back(cmd);
             return None;
         };
-        let mut undo_stack = self.undo.clone();
-        let mut redo_stack = self.redo.clone();
+        let mut applied = 0usize;
         let mut ok = true;
         for (old, new) in &remaps {
-            if !Self::remap_stacks(&mut undo_stack, &mut redo_stack, *old, *new) {
+            if !Self::remap_stacks(&mut self.undo, &mut self.redo, *old, *new) {
                 ok = false;
                 break;
             }
+            applied += 1;
         }
         if !ok {
-            // Roll back the layout mutation so the command stays consistent
-            // with the stacks; if the rollback itself fails the layout is
+            // Roll back the stack remaps already applied (reverse order) so
+            // the stacks stay consistent with the layout; then roll back the
+            // layout mutation. If the rollback itself fails the layout is
             // left inconsistent, which is surfaced via the `None` return.
+            for (old, new) in remaps[..applied].iter().rev() {
+                let _ignored = Self::remap_stacks(&mut self.undo, &mut self.redo, *new, *old);
+            }
             let _rollback: Option<Vec<(InstanceId, InstanceId)>> = cmd.revert(layout);
             self.redo.push_back(cmd);
             return None;
         }
-        self.undo = undo_stack;
-        self.redo = redo_stack;
         Self::push_capped(&mut self.undo, cmd);
         Some(remaps)
     }

@@ -1,6 +1,7 @@
 use egui_async::Bind;
 
 use super::TemplateApp;
+use crate::canvas::zoom::reset_tooltip_cache;
 use crate::frame_cache::FrameCache;
 use crate::history::layout_history::LayoutHistory;
 
@@ -34,6 +35,7 @@ pub(super) async fn import_file() -> Result<Option<String>, String> {
 
 impl TemplateApp {
     fn reset_shared_state(&mut self) {
+        reset_tooltip_cache();
         self.history = LayoutHistory::default();
         self.drag = None;
         self.frame_cache = FrameCache::default();

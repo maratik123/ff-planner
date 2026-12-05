@@ -1,5 +1,5 @@
 use rstar::{AABB, RTree, RTreeObject};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use slotmap::SlotMap;
 
@@ -36,30 +36,47 @@ fn slices_for(id: InstanceId, building: &PlacedBuilding) -> Vec<IndexedSlice> {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SpatialIndex {
     tree: RTree<IndexedSlice>,
+    side: HashMap<InstanceId, Vec<AABB<[i32; 2]>>>,
 }
 
 impl SpatialIndex {
     pub(crate) fn from_buildings<'a>(
         buildings: impl Iterator<Item = (InstanceId, &'a PlacedBuilding)>,
     ) -> Self {
-        let slices: Vec<IndexedSlice> = buildings
-            .into_iter()
-            .flat_map(|(id, b)| slices_for(id, b))
-            .collect();
+        let mut slices: Vec<IndexedSlice> = Vec::new();
+        let mut side: HashMap<InstanceId, Vec<AABB<[i32; 2]>>> = HashMap::new();
+        for (id, b) in buildings {
+            for slice in slices_for(id, b) {
+                side.entry(id).or_default().push(slice.envelope);
+                slices.push(slice);
+            }
+        }
         Self {
             tree: RTree::bulk_load(slices),
+            side,
         }
     }
 
     pub(crate) fn insert(&mut self, id: InstanceId, building: &PlacedBuilding) {
-        for slice in slices_for(id, building) {
-            self.tree.insert(slice);
+        let slices = slices_for(id, building);
+        for slice in &slices {
+            self.tree.insert(slice.clone());
         }
+        self.side
+            .entry(id)
+            .or_default()
+            .extend(slices.iter().map(|s| s.envelope));
     }
 
-    // Known limitation: O(n) scan of the tree per removal; fine for the
-    // current building counts, revisit if the tree grows large.
     pub(crate) fn remove(&mut self, id: InstanceId) {
+        if let Some(envs) = self.side.remove(&id) {
+            for envelope in envs {
+                self.tree.remove(&IndexedSlice { id, envelope });
+            }
+            return;
+        }
+        // Slices inserted directly into the tree (tests) are not tracked by
+        // the side index; fall back to a scan.
         let slices: Vec<(InstanceId, AABB<[i32; 2]>)> = self
             .tree
             .iter()
@@ -344,6 +361,44 @@ mod tests {
             ),
             BTreeMap::new()
         );
+    }
+
+    #[test]
+    fn remove_uses_side_index_and_clears_tree() {
+        let (map, id) = make_id();
+        let mut idx = SpatialIndex::default();
+        let building = academy(
+            TilePos {
+                x: i32::MAX - 1,
+                y: i32::MAX - 1,
+            },
+            Rotation::Zero,
+        );
+        idx.insert(id, &building);
+        assert!(idx.find_at_point(i32::MAX, i32::MAX).contains(&id));
+        idx.remove(id);
+        assert_eq!(idx.find_at_point(i32::MAX, i32::MAX), HashSet::new());
+        assert_eq!(idx.find_at_point(i32::MIN, i32::MIN), HashSet::new());
+        assert!(!idx.side.contains_key(&id));
+        let collisions = idx.get_collisions(
+            &map,
+            TilePos {
+                x: i32::MAX - 1,
+                y: i32::MAX - 1,
+            },
+            rect(3, 3),
+        );
+        assert_eq!(collisions, BTreeMap::new());
+    }
+
+    #[test]
+    fn remove_falls_back_for_direct_tree_inserts() {
+        let (_map, id) = make_id();
+        let mut idx = SpatialIndex::default();
+        let envelope = AABB::from_corners([0, 0], [1, 1]);
+        idx.tree.insert(IndexedSlice { id, envelope });
+        idx.remove(id);
+        assert_eq!(idx.find_at_point(0, 0), HashSet::new());
     }
 
     #[test]

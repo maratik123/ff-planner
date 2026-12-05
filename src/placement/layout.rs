@@ -121,10 +121,14 @@ impl Layout {
     /// if the id is stale, unknown, or the new placement collides with another
     /// building (or is otherwise invalid).
     pub(crate) fn update_pos(&mut self, id: InstanceId, pos: TilePos, rotation: Rotation) -> bool {
-        let Some(b) = self.buildings.get(id) else {
+        let Some(identifier) = self
+            .buildings
+            .get(id)
+            .map(|b| b.building_identifier.clone())
+        else {
             return false;
         };
-        if !self.can_place_ignoring(&b.building_identifier, pos, rotation, Some(id)) {
+        if !self.can_place_ignoring(&identifier, pos, rotation, Some(id)) {
             return false;
         }
         let Some(b) = self.buildings.get_mut(id) else {
