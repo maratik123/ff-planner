@@ -5,6 +5,8 @@ const filesToCache = [
     './index.html',
     './ff_planner.js',
     './ff_planner_bg.wasm',
+    './style.css',
+    './register-sw.js',
 ];
 
 /* Start the service worker and cache all of the app's content */
