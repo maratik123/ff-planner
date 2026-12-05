@@ -6,13 +6,13 @@ use egui::Vec2;
 use egui_async::Bind;
 
 use crate::app::TemplateApp;
-use crate::buildings::types::Category;
 use crate::frame_cache::FrameCache;
 use crate::history::layout_history::LayoutHistory;
 use crate::panels::palette::filter::PaletteSort;
 use crate::placement::layout::Layout;
 use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos};
 use crate::selection::Selection;
+use ff_planner_dump::Category;
 
 /// Current schema version of the persisted app state.
 pub(crate) const CURRENT_SCHEMA_VERSION: u32 = 3;

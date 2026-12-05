@@ -1,50 +1,14 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use itertools::Itertools as _;
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 
-use serde::Deserialize;
+use ff_planner_dump::RawBuilding;
 
-use super::types::{
-    BuildGroup, Building, BuildsiteClearingMode, Category, PlaceableGridType, Prerequisite, Rect,
-};
+use super::types::{Building, Prerequisite, Rect};
 
 const RAW: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/building_dump.bin"));
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RawBuilding {
-    identifier: String,
-    enforce_max_allowed: bool,
-    max_allowed: u32,
-    weight_to_catch_fire: u32,
-    placeable_grid_type: PlaceableGridType,
-    default_builders: u32,
-    max_builders: u32,
-    work_required_to_construct: u32,
-    gold_required_to_relocate: u32,
-    work_required_to_deconstruct: u32,
-    clear_details_border_width: f32,
-    buildsite_clearing_mode: BuildsiteClearingMode,
-    build_group: BuildGroup,
-    subject_to_reserves: bool,
-    item_lifetime_modifier: f32,
-    default_workers: u32,
-    max_workers: u32,
-    category: Category,
-    highlight_similar_buildings_on_select: bool,
-    materials_list_dirty: bool,
-    grid_w: f32,
-    grid_h: f32,
-    #[serde(default)]
-    prerequisites: BTreeSet<String>,
-    materials: BTreeMap<String, u32>,
-    #[serde(default)]
-    materials_after_construction: BTreeMap<String, u32>,
-    #[serde(default)]
-    lower_tier_identifiers: BTreeSet<String>,
-}
 
 impl Building {
     fn from_raw(raw: RawBuilding) -> Option<Self> {
@@ -81,14 +45,8 @@ impl Building {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct BuildingDump {
-    buildings: Vec<RawBuilding>,
-}
-
 fn parse_dump(raw: &[u8]) -> Option<BTreeMap<String, Building>> {
-    let dump: BuildingDump = postcard::from_bytes(raw).ok()?;
+    let dump = ff_planner_dump::decode(raw)?;
     Some(
         dump.buildings
             .into_iter()
@@ -151,11 +109,14 @@ const JSON: &str = include_str!(concat!(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::buildings::types::{BuildGroup, BuildsiteClearingMode, Category, Rect};
+    use crate::buildings::types::Rect;
+    use ff_planner_dump::BuildingDump;
+    use ff_planner_dump::{BuildGroup, BuildsiteClearingMode, Category};
+    use std::collections::BTreeSet;
     use std::num::NonZeroU32;
 
     fn raw_dump() -> BuildingDump {
-        postcard::from_bytes(RAW).expect("embedded building dump must parse")
+        ff_planner_dump::decode(RAW).expect("embedded building dump must parse")
     }
 
     #[test]

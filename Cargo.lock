@@ -1237,6 +1237,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ff-planner-dump"
+version = "0.1.0"
+dependencies = [
+ "postcard",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ff_planner"
 version = "0.1.0"
 dependencies = [
@@ -1245,12 +1254,12 @@ dependencies = [
  "egui",
  "egui-async",
  "env_logger",
+ "ff-planner-dump",
  "futures",
  "itertools",
  "js-sys",
  "log",
  "miniz_oxide 0.9.1",
- "postcard",
  "rfd",
  "ron",
  "rstar",

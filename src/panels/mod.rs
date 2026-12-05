@@ -2,8 +2,8 @@ mod dialogs;
 mod inspector;
 pub(crate) mod palette;
 
-use crate::buildings::types::Category;
 use egui::Color32;
+use ff_planner_dump::Category;
 
 pub(crate) fn category_color(category: Category) -> Color32 {
     match category {

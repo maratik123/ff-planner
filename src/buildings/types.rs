@@ -3,7 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use itertools::Itertools as _;
 use std::num::NonZeroU32;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+
+use ff_planner_dump::{BuildGroup, BuildsiteClearingMode, Category, PlaceableGridType};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Rect {
@@ -53,52 +55,6 @@ impl<'de> Deserialize<'de> for Rect {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub(crate) enum Category {
-    AmenitiesAndServices,
-    Decorations,
-    Defenses,
-    FoodProduction,
-    None,
-    ResourceProduction,
-    Shelter,
-    Storage,
-    WallsAndRoads,
-}
-
-impl Category {
-    /// Declaration order; used for group rendering order.
-    pub(crate) const ALL: [Self; 9] = [
-        Self::AmenitiesAndServices,
-        Self::Decorations,
-        Self::Defenses,
-        Self::FoodProduction,
-        Self::None,
-        Self::ResourceProduction,
-        Self::Shelter,
-        Self::Storage,
-        Self::WallsAndRoads,
-    ];
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub(crate) enum BuildGroup {
-    Building,
-    Wall,
-    Gate,
-    Bridge,
-    Road,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub(crate) enum BuildsiteClearingMode {
-    ClearBeforeBuild,
-    NoClear,
-}
-
 /// One prerequisite entry: one or more alternative identifiers (OR).
 /// A single-element set is the Single case.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Ord, PartialOrd)]
@@ -129,36 +85,6 @@ impl std::fmt::Display for Prerequisite {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.alternatives.iter().join(" or "))
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
-pub(crate) enum PlaceableGridType {
-    #[serde(rename = "StrategicPlanning")]
-    StrategicPlanning,
-    #[serde(rename = "Honey")]
-    Honey,
-    #[serde(rename = "None")]
-    None,
-    #[serde(rename = "Fodder")]
-    Fodder,
-    #[serde(rename = "Minerals")]
-    Minerals,
-    #[serde(rename = "Fertility")]
-    Fertility,
-    #[serde(rename = "InfiniteMinerals")]
-    InfiniteMinerals,
-    #[serde(rename = "Fish")]
-    Fish,
-    #[serde(rename = "Foraging")]
-    Foraging,
-    #[serde(rename = "GoatFodder")]
-    GoatFodder,
-    #[serde(rename = "Hunting")]
-    Hunting,
-    #[serde(rename = "Water")]
-    Water,
-    #[serde(rename = "WorkCamp")]
-    WorkCamp,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -192,6 +118,7 @@ pub(crate) struct Building {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ff_planner_dump::Category;
 
     #[test]
     fn from_alternated_filters_empty_alternatives() {

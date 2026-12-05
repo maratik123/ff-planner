@@ -1,8 +1,9 @@
 pub(crate) mod filter;
 
 use crate::app::TemplateApp;
-use crate::buildings::types::{Building, Category};
+use crate::buildings::types::Building;
 use crate::selection::Selection;
+use ff_planner_dump::Category;
 use filter::{PaletteFilter, PaletteGroups, PaletteSort};
 
 impl TemplateApp {
@@ -160,8 +161,8 @@ fn palette_row(
 mod tests {
     use super::cached_groups;
     use crate::buildings::parse::BUILDING_DEFS;
-    use crate::buildings::types::Category;
     use crate::panels::palette::filter::{PaletteGroups, PaletteSort};
+    use ff_planner_dump::Category;
 
     #[test]
     fn palette_entries_are_non_empty() {

@@ -1,5 +1,6 @@
 use crate::buildings::parse::BUILDING_DEFS;
-use crate::buildings::types::{Building, Category};
+use crate::buildings::types::Building;
+use ff_planner_dump::Category;
 use std::collections::BTreeMap;
 
 pub(crate) type PaletteGroups = BTreeMap<Category, Vec<(&'static str, &'static Building)>>;

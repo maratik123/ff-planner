@@ -34,7 +34,7 @@ struct Collected<'a> {
     total_gold_relocate: u32,
     total_builders: u32,
     total_workers: u32,
-    by_category: BTreeMap<crate::buildings::types::Category, u32>,
+    by_category: BTreeMap<ff_planner_dump::Category, u32>,
     materials: BTreeMap<String, u32>,
     materials_after_construction: BTreeMap<String, u32>,
     max_counts: HashMap<&'a str, Vec<InstanceId>>,
@@ -377,9 +377,7 @@ mod tests {
     }
 
     fn fake_building(grid: crate::buildings::types::Rect, work: u32) -> Building {
-        use crate::buildings::types::{
-            BuildGroup, BuildsiteClearingMode, Category, PlaceableGridType,
-        };
+        use ff_planner_dump::{BuildGroup, BuildsiteClearingMode, Category, PlaceableGridType};
         Building {
             enforce_max_allowed: false,
             max_allowed: 0,

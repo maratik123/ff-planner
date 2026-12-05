@@ -3,10 +3,11 @@ use std::collections::{BTreeMap, HashSet};
 
 use crate::app::TemplateApp;
 use crate::buildings::parse::BUILDING_DEFS;
-use crate::buildings::types::{Building, Category};
+use crate::buildings::types::Building;
 use crate::panels::category_color;
 use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos};
 use crate::selection::Selection;
+use ff_planner_dump::Category;
 
 use super::geometry;
 use super::geometry::{building_rect, cell_size, origin};

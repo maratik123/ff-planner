@@ -52,9 +52,8 @@ pub(crate) fn dependents(identifier: &str) -> &BTreeSet<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::buildings::types::{
-        BuildGroup, BuildsiteClearingMode, Category, PlaceableGridType, Rect,
-    };
+    use crate::buildings::types::Rect;
+    use ff_planner_dump::{BuildGroup, BuildsiteClearingMode, Category, PlaceableGridType};
 
     fn fake_building(lower_tier_identifiers: BTreeSet<String>) -> Building {
         Building {

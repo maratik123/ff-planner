@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Rust + egui/eframe desktop and WASM app ("ff-planner", a settlement/layout planner). Not a workspace: single crate `ff_planner` in `src/` (`main.rs` native/WASM entry, `lib.rs` -> `app.rs` `TemplateApp`).
+Rust + egui/eframe desktop and WASM app ("ff-planner", a settlement/layout planner). Workspace: root crate `ff_planner` in `src/` (`main.rs` native/WASM entry, `lib.rs` -> `app.rs` `TemplateApp`) plus `crates/ff-planner-dump` (building dump parsing: serde schema, JSON→postcard encode, postcard decode; enums `Category`, `BuildGroup`, `BuildsiteClearingMode`, `PlaceableGridType` live there). Call-sites import those types directly from `ff-planner-dump`; no re-exports.
 
 ## Commands
 - Dev: `cargo run --release` (native); web: `trunk serve` (URL `http://127.0.0.1:9090/index.html#dev`; `#dev` disables service-worker caching).

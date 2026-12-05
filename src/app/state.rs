@@ -2,8 +2,8 @@ use std::collections::HashSet;
 
 use egui::Vec2;
 
-use crate::buildings::types::Category;
 use crate::panels::palette::filter::{PaletteFilter, PaletteGroups, PaletteSort};
+use ff_planner_dump::Category;
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PaletteState {
