@@ -169,6 +169,70 @@ mod tests {
 }
 
 #[cfg(test)]
+mod staleness_tests {
+    use super::*;
+    use crate::placement::types::{Rotation, TilePos};
+
+    #[test]
+    fn stats_are_stale_until_ensure_is_called() {
+        let mut layout = Layout::default();
+        layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let mut cache = FrameCache::default();
+        cache.ensure(&layout);
+        assert_eq!(cache.stats().total, 1);
+        layout
+            .add("Academy", TilePos { x: 10, y: 10 }, Rotation::Zero)
+            .expect("add valid");
+        // Stale until ensure: still reports the pre-mutation snapshot.
+        assert_eq!(cache.stats().total, 1);
+        cache.ensure(&layout);
+        assert_eq!(cache.stats().total, 2);
+    }
+
+    #[test]
+    fn issues_refresh_after_mutation_and_ensure() {
+        let mut layout = Layout::default();
+        layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let mut cache = FrameCache::default();
+        cache.ensure(&layout);
+        let before = cache.issues().clone();
+        layout.insert_unchecked(crate::placement::types::PlacedBuilding {
+            building_identifier: "Academy".to_owned(),
+            pos: TilePos { x: 0, y: 0 },
+            rotation: Rotation::Zero,
+        });
+        cache.ensure(&layout);
+        assert!(cache.issues().len() > before.len());
+        assert!(!cache.issues().is_empty());
+    }
+
+    #[test]
+    #[should_panic(expected = "FrameCache::stats called before ensure")]
+    fn stats_panics_when_not_ensured() {
+        let cache = FrameCache::default();
+        cache.stats();
+    }
+
+    #[test]
+    fn reset_via_default_clears_cached_state() {
+        let mut layout = Layout::default();
+        layout
+            .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
+            .expect("add valid");
+        let mut cache = FrameCache::default();
+        cache.ensure(&layout);
+        let cache = FrameCache::default();
+        assert!(cache.version.is_none());
+        assert!(cache.issues.is_empty());
+        assert_eq!(cache.stats.total, 0);
+    }
+}
+
+#[cfg(test)]
 mod invalidation_tests {
     use super::*;
     use crate::placement::types::{Rotation, TilePos};

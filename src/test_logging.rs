@@ -29,9 +29,17 @@ impl log::Log for CaptureLogger {
     fn flush(&self) {}
 }
 
-/// Holds the capture lock for the whole test; drop it at the end.
+/// Holds the capture lock and the previous max level for the whole test;
+/// drop it at the end.
 pub(crate) struct CaptureGuard {
     _lock: MutexGuard<'static, ()>,
+    prev_level: log::LevelFilter,
+}
+
+impl Drop for CaptureGuard {
+    fn drop(&mut self) {
+        log::set_max_level(self.prev_level);
+    }
 }
 
 /// Clears the captured message buffer.
@@ -52,8 +60,12 @@ pub(crate) fn capture() -> CaptureGuard {
     let lock = CAPTURE_LOCK.lock().expect("capture lock");
     // Ignore the error if another test already installed the logger.
     let _ignored: Result<(), _> = log::set_logger(&CAPTURE_LOGGER);
+    let prev_level = log::max_level();
     log::set_max_level(log::LevelFilter::Warn);
-    CaptureGuard { _lock: lock }
+    CaptureGuard {
+        _lock: lock,
+        prev_level,
+    }
 }
 
 #[cfg(test)]
@@ -80,6 +92,19 @@ mod tests {
         assert!(!messages(&guard).is_empty());
         reset(&guard);
         assert!(messages(&guard).is_empty());
+    }
+
+    #[test]
+    fn capture_restores_previous_max_level() {
+        let lock = CAPTURE_LOCK.lock().expect("capture lock");
+        log::set_max_level(log::LevelFilter::Error);
+        let guard = CaptureGuard {
+            _lock: lock,
+            prev_level: log::LevelFilter::Error,
+        };
+        log::set_max_level(log::LevelFilter::Warn);
+        drop(guard);
+        assert_eq!(log::max_level(), log::LevelFilter::Error);
     }
 
     #[test]
