@@ -54,18 +54,22 @@ pub(crate) fn to_i32_torus_aabbs(pos: TilePos, dims: Rect) -> TinyVec<[AABBWrapp
 // candidate's occupied cells, so caching them would cost extra memory for
 // little gain.
 pub(crate) fn torus_cells(pos: TilePos, dims: Rect) -> BTreeSet<TilePos> {
+    let mut cells = BTreeSet::new();
+    torus_cells_into(pos, dims, &mut cells);
+    cells
+}
+
+pub(crate) fn torus_cells_into(pos: TilePos, dims: Rect, out: &mut BTreeSet<TilePos>) {
     let height = clamp_non_zero_u32_to_i32(dims.height);
     let width = clamp_non_zero_u32_to_i32(dims.width);
-    let mut cells = BTreeSet::new();
     for dy in 0..height {
         for dx in 0..width {
-            cells.insert(TilePos {
+            out.insert(TilePos {
                 x: pos.x.wrapping_add(dx),
                 y: pos.y.wrapping_add(dy),
             });
         }
     }
-    cells
 }
 
 #[cfg(test)]

@@ -1,5 +1,7 @@
 use egui::{Pos2, Vec2};
 
+use std::collections::HashSet;
+
 use crate::buildings::types::Rect;
 use crate::clamp::clamp_u32_to_i32;
 use crate::placement::layout::Layout;
@@ -98,7 +100,8 @@ pub(crate) fn hit_building(
     pos: Pos2,
 ) -> Option<InstanceId> {
     let grid = screen_to_grid(rect, pan, zoom, pos);
-    let ids = layout.find_at_point(grid.x, grid.y);
+    let mut ids = HashSet::new();
+    layout.find_at_point(grid.x, grid.y, &mut ids);
     if ids.is_empty() {
         return None;
     }

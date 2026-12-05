@@ -7,7 +7,7 @@ use tinyvec::TinyVec;
 
 use slotmap::SlotMap;
 
-use super::torus::{AABBWrapper, to_i32_torus_aabbs, torus_cells};
+use super::torus::{AABBWrapper, to_i32_torus_aabbs, torus_cells, torus_cells_into};
 use crate::buildings::parse::{BUILDING_DEFS, building_def};
 use crate::buildings::types::Rect;
 use crate::placement::types::{InstanceId, PlacedBuilding, TilePos};
@@ -51,6 +51,15 @@ fn slices_for(id: InstanceId, building: &PlacedBuilding) -> TinyVec<[IndexedSlic
         .collect()
 }
 
+fn slices_and_envelopes(
+    id: InstanceId,
+    building: &PlacedBuilding,
+) -> (TinyVec<[IndexedSlice; 1]>, Vec<AABB<[i32; 2]>>) {
+    let slices = slices_for(id, building);
+    let envelopes = slices.iter().map(|s| s.envelope).collect();
+    (slices, envelopes)
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SpatialIndex {
     tree: RTree<IndexedSlice>,
@@ -64,10 +73,9 @@ impl SpatialIndex {
         let mut slices: TinyVec<[IndexedSlice; 1]> = TinyVec::new();
         let mut side: HashMap<InstanceId, Vec<AABB<[i32; 2]>>> = HashMap::new();
         for (id, b) in buildings {
-            for slice in slices_for(id, b) {
-                side.entry(id).or_default().push(slice.envelope);
-                slices.push(slice);
-            }
+            let (slices_for_id, envelopes) = slices_and_envelopes(id, b);
+            side.entry(id).or_default().extend(envelopes);
+            slices.extend(slices_for_id);
         }
         Self {
             tree: RTree::bulk_load(slices.into_iter().collect()),
@@ -76,11 +84,8 @@ impl SpatialIndex {
     }
 
     pub(crate) fn insert(&mut self, id: InstanceId, building: &PlacedBuilding) {
-        let slices = slices_for(id, building);
-        self.side
-            .entry(id)
-            .or_default()
-            .extend(slices.iter().map(|s| s.envelope));
+        let (slices, envelopes) = slices_and_envelopes(id, building);
+        self.side.entry(id).or_default().extend(envelopes);
         for slice in slices {
             self.tree.insert(slice);
         }
@@ -124,11 +129,17 @@ impl SpatialIndex {
             .map(|slice| slice.id)
             .collect();
         let building_defs = &*BUILDING_DEFS;
+        let mut occupied = BTreeSet::new();
         ids.into_iter()
             .filter_map(|id| {
                 let building = buildings.get(id)?;
                 let def = building_defs.get(&building.building_identifier)?;
-                let occupied = torus_cells(building.pos, building.rotation.dimensions(def.grid));
+                occupied.clear();
+                torus_cells_into(
+                    building.pos,
+                    building.rotation.dimensions(def.grid),
+                    &mut occupied,
+                );
                 let overlap: BTreeSet<TilePos> =
                     candidate_cells.intersection(&occupied).copied().collect();
                 if overlap.is_empty() {
@@ -167,12 +178,12 @@ impl SpatialIndex {
         });
     }
 
-    pub(crate) fn find_at_point(&self, x: i32, y: i32) -> HashSet<InstanceId> {
+    pub(crate) fn find_at_point(&self, x: i32, y: i32, out: &mut HashSet<InstanceId>) {
         let aabb = AABB::from_corners([x, y], [x, y]);
-        self.tree
-            .locate_in_envelope_intersecting(aabb)
-            .map(|slice| slice.id)
-            .collect()
+        out.clear();
+        for slice in self.tree.locate_in_envelope_intersecting(aabb) {
+            out.insert(slice.id);
+        }
     }
 }
 
@@ -263,10 +274,15 @@ mod tests {
         let mut idx = SpatialIndex::default();
         let building = academy(TilePos { x: 0, y: 0 }, Rotation::Zero);
         idx.insert(id, &building);
-        assert!(idx.find_at_point(0, 0).contains(&id));
-        assert!(idx.find_at_point(4, 3).contains(&id));
-        assert!(!idx.find_at_point(5, 0).contains(&id));
-        assert!(!idx.find_at_point(0, 4).contains(&id));
+        let mut ids = HashSet::new();
+        idx.find_at_point(0, 0, &mut ids);
+        assert!(ids.contains(&id));
+        idx.find_at_point(4, 3, &mut ids);
+        assert!(ids.contains(&id));
+        idx.find_at_point(5, 0, &mut ids);
+        assert!(!ids.contains(&id));
+        idx.find_at_point(0, 4, &mut ids);
+        assert!(!ids.contains(&id));
     }
 
     #[test]
@@ -367,10 +383,14 @@ mod tests {
         );
         idx.insert(id, &building);
         map.get_mut(id).expect("id").clone_from(&building);
-        assert!(idx.find_at_point(i32::MAX, i32::MAX).contains(&id));
+        let mut ids = HashSet::new();
+        idx.find_at_point(i32::MAX, i32::MAX, &mut ids);
+        assert!(ids.contains(&id));
         idx.remove(id);
-        assert_eq!(idx.find_at_point(i32::MAX, i32::MAX), HashSet::new());
-        assert_eq!(idx.find_at_point(i32::MIN, i32::MIN), HashSet::new());
+        idx.find_at_point(i32::MAX, i32::MAX, &mut ids);
+        assert!(ids.is_empty());
+        idx.find_at_point(i32::MIN, i32::MIN, &mut ids);
+        assert!(ids.is_empty());
         assert_eq!(
             idx.get_collisions(
                 &map,
@@ -396,10 +416,14 @@ mod tests {
             Rotation::Zero,
         );
         idx.insert(id, &building);
-        assert!(idx.find_at_point(i32::MAX, i32::MAX).contains(&id));
+        let mut ids = HashSet::new();
+        idx.find_at_point(i32::MAX, i32::MAX, &mut ids);
+        assert!(ids.contains(&id));
         idx.remove(id);
-        assert_eq!(idx.find_at_point(i32::MAX, i32::MAX), HashSet::new());
-        assert_eq!(idx.find_at_point(i32::MIN, i32::MIN), HashSet::new());
+        idx.find_at_point(i32::MAX, i32::MAX, &mut ids);
+        assert!(ids.is_empty());
+        idx.find_at_point(i32::MIN, i32::MIN, &mut ids);
+        assert!(ids.is_empty());
         assert!(!idx.side.contains_key(&id));
         let collisions = idx.get_collisions(
             &map,
@@ -419,7 +443,9 @@ mod tests {
         let envelope = AABB::from_corners([0, 0], [1, 1]);
         idx.tree.insert(IndexedSlice { id, envelope });
         idx.remove(id);
-        assert_eq!(idx.find_at_point(0, 0), HashSet::new());
+        let mut ids = HashSet::new();
+        idx.find_at_point(0, 0, &mut ids);
+        assert!(ids.is_empty());
     }
 
     #[test]
@@ -431,8 +457,11 @@ mod tests {
         let new = academy(TilePos { x: 100, y: 100 }, Rotation::Zero);
         idx.update(id, &new);
         map.get_mut(id).expect("id").clone_from(&new);
-        assert!(!idx.find_at_point(0, 0).contains(&id));
-        assert!(idx.find_at_point(100, 100).contains(&id));
+        let mut ids = HashSet::new();
+        idx.find_at_point(0, 0, &mut ids);
+        assert!(!ids.contains(&id));
+        idx.find_at_point(100, 100, &mut ids);
+        assert!(ids.contains(&id));
         assert_eq!(
             idx.get_collisions(&map, TilePos { x: 0, y: 0 }, rect(2, 2)),
             BTreeMap::new()

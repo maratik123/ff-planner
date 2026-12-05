@@ -185,8 +185,8 @@ impl Layout {
         self.spatial.get_collisions(&self.buildings, pos, dims)
     }
 
-    pub(crate) fn find_at_point(&self, x: i32, y: i32) -> HashSet<InstanceId> {
-        self.spatial.find_at_point(x, y)
+    pub(crate) fn find_at_point(&self, x: i32, y: i32, out: &mut HashSet<InstanceId>) {
+        self.spatial.find_at_point(x, y, out);
     }
 
     pub(crate) fn collect_candidates(
@@ -413,9 +413,13 @@ mod tests {
         let id = layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
-        assert!(layout.find_at_point(0, 0).contains(&id));
-        assert!(layout.find_at_point(4, 3).contains(&id));
-        assert!(!layout.find_at_point(5, 0).contains(&id));
+        let mut ids = HashSet::new();
+        layout.find_at_point(0, 0, &mut ids);
+        assert!(ids.contains(&id));
+        layout.find_at_point(4, 3, &mut ids);
+        assert!(ids.contains(&id));
+        layout.find_at_point(5, 0, &mut ids);
+        assert!(!ids.contains(&id));
     }
 
     #[test]
@@ -425,7 +429,9 @@ mod tests {
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
         assert!(layout.remove(id));
-        assert_eq!(layout.find_at_point(0, 0), HashSet::new());
+        let mut ids = HashSet::new();
+        layout.find_at_point(0, 0, &mut ids);
+        assert!(ids.is_empty());
     }
 
     #[test]
@@ -454,8 +460,11 @@ mod tests {
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
         assert!(layout.update_pos(id, TilePos { x: 50, y: 50 }, Rotation::Zero));
-        assert!(!layout.find_at_point(0, 0).contains(&id));
-        assert!(layout.find_at_point(50, 50).contains(&id));
+        let mut ids = HashSet::new();
+        layout.find_at_point(0, 0, &mut ids);
+        assert!(!ids.contains(&id));
+        layout.find_at_point(50, 50, &mut ids);
+        assert!(ids.contains(&id));
     }
 
     #[test]
@@ -466,7 +475,9 @@ mod tests {
             pos: TilePos { x: 0, y: 0 },
             rotation: Rotation::Zero,
         });
-        assert!(layout.find_at_point(0, 0).contains(&id));
+        let mut ids = HashSet::new();
+        layout.find_at_point(0, 0, &mut ids);
+        assert!(ids.contains(&id));
     }
 
     #[test]
@@ -505,7 +516,9 @@ mod tests {
             .expect("add");
         let json = serde_json::to_string(&layout).expect("serialize");
         let back: Layout = serde_json::from_str(&json).expect("deserialize");
-        assert_eq!(back.find_at_point(0, 0).len(), 1);
+        let mut ids = HashSet::new();
+        back.find_at_point(0, 0, &mut ids);
+        assert_eq!(ids.len(), 1);
         assert_ne!(
             back.get_collisions(
                 TilePos { x: 4, y: 0 },
