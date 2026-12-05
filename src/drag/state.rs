@@ -78,8 +78,13 @@ pub(crate) fn pending_move(layout: &Layout, drag: &mut DragState) -> Option<Comm
     if valid_ids.is_empty() {
         return None;
     }
-    let session = DragSession::new(layout, &valid_ids)?;
-    drag.session = Some(session);
+    // Reuse the cached session when it already covers exactly these ids;
+    // rebuild only when stale or missing.
+    let reuse = drag.session.as_ref().is_some_and(|s| s.matches(&valid_ids));
+    if !reuse {
+        let session = DragSession::new(layout, &valid_ids)?;
+        drag.session = Some(session);
+    }
     if !valid_drag(layout, drag) {
         return None;
     }

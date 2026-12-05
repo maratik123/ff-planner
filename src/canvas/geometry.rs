@@ -1,6 +1,7 @@
 use egui::{Pos2, Vec2};
 
 use crate::buildings::types::Rect;
+use crate::clamp::clamp_u32_to_i32;
 use crate::placement::layout::Layout;
 use crate::placement::types::{InstanceId, PlacedBuilding, Rotation, TilePos};
 
@@ -18,7 +19,7 @@ pub(crate) fn next_rotation_steps(steps: Rotation, shift: bool) -> Rotation {
 
 /// Clamp a u32 grid dimension to a sane i32 for centering math.
 pub(crate) fn grid_dim(v: u32) -> i32 {
-    i32::try_from(v).unwrap_or(i32::MAX)
+    clamp_u32_to_i32(v)
 }
 
 /// Truncate a grid coordinate to i32, clamping to the i32 range and mapping NaN to 0.

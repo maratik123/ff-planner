@@ -42,10 +42,18 @@ impl FrameCache {
     }
 
     pub(crate) fn issues(&self) -> &BTreeSet<Issue> {
+        debug_assert!(
+            self.version.is_some(),
+            "FrameCache::issues called before ensure"
+        );
         &self.issues
     }
 
     pub(crate) fn stats(&self) -> &Stats {
+        debug_assert!(
+            self.version.is_some(),
+            "FrameCache::stats called before ensure"
+        );
         &self.stats
     }
 }
@@ -139,6 +147,13 @@ mod tests {
             ])
         );
         assert_eq!(stats.materials_after_construction, BTreeMap::new());
+    }
+
+    #[test]
+    #[should_panic(expected = "FrameCache::issues called before ensure")]
+    fn issues_panics_when_not_ensured() {
+        let cache = FrameCache::default();
+        cache.issues();
     }
 
     #[test]

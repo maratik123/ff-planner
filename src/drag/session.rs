@@ -133,10 +133,13 @@ impl DragSession {
         }
         let world_min_x = (i64::from(self.anchor.0) + min_x) as i32;
         let world_min_y = (i64::from(self.anchor.1) + min_y) as i32;
+        // Clamp to u32::MAX instead of silently wrapping; range is >= 1 for
+        // nonempty entries, so the NonZeroU32 construction is infallible.
+        let width = (max_x - min_x + 1).min(u32::MAX as i64) as u32;
+        let height = (max_y - min_y + 1).min(u32::MAX as i64) as u32;
         let world_dims = Rect {
-            width: NonZeroU32::new(u32::try_from(max_x - min_x + 1).unwrap_or(u32::MAX))
-                .expect("group AABB is at least 1x1 for nonempty entries"),
-            height: NonZeroU32::new(u32::try_from(max_y - min_y + 1).unwrap_or(u32::MAX))
+            width: NonZeroU32::new(width).expect("group AABB is at least 1x1 for nonempty entries"),
+            height: NonZeroU32::new(height)
                 .expect("group AABB is at least 1x1 for nonempty entries"),
         };
         to_i32_torus_aabbs(
@@ -146,6 +149,11 @@ impl DragSession {
             },
             world_dims,
         )
+    }
+
+    /// Whether the session covers exactly the given ids (same set).
+    pub(crate) fn matches(&self, ids: &BTreeSet<InstanceId>) -> bool {
+        self.entries.len() == ids.len() && self.entries.keys().all(|id| ids.contains(id))
     }
 
     /// External-only validation: no collision with buildings outside the group.
@@ -276,6 +284,15 @@ mod tests {
         let anchor = compute_anchor(entries.values()).expect("entries nonempty");
         // Lowest instance id (a) is first in BTreeMap iteration order.
         assert_eq!(anchor, (0, 0));
+    }
+
+    #[test]
+    fn matches_checks_exact_id_set() {
+        let (layout, a, b) = make_layout();
+        let session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
+        assert!(session.matches(&BTreeSet::from([a, b])));
+        assert!(!session.matches(&BTreeSet::from([a])));
+        assert!(!session.matches(&BTreeSet::from([b])));
     }
 
     #[test]

@@ -95,7 +95,11 @@ impl TemplateApp {
             if let Some(window) = web_sys::window() {
                 if let Ok(href) = window.location().href() {
                     // Strip any existing hash and append ours.
-                    let base = href.split('#').next().unwrap_or(&href).to_owned();
+                    let base = href
+                        .split('#')
+                        .next()
+                        .expect("split always yields at least one element")
+                        .to_owned();
                     return Ok(format!("{base}#{hash}"));
                 }
             }

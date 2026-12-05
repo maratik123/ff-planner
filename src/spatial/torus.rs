@@ -5,6 +5,7 @@ use std::num::NonZeroU32;
 use tinyvec::{TinyVec, tiny_vec};
 
 use crate::buildings::types::Rect;
+use crate::clamp::clamp_non_zero_u32_to_i32;
 use crate::placement::types::TilePos;
 
 #[derive(Clone, Debug, Copy, PartialEq, Eq, Ord, PartialOrd, Hash)]
@@ -28,15 +29,10 @@ impl From<AABBWrapper> for AABB<[i32; 2]> {
     }
 }
 
-/// Clamp a u32 length to the i32 range so torus math never wraps.
-fn clamp_signed(v: u32) -> i32 {
-    v.min(i32::MAX as u32).cast_signed()
-}
-
 /// Compute the torus segments for one axis (max 2 segments).
 fn torus_range(start: i32, len: NonZeroU32) -> TinyVec<[(i32, i32); 1]> {
-    let len = len.get().min(i32::MAX as u32);
-    let end = start.wrapping_add(clamp_signed(len - 1));
+    let len = clamp_non_zero_u32_to_i32(len);
+    let end = start.wrapping_add(len - 1);
     if start <= end {
         tiny_vec!([(i32, i32); 1] => (start, end))
     } else {
@@ -58,14 +54,14 @@ pub(crate) fn to_i32_torus_aabbs(pos: TilePos, dims: Rect) -> TinyVec<[AABBWrapp
 // candidate's occupied cells, so caching them would cost extra memory for
 // little gain.
 pub(crate) fn torus_cells(pos: TilePos, dims: Rect) -> BTreeSet<TilePos> {
-    let height = dims.height.get().min(i32::MAX as u32);
-    let width = dims.width.get().min(i32::MAX as u32);
+    let height = clamp_non_zero_u32_to_i32(dims.height);
+    let width = clamp_non_zero_u32_to_i32(dims.width);
     let mut cells = BTreeSet::new();
     for dy in 0..height {
         for dx in 0..width {
             cells.insert(TilePos {
-                x: pos.x.wrapping_add(clamp_signed(dx)),
-                y: pos.y.wrapping_add(clamp_signed(dy)),
+                x: pos.x.wrapping_add(dx),
+                y: pos.y.wrapping_add(dy),
             });
         }
     }
@@ -226,8 +222,14 @@ mod tests {
     }
 
     #[test]
-    fn clamp_signed_clamps_to_i32_max() {
-        assert_eq!(clamp_signed(u32::MAX), i32::MAX);
-        assert_eq!(clamp_signed(i32::MAX as u32), i32::MAX);
+    fn clamp_non_zero_u32_to_i32_clamps_to_i32_max() {
+        assert_eq!(
+            clamp_non_zero_u32_to_i32(NonZeroU32::new(u32::MAX).expect("nonzero")),
+            i32::MAX
+        );
+        assert_eq!(
+            clamp_non_zero_u32_to_i32(NonZeroU32::new(i32::MAX as u32).expect("nonzero")),
+            i32::MAX
+        );
     }
 }
