@@ -1,24 +1,18 @@
-use rstar::Envelope as _;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::buildings::types::Rect;
 use crate::placement::layout::Layout;
-use crate::placement::types::{InstanceId, Rotation, TilePos};
-use crate::spatial::torus::{AABBWrapper, to_i32_torus_aabbs};
-use itertools::Itertools as _;
-use std::num::NonZeroU32;
-use tinyvec::TinyVec;
+use crate::placement::types::InstanceId;
 
-use super::{SessionEntry, compute_anchor, compute_pivot, rotate_offset, shift_to_pivot};
+use super::{SessionEntry, compute_anchor, compute_pivot, shift_to_pivot};
 
 /// A rigid-body drag/rotation session for a group of buildings.
 ///
 /// The group rotates around the center of its bounding AABB (the pivot).
 /// The session is cached in `DragState` so the preview loop does not allocate.
 pub(crate) struct DragSession {
-    entries: BTreeMap<InstanceId, SessionEntry>,
-    anchor: (i32, i32),
-    pivot: (i64, i64),
+    pub(crate) entries: BTreeMap<InstanceId, SessionEntry>,
+    pub(crate) anchor: (i32, i32),
+    pub(crate) pivot: (i64, i64),
 }
 
 impl DragSession {
@@ -56,222 +50,22 @@ impl DragSession {
         })
     }
 
-    /// Target position and dims for an entry after `steps` quarter-turns and
-    /// `delta` cell translation. Returns world-space i64 pos (not wrapped) and
-    /// the new dims.
-    pub(crate) fn target_i64(
-        &self,
-        entry: &SessionEntry,
-        steps: Rotation,
-        delta: TilePos,
-    ) -> (i64, i64, Rect) {
-        let (new_rx2, new_ry2, new_dims) = rotate_offset(
-            entry.rx2,
-            entry.ry2,
-            entry.orig_dims.width,
-            entry.orig_dims.height,
-            steps,
-        );
-        // Round the pivot (group AABB center) to even doubled coords and
-        // shift every entry by the same delta, so relative positions are
-        // preserved exactly (rigid rotation). Per-building rounding would
-        // drift the group apart when the pivot is half-cell-aligned.
-        let shift_x = self.pivot.0.rem_euclid(2);
-        let shift_y = self.pivot.1.rem_euclid(2);
-        let nx = (self.pivot.0 + new_rx2 + shift_x).div_euclid(2) + i64::from(delta.x);
-        let ny = (self.pivot.1 + new_ry2 + shift_y).div_euclid(2) + i64::from(delta.y);
-        (nx, ny, new_dims)
-    }
-
-    /// Target world pos (wrapped) and dims for an entry.
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "wrapping cast is the intended torus semantics"
-    )]
-    pub(crate) fn target_pos(
-        &self,
-        entry: &SessionEntry,
-        steps: Rotation,
-        delta: TilePos,
-    ) -> (TilePos, Rect) {
-        let (nx, ny, dims) = self.target_i64(entry, steps, delta);
-        (
-            TilePos {
-                x: nx as i32,
-                y: ny as i32,
-            },
-            dims,
-        )
-    }
-
-    /// Target (unwrapped i64 pos + dims) for each entry after `steps` quarter-turns
-    /// and `delta` cell translation, in `entries` order.
-    fn compute_targets(
-        &self,
-        steps: Rotation,
-        delta: TilePos,
-    ) -> Vec<(InstanceId, i64, i64, Rect)> {
-        self.entries
-            .iter()
-            .map(|(&id, entry)| {
-                let (nx, ny, dims) = self.target_i64(entry, steps, delta);
-                (id, nx, ny, dims)
-            })
-            .collect()
-    }
-
-    /// Compute the union group AABB (world, torus-aware) from cached targets.
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "wrapping cast is the intended torus semantics"
-    )]
-    fn group_aabb_from_targets(
-        &self,
-        targets: &[(InstanceId, i64, i64, Rect)],
-    ) -> TinyVec<[AABBWrapper; 1]> {
-        if targets.is_empty() {
-            return TinyVec::new();
-        }
-        let mut min_x = i64::MAX;
-        let mut min_y = i64::MAX;
-        let mut max_x = i64::MIN;
-        let mut max_y = i64::MIN;
-        for &(_, nx, ny, dims) in targets {
-            let lx = nx - i64::from(self.anchor.0);
-            let ly = ny - i64::from(self.anchor.1);
-            min_x = min_x.min(lx);
-            min_y = min_y.min(ly);
-            max_x = max_x.max(lx + i64::from(dims.width.get()) - 1);
-            max_y = max_y.max(ly + i64::from(dims.height.get()) - 1);
-        }
-        let world_min_x = (i64::from(self.anchor.0) + min_x) as i32;
-        let world_min_y = (i64::from(self.anchor.1) + min_y) as i32;
-        // Clamp to u32::MAX instead of silently wrapping; range is >= 1 for
-        // nonempty entries, so the NonZeroU32 construction is infallible.
-        let width = (max_x - min_x + 1).min(u32::MAX as i64) as u32;
-        let height = (max_y - min_y + 1).min(u32::MAX as i64) as u32;
-        let world_dims = Rect {
-            width: NonZeroU32::new(width).expect("group AABB is at least 1x1 for nonempty entries"),
-            height: NonZeroU32::new(height)
-                .expect("group AABB is at least 1x1 for nonempty entries"),
-        };
-        to_i32_torus_aabbs(
-            TilePos {
-                x: world_min_x,
-                y: world_min_y,
-            },
-            world_dims,
-        )
-    }
-
-    /// Compute the union group AABB (world, torus-aware).
-    #[cfg(test)]
-    fn group_aabb(&self, steps: Rotation, delta: TilePos) -> TinyVec<[AABBWrapper; 1]> {
-        let targets = self.compute_targets(steps, delta);
-        self.group_aabb_from_targets(&targets)
-    }
-
     /// Whether the session covers exactly the given ids (same set).
     pub(crate) fn matches(&self, ids: &BTreeSet<InstanceId>) -> bool {
         self.entries.len() == ids.len() && self.entries.keys().all(|id| ids.contains(id))
     }
-
-    /// External-only validation: no collision with buildings outside the group.
-    #[cfg(test)]
-    pub(crate) fn can_place_group(&self, layout: &Layout, delta: TilePos, steps: Rotation) -> bool {
-        let targets = self.compute_targets(steps, delta);
-        self.can_place_group_from_targets(layout, &targets)
-    }
-
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "wrapping cast is the intended torus semantics"
-    )]
-    fn can_place_group_from_targets(
-        &self,
-        layout: &Layout,
-        targets: &[(InstanceId, i64, i64, Rect)],
-    ) -> bool {
-        let aabbs = self.group_aabb_from_targets(targets);
-        let mut candidates = Vec::new();
-        layout.collect_candidates(aabbs.into_iter().map_into(), &mut candidates);
-        candidates.retain(|(id, _)| !self.entries.contains_key(id));
-        if candidates.is_empty() {
-            return true;
-        }
-        // Narrow phase: per-element AABB vs each candidate.
-        for &(_, nx, ny, dims) in targets {
-            let pos = TilePos {
-                x: nx as i32,
-                y: ny as i32,
-            };
-            let e_aabbs = to_i32_torus_aabbs(pos, dims);
-            for &cand in &candidates {
-                for &AABBWrapper(aabb) in &e_aabbs {
-                    if aabb.intersects(&cand.1) {
-                        return false;
-                    }
-                }
-            }
-        }
-        true
-    }
-
-    /// Full validation: external collision + internal collision.
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "wrapping cast is the intended torus semantics"
-    )]
-    pub(crate) fn batch_move_preview(
-        &self,
-        layout: &Layout,
-        delta: TilePos,
-        steps: Rotation,
-    ) -> bool {
-        let targets = self.compute_targets(steps, delta);
-        if !self.can_place_group_from_targets(layout, &targets) {
-            return false;
-        }
-        // Internal collision: per-pair AABB intersection.
-        for (i, &(_, nx_i, ny_i, dims_i)) in targets.iter().enumerate() {
-            let pos_i = TilePos {
-                x: nx_i as i32,
-                y: ny_i as i32,
-            };
-            let a = to_i32_torus_aabbs(pos_i, dims_i);
-            for &(_, nx_j, ny_j, dims_j) in targets.iter().skip(i + 1) {
-                let pos_j = TilePos {
-                    x: nx_j as i32,
-                    y: ny_j as i32,
-                };
-                let b = to_i32_torus_aabbs(pos_j, dims_j);
-                for &AABBWrapper(aabb) in &a {
-                    for &AABBWrapper(bb) in &b {
-                        if aabb.intersects(&bb) {
-                            return false;
-                        }
-                    }
-                }
-            }
-        }
-        true
-    }
-
-    /// Target (pos, dims) for a specific instance id.
-    pub(crate) fn target_pos_for(
-        &self,
-        instance_id: InstanceId,
-        steps: Rotation,
-        delta: TilePos,
-    ) -> Option<(TilePos, Rect)> {
-        let entry = self.entries.get(&instance_id)?;
-        Some(self.target_pos(entry, steps, delta))
-    }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::buildings::types::Rect;
     use crate::placement::layout::Layout;
+    use std::num::NonZeroU32;
+
+    use crate::placement::types::{Rotation, TilePos};
+
+    use super::super::{SessionEntry, compute_anchor, compute_pivot, shift_to_pivot};
 
     fn make_layout() -> (Layout, InstanceId, InstanceId) {
         let mut layout = Layout::default();
@@ -771,7 +565,11 @@ mod tests {
 
 #[cfg(test)]
 mod panic_tests {
-    use super::*;
+    use crate::buildings::types::Rect;
+    use crate::placement::types::Rotation;
+    use std::num::NonZeroU32;
+
+    use super::super::rotate_offset;
 
     #[test]
     fn rotate_offset_does_not_panic_for_steps_beyond_four() {

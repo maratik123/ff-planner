@@ -91,5 +91,8 @@ pub(crate) fn shift_to_pivot<'a>(
     }
 }
 
+pub(crate) mod command;
+pub(crate) mod geometry;
 pub(crate) mod session;
 pub(crate) mod state;
+pub(crate) mod validation;

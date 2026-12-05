@@ -2,10 +2,11 @@ use egui::{Pos2, Vec2};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::canvas::geometry::clamp_to_i32;
-use crate::history::command::{Command, move_command};
+use crate::history::command::Command;
 use crate::placement::layout::Layout;
 use crate::placement::types::{InstanceId, Rotation, TilePos};
 
+use super::command::build_move_cmds;
 use super::session::DragSession;
 
 /// One building captured at the start of a drag.
@@ -84,30 +85,6 @@ fn ensure_session(layout: &Layout, drag: &mut DragState, valid_ids: &BTreeSet<In
             true
         }
         None => false,
-    }
-}
-
-/// Build the Move commands for the valid entries. Stale entries are skipped;
-/// no-op moves are dropped.
-fn build_move_cmds(drag: &DragState, valid_ids: &BTreeSet<InstanceId>) -> Option<Command> {
-    let session = drag.session.as_ref()?;
-    let mut cmds = Vec::new();
-    for &instance_id in valid_ids {
-        let Some(e) = drag.entries.get(&instance_id) else {
-            continue;
-        };
-        let Some((to, _)) = session.target_pos_for(instance_id, drag.rotation, drag.delta) else {
-            continue;
-        };
-        let to_rot = e.orig_rotation + drag.rotation;
-        if let Some(cmd) = move_command(instance_id, e.orig_pos, e.orig_rotation, to, to_rot) {
-            cmds.push(cmd);
-        }
-    }
-    if cmds.is_empty() {
-        None
-    } else {
-        Some(Command::Batch(cmds))
     }
 }
 
