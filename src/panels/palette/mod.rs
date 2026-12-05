@@ -99,6 +99,9 @@ impl TemplateApp {
     }
 }
 
+/// Cache keyed by (query, category, sort). Stale entries are kept around
+/// (memory only) but are never returned: a hit requires an exact key match,
+/// so stale entries are rebuilt on the next call.
 fn cached_groups<'a>(
     cache: &'a mut Option<(PaletteFilter, PaletteGroups)>,
     query: &str,

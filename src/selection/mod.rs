@@ -22,6 +22,9 @@ pub(crate) fn toggle_selection(selected: &mut Selection, id: InstanceId) -> bool
 
 /// Extend `selected` with the layout-order range between the first selected id
 /// (the anchor) and `id`, inclusive. Used by Shift+click.
+///
+/// Note: the live-filter at the top re-creates `selected` and drops stale ids
+/// (prune-selection behavior), not a pure "append" — this is intentional.
 pub(crate) fn extend_selection_range(layout: &Layout, selected: &mut Selection, id: InstanceId) {
     let live: Vec<InstanceId> = selected
         .iter()

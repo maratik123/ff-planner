@@ -27,6 +27,7 @@ pub struct TemplateApp {
     pub(crate) history: LayoutHistory,
     pub(crate) drag: Option<DragState>,
     pub(crate) frame_cache: FrameCache,
+    // Transient: excluded from the manual Serialize impl below (like other transient fields).
     pub(crate) tooltip_cache: Option<(
         crate::placement::types::InstanceId,
         crate::placement::types::Rotation,

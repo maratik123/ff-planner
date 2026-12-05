@@ -127,6 +127,9 @@ impl RawApp {
     }
 }
 
+/// Default is an empty plan with `schema_version` 0 (pre-versioning). A save
+/// missing `layout` therefore silently yields an empty plan instead of an
+/// error — accepted behavior, since old saves are expected to load.
 impl Default for RawApp {
     fn default() -> Self {
         Self::empty(0, RawLayout::New(Layout::default()), RawSelection::Null)

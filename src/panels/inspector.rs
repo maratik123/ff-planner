@@ -45,8 +45,9 @@ impl TemplateApp {
     fn selected_panel(&mut self, ui: &mut egui::Ui) {
         if self.selected.len() > 1 {
             self.paint_multi_selection(ui);
-        } else if self.single_selected_building().is_some() {
-            self.paint_single_selection(ui);
+        } else if let Some((id, b)) = self.single_selected_building() {
+            let b = b.clone();
+            self.paint_single_selection(ui, id, b);
         } else {
             Self::paint_empty_selection(ui);
         }
@@ -81,12 +82,12 @@ impl TemplateApp {
         }
     }
 
-    fn paint_single_selection(&mut self, ui: &mut egui::Ui) {
-        let Some((id, b)) = self.single_selected_building() else {
-            Self::paint_empty_selection(ui);
-            return;
-        };
-        let b = b.clone();
+    fn paint_single_selection(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: crate::placement::types::InstanceId,
+        b: crate::placement::types::PlacedBuilding,
+    ) {
         let Some(def) = building_def(&b.building_identifier) else {
             ui.label("No building selected.");
             return;
@@ -130,13 +131,8 @@ impl TemplateApp {
         ui.separator();
         let remove_resp = ui.button("Delete").on_hover_text("Delete this building");
         if remove_resp.clicked() {
-            self.history.exec(
-                Command::Remove {
-                    placed: b.clone(),
-                    id,
-                },
-                &mut self.layout,
-            );
+            self.history
+                .exec(Command::Remove { placed: b, id }, &mut self.layout);
             self.selected.clear();
         }
     }

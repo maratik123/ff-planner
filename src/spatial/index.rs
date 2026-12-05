@@ -18,6 +18,10 @@ pub(crate) struct IndexedSlice {
     pub(crate) envelope: AABB<[i32; 2]>,
 }
 
+// Thread-local scratch buffer reused across spatial queries to avoid per-call
+// allocation. Hidden global state: correct in the single-threaded egui app,
+// but if spatial queries ever run on worker threads the scratch is per-thread
+// (still correct, but not obvious). Not shared across threads.
 thread_local! {
     static CANDIDATE_SCRATCH: RefCell<HashSet<(InstanceId, AABB<[i32; 2]>)>> =
         RefCell::new(HashSet::new());
