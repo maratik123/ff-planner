@@ -8,6 +8,8 @@ use crate::buildings::types::Rect;
 use crate::clamp::clamp_non_zero_u32_to_i32;
 use crate::placement::types::TilePos;
 
+// Exists only because TinyVec<[T; N]> requires T: Default, and rstar's AABB
+// has no Default impl. Transparent newtype; no behavior or semantics.
 #[derive(Clone, Debug, Copy, PartialEq, Eq, Ord, PartialOrd, Hash)]
 pub(crate) struct AABBWrapper(pub(crate) AABB<[i32; 2]>);
 
