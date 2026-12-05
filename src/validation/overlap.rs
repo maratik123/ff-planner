@@ -1,10 +1,11 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use itertools::Itertools as _;
 
 use crate::buildings::parse::BUILDING_DEFS;
 use crate::placement::layout::Layout;
 use crate::placement::types::{InstanceId, TilePos};
+use crate::spatial::torus::torus_cells;
 use crate::validation::{Issue, IssueKind};
 
 fn overlap_issue(
@@ -29,34 +30,57 @@ fn overlap_issue(
 }
 
 pub(crate) fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
-    // Per-building get_collisions (O(n·(n log n + k))) is deliberate: a global
-    // pass would need a shared index and risk subtle attribution changes.
-    let mut issues = BTreeSet::new();
     let building_defs = &*BUILDING_DEFS;
+    let mut cells_by_id: BTreeMap<InstanceId, BTreeSet<TilePos>> = BTreeMap::new();
     for (id, b) in layout {
         let Some(def) = building_defs.get(&b.building_identifier) else {
             continue;
         };
         let dims = b.rotation.dimensions(def.grid);
-        for (other_id, cells) in layout.get_collisions(b.pos, dims) {
-            if other_id == id {
-                // get_collisions always returns the building's own entry; only
-                // report it when the wrapped cells genuinely collide with themselves.
-                let nominal = dims.width.get() as u64 * dims.height.get() as u64;
-                if (cells.len() as u64) < nominal {
-                    let cell_list = cells
-                        .iter()
-                        .map(|c| format!("({}, {})", c.x, c.y))
-                        .join(", ");
-                    issues.insert(Issue {
-                        kind: IssueKind::Overlap,
-                        instance_id: id,
-                        detail: format!("cells {cell_list} overlap itself"),
-                    });
+        cells_by_id.insert(id, torus_cells(b.pos, dims));
+    }
+
+    // One pass over occupied cells to find every (id, other) pair sharing a cell.
+    let mut occupants: HashMap<TilePos, Vec<InstanceId>> = HashMap::new();
+    for (id, cells) in &cells_by_id {
+        for c in cells {
+            occupants.entry(*c).or_default().push(*id);
+        }
+    }
+
+    let mut issues = BTreeSet::new();
+    for (id, cells) in &cells_by_id {
+        let b = layout.get(*id).expect("building tracked by cells map");
+        let def = building_defs
+            .get(&b.building_identifier)
+            .expect("building def present");
+        let dims = b.rotation.dimensions(def.grid);
+        let nominal = dims.width.get() as u64 * dims.height.get() as u64;
+        if (cells.len() as u64) < nominal {
+            let cell_list = cells
+                .iter()
+                .map(|c| format!("({}, {})", c.x, c.y))
+                .join(", ");
+            issues.insert(Issue {
+                kind: IssueKind::Overlap,
+                instance_id: *id,
+                detail: format!("cells {cell_list} overlap itself"),
+            });
+        }
+
+        let mut shared_per_other: BTreeMap<InstanceId, BTreeSet<TilePos>> = BTreeMap::new();
+        for c in cells {
+            if let Some(ids) = occupants.get(c) {
+                for other in ids {
+                    if *other == *id {
+                        continue;
+                    }
+                    shared_per_other.entry(*other).or_default().insert(*c);
                 }
-                continue;
             }
-            issues.insert(overlap_issue(layout, id, other_id, &cells));
+        }
+        for (other_id, shared) in shared_per_other {
+            issues.insert(overlap_issue(layout, *id, other_id, &shared));
         }
     }
     issues
