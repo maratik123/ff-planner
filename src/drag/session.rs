@@ -76,18 +76,14 @@ impl DragSession {
             entry.orig_dims.height,
             steps,
         );
-        // The half-cell correction is keyed on the absolute target rotation
-        // (not the step count): it reflects the parity of the new dims, which
-        // is a function of the final rotation. Verified by the
-        // four_rotations_property_all_dims_and_orig_rotations test (all 4
-        // rotations x orig_rotation {Zero, R90} x a range of dims pairs).
-        let target_rot = entry.orig_rotation + steps;
-        let shift = match target_rot {
-            Rotation::R90 | Rotation::R180 => 0,
-            Rotation::Zero | Rotation::R270 => 1,
-        };
-        let nx = (self.pivot.0 + new_rx2 + shift).div_euclid(2) + i64::from(delta.x);
-        let ny = (self.pivot.1 + new_ry2 + shift).div_euclid(2) + i64::from(delta.y);
+        // Round the pivot (group AABB center) to even doubled coords and
+        // shift every entry by the same delta, so relative positions are
+        // preserved exactly (rigid rotation). Per-building rounding would
+        // drift the group apart when the pivot is half-cell-aligned.
+        let shift_x = self.pivot.0.rem_euclid(2);
+        let shift_y = self.pivot.1.rem_euclid(2);
+        let nx = (self.pivot.0 + new_rx2 + shift_x).div_euclid(2) + i64::from(delta.x);
+        let ny = (self.pivot.1 + new_ry2 + shift_y).div_euclid(2) + i64::from(delta.y);
         (nx, ny, new_dims)
     }
 

@@ -74,3 +74,65 @@ mod tests {
         assert_eq!(b.rotation, Rotation::R90);
     }
 }
+
+#[cfg(test)]
+mod saved_plan_tests {
+    use crate::placement::types::InstanceId;
+    use crate::selection::Selection;
+
+    #[test]
+    fn rotation_works_on_saved_plan() {
+        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tmp/plan.ffplan"))
+            .expect("read saved plan");
+        let mut app = crate::transfer::import_json(&text).expect("import");
+        app.selected = app.layout.iter().map(|(id, _)| id).collect::<Selection>();
+        let before: Vec<(InstanceId, crate::placement::types::Rotation)> =
+            app.layout.iter().map(|(id, b)| (id, b.rotation)).collect();
+        app.apply_rotation(false);
+        let after: Vec<(InstanceId, crate::placement::types::Rotation)> =
+            app.layout.iter().map(|(id, b)| (id, b.rotation)).collect();
+        assert_ne!(before, after, "rotation should change the layout");
+    }
+
+    #[test]
+    fn drag_rotation_preview_works_on_saved_plan() {
+        use crate::drag::session::DragSession;
+        use crate::drag::state::{DragEntry, DragState, valid_drag};
+        use crate::placement::types::TilePos;
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tmp/plan.ffplan"))
+            .expect("read saved plan");
+        let app = crate::transfer::import_json(&text).expect("import");
+        let ids: BTreeSet<_> = app.layout.iter().map(|(id, _)| id).collect();
+
+        // Mirror begin_drag: entries + session built from the selected ids.
+        let entries: BTreeMap<_, DragEntry> = app
+            .layout
+            .iter()
+            .map(|(id, b)| {
+                (
+                    id,
+                    DragEntry {
+                        orig_pos: b.pos,
+                        orig_rotation: b.rotation,
+                    },
+                )
+            })
+            .collect();
+        let session = DragSession::new(&app.layout, &ids).expect("session");
+        let mut drag = DragState {
+            start_pointer: egui::pos2(0.0, 0.0),
+            entries,
+            delta: TilePos { x: 0, y: 0 },
+            rotation: crate::placement::types::Rotation::R90,
+            moved: true,
+            session: Some(session),
+        };
+
+        assert!(
+            valid_drag(&app.layout, &mut drag),
+            "drag rotation preview should be valid"
+        );
+    }
+}
