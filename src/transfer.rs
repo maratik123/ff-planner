@@ -292,4 +292,70 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(&json).expect("valid json");
         assert!(parsed.get("schema_version").is_some());
     }
+
+    #[test]
+    fn export_omits_transient_state_and_import_resets_it() {
+        use crate::drag::state::DragState;
+        use crate::history::command::Command;
+        use crate::panels::palette::filter::{PaletteFilter, PaletteGroups};
+        use std::collections::BTreeMap;
+
+        let mut app = sample_app();
+        let mut scratch = Layout::default();
+        let placed = PlacedBuilding {
+            building_identifier: "Academy".to_owned(),
+            pos: TilePos { x: 0, y: 0 },
+            rotation: Rotation::Zero,
+        };
+        app.history
+            .exec(Command::Add { placed, id: None }, &mut scratch);
+        app.drag = Some(DragState {
+            start_pointer: egui::Pos2::ZERO,
+            entries: BTreeMap::new(),
+            delta: TilePos { x: 0, y: 0 },
+            rotation: Rotation::Zero,
+            moved: true,
+            session: None,
+        });
+        app.palette_cache = Some((PaletteFilter::default(), PaletteGroups::default()));
+        app.import_bind
+            .request(async { Ok::<Option<String>, String>(Some("x".to_owned())) });
+        app.export_bind
+            .request(async { Ok::<Option<String>, String>(Some("y".to_owned())) });
+        app.status_message = Some("stale".to_owned());
+        app.share_url_dialog_open = true;
+        app.share_url_input = "http://example".to_owned();
+        app.share_url_focus_pending = true;
+        app.shortcuts_dialog_open = true;
+
+        let json = export_json(&app).expect("export");
+        for key in [
+            "history",
+            "drag",
+            "frame_cache",
+            "palette_cache",
+            "import_bind",
+            "export_bind",
+            "status_message",
+            "share_url_dialog_open",
+            "share_url_input",
+            "share_url_focus_pending",
+            "shortcuts_dialog_open",
+        ] {
+            assert!(!json.contains(key), "export must not contain {key}: {json}");
+        }
+
+        let mut back = import_json(&json).expect("import");
+        assert!(back.drag.is_none());
+        assert!(back.palette_cache.is_none());
+        assert!(back.import_bind.take().is_none());
+        assert!(back.export_bind.take().is_none());
+        assert!(back.status_message.is_none());
+        assert!(!back.share_url_dialog_open);
+        assert_eq!(back.share_url_input, "");
+        assert!(!back.share_url_focus_pending);
+        assert!(!back.shortcuts_dialog_open);
+        let mut undo_scratch = Layout::default();
+        assert!(back.history.undo(&mut undo_scratch).is_none());
+    }
 }

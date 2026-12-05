@@ -178,4 +178,18 @@ mod tests {
             .collect();
         assert_eq!(before, after);
     }
+
+    #[test]
+    fn single_building_reports_no_self_collision() {
+        // The positive self-collision branch requires a grid larger than
+        // i32::MAX (so wrapped cells collide with themselves); embedded dump
+        // grids are small, so this only pins the negative case.
+        let mut layout = Layout::default();
+        add(&mut layout, "Academy", 0, 0);
+        let issues = overlap_issues(&layout);
+        assert!(
+            issues.is_empty(),
+            "single building must not self-overlap: {issues:?}"
+        );
+    }
 }
