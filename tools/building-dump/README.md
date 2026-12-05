@@ -47,6 +47,8 @@ did not claim) so nothing is lost even when the game's field names differ.
 
 ## Building
 
+Requires .NET SDK. `GamePath` is required and has no default — the build fails without it.
+
 Requires .NET SDK (8+ for the harness; the mod itself targets net48).
 
 ```sh
@@ -63,7 +65,7 @@ Then launch the game. On startup it writes `MelonLoader/UserData/building_dump.j
 (no game install needed):
 
 ```sh
-dotnet run --project test/TestHarness.csproj
+dotnet run --project test/TestHarness.csproj -p:GamePath="/path/to/Farthest Frontier (Mono)"
 ```
 
 The harness is intentionally **not** part of the mod build.

@@ -1,0 +1,13 @@
+# Clippy configuration referenced from Cargo.toml (`[workspace.lints.clippy]`).
+# Keep the disallowed lists small and explicit; extend them as needed.
+
+# Hard-forbidden APIs (the matching lints are enabled in Cargo.toml).
+disallowed-methods = [
+    "std::process::exit",
+    "std::process::abort",
+]
+
+# No disallowed macros, names, or types are configured yet.
+disallowed-macros = []
+disallowed-names = []
+disallowed-types = []

@@ -7,11 +7,16 @@
     <LangVersion>7.3</LangVersion>
     <EnableDefaultItems>false</EnableDefaultItems>
     <NoWarn>CS0618;CS0168;CS0219;CS0649</NoWarn>
-    <!-- Point this at the Mono build install of Farthest Frontier, e.g.
-         dotnet build -p:GamePath="/path/to/Farthest Frontier (Mono)"
-         If empty, the reference resolution below fails - pass -p:GamePath=... -->
-    <GamePath Condition="'$(GamePath)' == ''">/home/syt/.steam/steam/steamapps/common/Farthest Frontier/Farthest Frontier (Mono)</GamePath>
+    <!-- REQUIRED: path to the Mono build install of Farthest Frontier.
+         Pass it explicitly: dotnet build -p:GamePath="/path/to/Farthest Frontier (Mono)"
+         The build fails below if it is not provided - there is no default. -->
+    <GamePath Condition="'$(GamePath)' == ''"></GamePath>
   </PropertyGroup>
+
+  <Target Name="RequireGamePath" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(GamePath)' == ''"
+           Text="GamePath is required. Pass it explicitly, e.g.: dotnet build -p:GamePath=&quot;/path/to/Farthest Frontier (Mono)&quot;" />
+  </Target>
 
   <ItemGroup>
     <Compile Include="DumpLogic.cs" />

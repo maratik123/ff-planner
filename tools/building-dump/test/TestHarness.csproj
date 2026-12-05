@@ -7,12 +7,21 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>TestHarness</AssemblyName>
     <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- REQUIRED: path to the Mono build install of Farthest Frontier (for the Newtonsoft.Json reference).
+         Pass it explicitly: dotnet run --project test/TestHarness.csproj -p:GamePath="/path/to/Farthest Frontier (Mono)" -->
+    <GamePath Condition="'$(GamePath)' == ''"></GamePath>
   </PropertyGroup>
+
+  <Target Name="RequireGamePath" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(GamePath)' == ''"
+           Text="GamePath is required. Pass it explicitly, e.g.: dotnet run --project test/TestHarness.csproj -p:GamePath=&quot;/path/to/Farthest Frontier (Mono)&quot;" />
+  </Target>
+
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="../DumpLogic.cs" Link="DumpLogic.cs" />
     <Reference Include="Newtonsoft.Json">
-      <HintPath>/home/syt/.steam/steam/steamapps/common/Farthest Frontier/Farthest Frontier (Mono)/Farthest Frontier_Data/Managed/Newtonsoft.Json.dll</HintPath>
+      <HintPath>$(GamePath)/Farthest Frontier_Data/Managed/Newtonsoft.Json.dll</HintPath>
     </Reference>
   </ItemGroup>
 </Project>
