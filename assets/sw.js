@@ -7,6 +7,10 @@ const filesToCache = [
     './ff_planner_bg.wasm',
     './style.css',
     './register-sw.js',
+    './assets/fonts/Ubuntu-Light.ttf',
+    './assets/fonts/Hack-Regular.ttf',
+    './assets/fonts/NotoEmoji-Regular.ttf',
+    './assets/fonts/emoji-icon-font.ttf',
 ];
 
 /* Start the service worker and cache all of the app's content */

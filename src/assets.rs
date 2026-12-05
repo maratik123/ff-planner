@@ -47,3 +47,43 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod trunk_output_tests {
+    use super::*;
+
+    const INDEX_HTML: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/index.html"));
+
+    fn files_to_cache() -> Vec<String> {
+        let start = SW_JS.find("filesToCache = [").expect("filesToCache list");
+        let end = SW_JS.find("];").expect("closing bracket");
+        SW_JS[start..end]
+            .split('\'')
+            .skip(1)
+            .step_by(2)
+            .map(|s| s.trim().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn sw_js_caches_trunk_copied_fonts() {
+        let mut copied_fonts: Vec<String> = Vec::new();
+        for line in INDEX_HTML.lines() {
+            if line.contains("rel=\"copy-file\"") && line.contains("assets/fonts/") {
+                let href = line
+                    .split("href=\"")
+                    .nth(1)
+                    .expect("href")
+                    .split('"')
+                    .next()
+                    .expect("href value");
+                copied_fonts.push(format!("./{href}"));
+            }
+        }
+        assert!(!copied_fonts.is_empty(), "no font copy-file links found");
+        let cache = files_to_cache();
+        for font in &copied_fonts {
+            assert!(cache.contains(font), "sw.js must cache {font}");
+        }
+    }
+}
