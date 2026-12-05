@@ -2,8 +2,13 @@
 
 use crate::app::TemplateApp;
 use crate::buildings::parse::BUILDING_DEFS;
+use crate::frame_cache::FrameCache;
+use crate::history::layout_history::LayoutHistory;
 use crate::migrate::CURRENT_SCHEMA_VERSION;
+use crate::placement::layout::Layout;
+use crate::selection::Selection;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use egui_async::Bind;
 
 /// Maximum size of a compressed URL-hash blob (before decompression).
 pub(crate) const MAX_COMPRESSED_BYTES: usize = 16 * 1024;
@@ -44,9 +49,22 @@ impl std::fmt::Display for ImportError {
 
 impl std::error::Error for ImportError {}
 
-/// Serialize the app state (`schema_version` + layout + selection + view) to JSON.
+/// Export payload: only the durable plan state (layout + selection), never transient UI.
+#[derive(serde::Serialize)]
+struct ExportPayload<'a> {
+    schema_version: u32,
+    layout: &'a Layout,
+    selected: &'a Selection,
+}
+
+/// Serialize the durable plan state (`schema_version` + layout + selection) to JSON.
 pub(crate) fn export_json(app: &TemplateApp) -> Result<String, ImportError> {
-    serde_json::to_string(app).map_err(|e| ImportError::Serialization(e.to_string()))
+    let payload = ExportPayload {
+        schema_version: app.schema_version,
+        layout: &app.layout,
+        selected: &app.selected,
+    };
+    serde_json::to_string(&payload).map_err(|e| ImportError::Serialization(e.to_string()))
 }
 
 /// Parse and validate a plan from JSON.
@@ -56,6 +74,18 @@ pub(crate) fn import_json(input: &str) -> Result<TemplateApp, ImportError> {
     }
     let mut app: TemplateApp =
         serde_json::from_str(input).map_err(|e| ImportError::InvalidJson(e.to_string()))?;
+    // Fresh transient state: nothing from the source session may survive an import.
+    app.history = LayoutHistory::default();
+    app.drag = None;
+    app.frame_cache = FrameCache::default();
+    app.palette_cache = None;
+    app.import_bind = Bind::new(false);
+    app.export_bind = Bind::new(false);
+    app.status_message = None;
+    app.share_url_dialog_open = false;
+    app.share_url_input.clear();
+    app.share_url_focus_pending = false;
+    app.shortcuts_dialog_open = false;
     if app.schema_version > CURRENT_SCHEMA_VERSION {
         return Err(ImportError::UnsupportedVersion(app.schema_version));
     }
