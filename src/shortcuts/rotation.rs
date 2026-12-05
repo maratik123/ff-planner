@@ -82,7 +82,7 @@ mod saved_plan_tests {
 
     #[test]
     fn rotation_works_on_saved_plan() {
-        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tmp/plan.ffplan"))
+        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/data/test/plan.ffplan"))
             .expect("read saved plan");
         let mut app = crate::transfer::import_json(&text).expect("import");
         app.selected = app.layout.iter().map(|(id, _)| id).collect::<Selection>();
@@ -101,7 +101,7 @@ mod saved_plan_tests {
         use crate::placement::types::TilePos;
         use std::collections::{BTreeMap, BTreeSet};
 
-        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tmp/plan.ffplan"))
+        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/data/test/plan.ffplan"))
             .expect("read saved plan");
         let app = crate::transfer::import_json(&text).expect("import");
         let ids: BTreeSet<_> = app.layout.iter().map(|(id, _)| id).collect();
