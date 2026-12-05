@@ -29,6 +29,8 @@ fn overlap_issue(
 }
 
 pub(crate) fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
+    // Per-building get_collisions (O(n·(n log n + k))) is deliberate: a global
+    // pass would need a shared index and risk subtle attribution changes.
     let mut issues = BTreeSet::new();
     let building_defs = &*BUILDING_DEFS;
     for (id, b) in layout {

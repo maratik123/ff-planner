@@ -101,6 +101,8 @@ pub(crate) fn hit_building(
     if ids.is_empty() {
         return None;
     }
+    // O(n) scan for the topmost match: a spatial structure would change the
+    // layout structure for a rare hit test.
     // Topmost (last-in-layout-order) match.
     layout
         .iter()

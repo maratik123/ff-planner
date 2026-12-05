@@ -18,6 +18,7 @@ impl TemplateApp {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, CornerRadius::ZERO, Color32::from_gray(0x1e));
         self.paint_grid(&painter, rect);
+        // Per-frame HashSet: without it, the contains() check below is O(n) per building.
         let issue_ids: HashSet<InstanceId> = self
             .frame_cache()
             .issues()

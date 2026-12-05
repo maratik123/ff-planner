@@ -14,6 +14,8 @@ use super::geometry::{building_rect, cell_size, origin};
 const MAX_GRID_LINES: i32 = 200;
 
 /// Union of (category, strong) highlight flags from all selected buildings.
+// Recomputed per frame: caching would need invalidation on selection/layout
+// changes; without it, per-building highlight lookup is O(n·selected).
 fn highlights_for(
     selected: &Selection,
     layout: &crate::placement::layout::Layout,

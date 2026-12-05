@@ -136,6 +136,8 @@ pub(crate) fn analyze_layout(
 
 #[cfg(test)]
 pub(crate) fn validate_layout(layout: &Layout) -> BTreeSet<Issue> {
+    // Test-only helper, not a hot path: recomputing identifiers_of/defs_of
+    // per call is cheaper than threading cached sets through the test API.
     let identifiers = identifiers_of(layout);
     let defs = defs_of(layout);
     let (mut issues, _) = analyze_layout(layout, &identifiers, &defs);

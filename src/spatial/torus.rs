@@ -54,6 +54,9 @@ pub(crate) fn to_i32_torus_aabbs(pos: TilePos, dims: Rect) -> TinyVec<[AABBWrapp
         .collect()
 }
 
+// get_collisions calls this per candidate; the intersection needs each
+// candidate's occupied cells, so caching them would cost extra memory for
+// little gain.
 pub(crate) fn torus_cells(pos: TilePos, dims: Rect) -> BTreeSet<TilePos> {
     let height = dims.height.get().min(i32::MAX as u32);
     let width = dims.width.get().min(i32::MAX as u32);
