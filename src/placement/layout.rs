@@ -124,11 +124,11 @@ impl Layout {
         let Some(identifier) = self
             .buildings
             .get(id)
-            .map(|b| b.building_identifier.clone())
+            .map(|b| b.building_identifier.as_str())
         else {
             return false;
         };
-        if !self.can_place_ignoring(&identifier, pos, rotation, Some(id)) {
+        if !self.can_place_ignoring(identifier, pos, rotation, Some(id)) {
             return false;
         }
         let Some(b) = self.buildings.get_mut(id) else {

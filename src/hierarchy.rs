@@ -27,8 +27,10 @@ fn compute_dependents() -> BTreeMap<String, BTreeSet<String>> {
     dependents_from(&BUILDING_DEFS)
 }
 
+static EMPTY: BTreeSet<String> = BTreeSet::new();
+
 /// Flattened, deduplicated, sorted list of direct prerequisite alternatives.
-pub(crate) fn direct_prerequisites(identifier: &str) -> BTreeSet<String> {
+pub(crate) fn direct_prerequisites(identifier: &str) -> &BTreeSet<String> {
     static DIRECT_PREREQS: LazyLock<BTreeMap<String, BTreeSet<String>>> = LazyLock::new(|| {
         BUILDING_DEFS
             .iter()
@@ -36,15 +38,15 @@ pub(crate) fn direct_prerequisites(identifier: &str) -> BTreeSet<String> {
             .collect()
     });
 
-    DIRECT_PREREQS.get(identifier).cloned().unwrap_or_default()
+    DIRECT_PREREQS.get(identifier).unwrap_or(&EMPTY)
 }
 
 /// Identifiers of buildings whose `lower_tier_identifiers` contains `identifier`.
-pub(crate) fn dependents(identifier: &str) -> BTreeSet<String> {
+pub(crate) fn dependents(identifier: &str) -> &BTreeSet<String> {
     static DEPENDENTS: LazyLock<BTreeMap<String, BTreeSet<String>>> =
         LazyLock::new(compute_dependents);
 
-    DEPENDENTS.get(identifier).cloned().unwrap_or_default()
+    DEPENDENTS.get(identifier).unwrap_or(&EMPTY)
 }
 
 #[cfg(test)]
@@ -136,7 +138,7 @@ mod tests {
     fn academy_direct_prerequisites() {
         assert_eq!(
             direct_prerequisites("Academy"),
-            BTreeSet::from(["School".to_owned(), "TownCenter_Tier2".to_owned()])
+            &BTreeSet::from(["School".to_owned(), "TownCenter_Tier2".to_owned()])
         );
     }
 
@@ -144,7 +146,7 @@ mod tests {
     fn school_direct_prerequisites() {
         assert_eq!(
             direct_prerequisites("School"),
-            BTreeSet::from(["TownCenter_Tier2".to_owned()])
+            &BTreeSet::from(["TownCenter_Tier2".to_owned()])
         );
     }
 
@@ -152,7 +154,7 @@ mod tests {
     fn shelter_dependents_include_all_tiers() {
         assert_eq!(
             dependents("Shelter"),
-            BTreeSet::from([
+            &BTreeSet::from([
                 "Shelter_Tier2".to_owned(),
                 "Shelter_Tier3".to_owned(),
                 "Shelter_Tier4".to_owned(),
@@ -165,13 +167,13 @@ mod tests {
     fn academy_dependents_include_academy_tier2() {
         assert_eq!(
             dependents("Academy"),
-            BTreeSet::from(["Academy_Tier2".to_owned()])
+            &BTreeSet::from(["Academy_Tier2".to_owned()])
         );
     }
 
     #[test]
     fn school_dependents_empty() {
-        assert_eq!(dependents("School"), BTreeSet::default());
+        assert_eq!(dependents("School"), &BTreeSet::default());
     }
 
     #[test]

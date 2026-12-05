@@ -89,7 +89,7 @@ impl TemplateApp {
                 if reqs.is_empty() {
                     ui.label("—");
                 } else {
-                    for r in &reqs {
+                    for r in reqs {
                         ui.label(format!("• {r}"));
                     }
                 }
@@ -98,7 +98,7 @@ impl TemplateApp {
                 if deps.is_empty() {
                     ui.label("—");
                 } else {
-                    for d in &deps {
+                    for d in deps {
                         ui.label(format!("• {d}"));
                     }
                 }
