@@ -5,6 +5,12 @@ use crate::history::command::Command;
 use crate::placement::types::Rotation;
 use crate::validation::IssueKind;
 
+/// One rendered issue row: formatted text plus the color to draw it with.
+struct IssueRow {
+    text: String,
+    color: egui::Color32,
+}
+
 impl TemplateApp {
     pub(crate) fn inspector_panel(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(ui.available_width());
@@ -126,7 +132,7 @@ impl TemplateApp {
         }
     }
 
-    fn issue_rows(&mut self) -> Vec<(String, egui::Color32)> {
+    fn issue_rows(&mut self) -> Vec<IssueRow> {
         self.frame_cache.ensure(&self.layout);
         let issues = self.frame_cache.issues();
         let selected = &self.selected;
@@ -143,27 +149,27 @@ impl TemplateApp {
                     IssueKind::Overlap => egui::Color32::from_rgb(0xff, 0, 0),
                     _ => egui::Color32::from_rgb(0xff, 0xa5, 0x00),
                 };
-                (
-                    format!(
+                IssueRow {
+                    text: format!(
                         "{}: {} (instance {})",
                         issue.kind.label(),
                         issue.detail,
                         desc
                     ),
                     color,
-                )
+                }
             })
             .collect()
     }
 
-    fn issues_panel(ui: &mut egui::Ui, rows: &[(String, egui::Color32)]) {
+    fn issues_panel(ui: &mut egui::Ui, rows: &[IssueRow]) {
         if rows.is_empty() {
             ui.label("No issues.");
         } else {
             ui.label(issue_count_label(rows.len(), "issue"));
             ui.vertical(|ui| {
-                for (text, color) in rows {
-                    ui.colored_label(*color, text);
+                for row in rows {
+                    ui.colored_label(row.color, &row.text);
                 }
             });
         }
@@ -311,9 +317,9 @@ mod tests {
             .expect("add valid");
         let rows = app.issue_rows();
         assert_eq!(rows.len(), 1);
-        let (text, color) = &rows[0];
-        assert!(text.contains("School"));
-        assert!(text.contains("TownCenter_Tier2"));
-        assert_eq!(*color, egui::Color32::from_rgb(0xff, 0xa5, 0x00));
+        let row = &rows[0];
+        assert!(row.text.contains("School"));
+        assert!(row.text.contains("TownCenter_Tier2"));
+        assert_eq!(row.color, egui::Color32::from_rgb(0xff, 0xa5, 0x00));
     }
 }

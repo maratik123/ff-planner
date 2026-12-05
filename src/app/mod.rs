@@ -41,6 +41,12 @@ pub struct TemplateApp {
     #[serde(skip)]
     pub(crate) palette_cache: Option<(PaletteFilter, PaletteGroups)>,
     #[serde(skip)]
+    pub(crate) tooltip_cache: Option<(
+        crate::placement::types::InstanceId,
+        crate::placement::types::Rotation,
+        String,
+    )>,
+    #[serde(skip)]
     pub(crate) import_bind: Bind<Option<String>, String>,
     #[serde(skip)]
     pub(crate) export_bind: Bind<Option<String>, String>,

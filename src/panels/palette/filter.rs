@@ -2,7 +2,7 @@ use crate::buildings::parse::BUILDING_DEFS;
 use crate::buildings::types::{Building, Category};
 use std::collections::BTreeMap;
 
-pub(crate) type PaletteGroups = BTreeMap<Category, Vec<(String, Building)>>;
+pub(crate) type PaletteGroups = BTreeMap<Category, Vec<(&'static str, &'static Building)>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -44,17 +44,17 @@ impl PaletteFilter {
             if self.category.is_some_and(|c| c != cat) {
                 continue;
             }
-            let mut entries: Vec<(String, Building)> = building_defs
+            let mut entries: Vec<(&'static str, &'static Building)> = building_defs
                 .iter()
                 .filter(|(_, b)| b.category == cat)
                 .filter(|(id, b)| self.matches_with_query(id, b, &query))
-                .map(|(id, b)| (id.clone(), b.clone()))
+                .map(|(id, b)| (id.as_str(), b))
                 .collect();
             if entries.is_empty() {
                 continue;
             }
             if self.sort == PaletteSort::Size {
-                entries.sort_by(|a, b| size_key(&a.1).cmp(&size_key(&b.1)).then(a.0.cmp(&b.0)));
+                entries.sort_by(|a, b| size_key(a.1).cmp(&size_key(b.1)).then(a.0.cmp(b.0)));
             }
             groups.insert(cat, entries);
         }
@@ -133,7 +133,7 @@ mod tests {
             ..Default::default()
         };
         for (_, entries) in filter.group_entries() {
-            let ids: Vec<&str> = entries.iter().map(|(id, _)| id.as_str()).collect();
+            let ids: Vec<&str> = entries.iter().map(|(id, _)| *id).collect();
             let mut sorted = ids.clone();
             sorted.sort_unstable();
             assert_eq!(ids, sorted);

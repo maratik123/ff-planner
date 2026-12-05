@@ -180,7 +180,7 @@ mod tests {
     fn snapshot(groups: &PaletteGroups) -> Vec<(Category, Vec<String>)> {
         groups
             .iter()
-            .map(|(c, entries)| (*c, entries.iter().map(|(id, _)| id.clone()).collect()))
+            .map(|(c, entries)| (*c, entries.iter().map(|(id, _)| id.to_string()).collect()))
             .collect()
     }
 

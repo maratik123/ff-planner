@@ -2,18 +2,8 @@ use egui::{Pos2, Vec2};
 
 use crate::app::TemplateApp;
 use crate::buildings::parse::building_def;
-use crate::placement::types::{InstanceId, Rotation};
 
 use super::geometry::{building_rect, cell_size, hit_building, origin};
-
-thread_local! {
-    static TOOLTIP_CACHE: std::cell::RefCell<Option<(InstanceId, Rotation, String)>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-pub(crate) fn reset_tooltip_cache() {
-    TOOLTIP_CACHE.with(|cache| cache.borrow_mut().take());
-}
 
 impl TemplateApp {
     pub(crate) fn zoom_at_cursor(&mut self, rect: egui::Rect, cursor: Pos2, wheel: f32) {
@@ -33,7 +23,7 @@ impl TemplateApp {
     }
 
     pub(crate) fn paint_hover_tooltip(
-        &self,
+        &mut self,
         ui: &egui::Ui,
         response: &egui::Response,
         rect: egui::Rect,
@@ -60,23 +50,20 @@ impl TemplateApp {
             ui.scope_id().with(("building_tooltip", id)),
             egui::Sense::hover(),
         );
-        TOOLTIP_CACHE.with(|cache| {
-            let mut borrow = cache.borrow_mut();
-            if let Some((cached_id, cached_rotation, cached_text)) = borrow.as_ref()
-                && *cached_id == id
-                && *cached_rotation == b.rotation
-            {
-                hover_resp.on_hover_text(cached_text);
-                return;
-            }
-            let text = crate::buildings::parse::format_building_tooltip(
-                &b.building_identifier,
-                &format!("{}×{}", dims.width.get(), dims.height.get()),
-                building_def(&b.building_identifier),
-            );
-            *borrow = Some((id, b.rotation, text.clone()));
-            hover_resp.on_hover_text(text);
-        });
+        if let Some((cached_id, cached_rotation, cached_text)) = self.tooltip_cache.as_ref()
+            && *cached_id == id
+            && *cached_rotation == b.rotation
+        {
+            hover_resp.on_hover_text(cached_text);
+            return;
+        }
+        let text = crate::buildings::parse::format_building_tooltip(
+            &b.building_identifier,
+            &format!("{}×{}", dims.width.get(), dims.height.get()),
+            building_def(&b.building_identifier),
+        );
+        self.tooltip_cache = Some((id, b.rotation, text.clone()));
+        hover_resp.on_hover_text(text);
     }
 }
 

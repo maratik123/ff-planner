@@ -98,6 +98,7 @@ fn build_app(state: DurableState) -> TemplateApp {
         drag: None,
         frame_cache: FrameCache::default(),
         palette_cache: None,
+        tooltip_cache: None,
         import_bind: Bind::new(false),
         export_bind: Bind::new(false),
         status_message: None,
