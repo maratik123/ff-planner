@@ -8,8 +8,11 @@
     <line x1="0" y1="256" x2="512" y2="256"/>
     <line x1="0" y1="384" x2="512" y2="384"/>
   </g>
-  <rect x="96" y="96" width="128" height="128" rx="12" fill="#ffa500"/>
-  <rect x="256" y="256" width="160" height="160" rx="12" fill="#ff8c00"/>
-  <rect x="256" y="96" width="96" height="96" rx="12" fill="#4cd040"/>
-  <rect x="96" y="256" width="96" height="96" rx="12" fill="#e04040"/>
+  <g>
+    <rect x="156" y="216" width="200" height="160" rx="12" fill="#ffa500"/>
+    <polygon points="128,216 256,112 384,216" fill="#ff8c00"/>
+    <rect x="228" y="300" width="56" height="76" rx="6" fill="#1a1a1a"/>
+    <rect x="176" y="252" width="40" height="40" rx="6" fill="#1a1a1a"/>
+    <rect x="296" y="252" width="40" height="40" rx="6" fill="#1a1a1a"/>
+  </g>
 </svg>
