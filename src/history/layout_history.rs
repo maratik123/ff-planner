@@ -37,7 +37,11 @@ impl LayoutHistory {
         true
     }
 
-    fn apply_remaps_or_rollback(
+    /// Apply `(old, new)` remaps to the undo/redo stacks; on failure, roll
+    /// back the already-applied stack remaps (reverse order) and roll back
+    /// the layout mutation. If the rollback itself fails the layout is left
+    /// inconsistent, which is surfaced via the `false` return.
+    fn apply_remaps(
         undo: &mut std::collections::VecDeque<Command>,
         redo: &mut std::collections::VecDeque<Command>,
         remaps: &[(InstanceId, InstanceId)],
@@ -47,11 +51,6 @@ impl LayoutHistory {
     ) -> bool {
         for (applied, (old, new)) in remaps.iter().enumerate() {
             if !Self::remap_stacks(undo, redo, *old, *new) {
-                // Roll back the stack remaps already applied (reverse order)
-                // so the stacks stay consistent with the layout; then roll
-                // back the layout mutation. If the rollback itself fails the
-                // layout is left inconsistent, which is surfaced via the
-                // `None` return.
                 for (old, new) in remaps[..applied].iter().rev() {
                     let _ignored = Self::remap_stacks(undo, redo, *new, *old);
                 }
@@ -66,6 +65,20 @@ impl LayoutHistory {
         true
     }
 
+    /// Apply `cmd` to `layout` (or revert it when `forward` is false),
+    /// returning the `(old_id, new_id)` remaps. Shared by `exec` and `shift`.
+    fn apply_or_revert(
+        cmd: &mut Command,
+        layout: &mut Layout,
+        forward: bool,
+    ) -> Option<Vec<(InstanceId, InstanceId)>> {
+        if forward {
+            cmd.apply(layout)
+        } else {
+            cmd.revert(layout)
+        }
+    }
+
     fn shift(
         from: &mut std::collections::VecDeque<Command>,
         to: &mut std::collections::VecDeque<Command>,
@@ -73,15 +86,11 @@ impl LayoutHistory {
         forward: bool,
     ) -> Option<Vec<(InstanceId, InstanceId)>> {
         let mut cmd = from.pop_back()?;
-        let Some(remaps) = (if forward {
-            cmd.apply(layout)
-        } else {
-            cmd.revert(layout)
-        }) else {
+        let Some(remaps) = Self::apply_or_revert(&mut cmd, layout, forward) else {
             from.push_back(cmd);
             return None;
         };
-        if !Self::apply_remaps_or_rollback(from, to, &remaps, &mut cmd, layout, forward) {
+        if !Self::apply_remaps(from, to, &remaps, &mut cmd, layout, forward) {
             from.push_back(cmd);
             return None;
         }
@@ -90,7 +99,7 @@ impl LayoutHistory {
     }
 
     pub(crate) fn exec(&mut self, mut cmd: Command, layout: &mut Layout) -> Option<InstanceId> {
-        cmd.apply(layout)?;
+        Self::apply_or_revert(&mut cmd, layout, true)?;
         let new_id = match &cmd {
             Command::Add { id: Some(i), .. } => Some(*i),
             _ => None,

@@ -44,92 +44,105 @@ impl TemplateApp {
 
     fn selected_panel(&mut self, ui: &mut egui::Ui) {
         if self.selected.len() > 1 {
-            let present = self
-                .selected
-                .iter()
-                .filter(|id| self.layout.get(**id).is_some())
-                .count();
-            ui.strong(format!("{present} buildings selected"));
-            ui.separator();
-            let rotate_resp = ui
-                .button("Rotate")
-                .on_hover_text("Rotate selected buildings 90°");
-            if rotate_resp.clicked()
-                && let Some(cmd) = crate::selection::batch::batch_rotate(
-                    &self.layout,
-                    &self.selected,
-                    Rotation::R90,
-                )
-            {
-                self.history.exec(cmd, &mut self.layout);
-                crate::selection::prune_selection(&self.layout, &mut self.selected);
-            }
-            let delete_resp = ui
-                .button("Delete")
-                .on_hover_text("Delete selected buildings");
-            if delete_resp.clicked()
-                && let Some(cmd) =
-                    crate::selection::batch::batch_delete(&self.layout, &self.selected)
-            {
-                self.history.exec(cmd, &mut self.layout);
-                self.selected.clear();
-            }
-        } else if let Some((id, b)) = self.single_selected_building() {
-            if let Some(def) = building_def(&b.building_identifier) {
-                let dims = b.rotation.dimensions(def.grid);
-                ui.horizontal(|ui| {
-                    ui.colored_label(category_color(def.category), "■");
-                    ui.strong(&b.building_identifier);
-                });
-                ui.label(format!("Category: {:?}", def.category));
-                ui.label(format!("Size: {}×{} cells", dims.width, dims.height));
-                ui.label(format!("Pos: ({}, {})", b.pos.x, b.pos.y));
-                ui.label(format!("Rotation: {:?}", b.rotation));
-                ui.label(format!(
-                    "Builders: {}/{}",
-                    def.default_builders, def.max_builders
-                ));
-                ui.label(format!(
-                    "Work to construct: {}",
-                    def.work_required_to_construct
-                ));
-                ui.separator();
-                ui.strong("Требуется");
-                let reqs = crate::hierarchy::direct_prerequisites(&b.building_identifier);
-                if reqs.is_empty() {
-                    ui.label("—");
-                } else {
-                    for r in reqs {
-                        ui.label(format!("• {r}"));
-                    }
-                }
-                ui.strong("Позволяет строить");
-                let deps = crate::hierarchy::dependents(&b.building_identifier);
-                if deps.is_empty() {
-                    ui.label("—");
-                } else {
-                    for d in deps {
-                        ui.label(format!("• {d}"));
-                    }
-                }
-                ui.separator();
-                let remove_resp = ui.button("Delete").on_hover_text("Delete this building");
-                if remove_resp.clicked() {
-                    self.history.exec(
-                        Command::Remove {
-                            placed: b.clone(),
-                            id,
-                        },
-                        &mut self.layout,
-                    );
-                    self.selected.clear();
-                }
-            } else {
-                ui.label("No building selected.");
-            }
+            self.paint_multi_selection(ui);
+        } else if self.single_selected_building().is_some() {
+            self.paint_single_selection(ui);
         } else {
-            ui.label("No building selected.");
+            Self::paint_empty_selection(ui);
         }
+    }
+
+    fn paint_multi_selection(&mut self, ui: &mut egui::Ui) {
+        let present = self
+            .selected
+            .iter()
+            .filter(|id| self.layout.get(**id).is_some())
+            .count();
+        ui.strong(format!("{present} buildings selected"));
+        ui.separator();
+        let rotate_resp = ui
+            .button("Rotate")
+            .on_hover_text("Rotate selected buildings 90°");
+        if rotate_resp.clicked()
+            && let Some(cmd) =
+                crate::selection::batch::batch_rotate(&self.layout, &self.selected, Rotation::R90)
+        {
+            self.history.exec(cmd, &mut self.layout);
+            crate::selection::prune_selection(&self.layout, &mut self.selected);
+        }
+        let delete_resp = ui
+            .button("Delete")
+            .on_hover_text("Delete selected buildings");
+        if delete_resp.clicked()
+            && let Some(cmd) = crate::selection::batch::batch_delete(&self.layout, &self.selected)
+        {
+            self.history.exec(cmd, &mut self.layout);
+            self.selected.clear();
+        }
+    }
+
+    fn paint_single_selection(&mut self, ui: &mut egui::Ui) {
+        let Some((id, b)) = self.single_selected_building() else {
+            Self::paint_empty_selection(ui);
+            return;
+        };
+        let b = b.clone();
+        let Some(def) = building_def(&b.building_identifier) else {
+            ui.label("No building selected.");
+            return;
+        };
+        let dims = b.rotation.dimensions(def.grid);
+        ui.horizontal(|ui| {
+            ui.colored_label(category_color(def.category), "■");
+            ui.strong(&b.building_identifier);
+        });
+        ui.label(format!("Category: {:?}", def.category));
+        ui.label(format!("Size: {}×{} cells", dims.width, dims.height));
+        ui.label(format!("Pos: ({}, {})", b.pos.x, b.pos.y));
+        ui.label(format!("Rotation: {:?}", b.rotation));
+        ui.label(format!(
+            "Builders: {}/{}",
+            def.default_builders, def.max_builders
+        ));
+        ui.label(format!(
+            "Work to construct: {}",
+            def.work_required_to_construct
+        ));
+        ui.separator();
+        ui.strong("Требуется");
+        let reqs = crate::hierarchy::direct_prerequisites(&b.building_identifier);
+        if reqs.is_empty() {
+            ui.label("—");
+        } else {
+            for r in reqs {
+                ui.label(format!("• {r}"));
+            }
+        }
+        ui.strong("Позволяет строить");
+        let deps = crate::hierarchy::dependents(&b.building_identifier);
+        if deps.is_empty() {
+            ui.label("—");
+        } else {
+            for d in deps {
+                ui.label(format!("• {d}"));
+            }
+        }
+        ui.separator();
+        let remove_resp = ui.button("Delete").on_hover_text("Delete this building");
+        if remove_resp.clicked() {
+            self.history.exec(
+                Command::Remove {
+                    placed: b.clone(),
+                    id,
+                },
+                &mut self.layout,
+            );
+            self.selected.clear();
+        }
+    }
+
+    fn paint_empty_selection(ui: &mut egui::Ui) {
+        ui.label("No building selected.");
     }
 
     fn issue_rows(&mut self) -> Vec<IssueRow> {

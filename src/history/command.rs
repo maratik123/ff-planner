@@ -194,7 +194,9 @@ impl Command {
                         *i = new;
                     }
                 }
-                Self::Add { .. } | Self::Batch(_) => {}
+                Self::Add { .. } => {}
+                // for_each_mut only visits leaves, so Batch is unreachable here.
+                Self::Batch(_) => unreachable!("for_each_mut only visits leaf commands"),
                 Self::Remove { id, .. } => {
                     if *id == old {
                         *id = new;
