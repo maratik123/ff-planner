@@ -229,3 +229,12 @@ map_unwrap_or = "allow" # so is this one
 # We keep them to record our intent in case we ever enable those groups.
 self_named_module_files = "allow" # Disabled waiting on https://github.com/rust-lang/rust-clippy/issues/9602
 significant_drop_tightening = "allow" # Too many false positives
+
+# Wasm-only release profile: optimize for binary size. Used by trunk via
+# `[build] cargo_profile` in Trunk.toml; native `cargo build --release`
+# keeps the default release profile.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = "thin"
+strip = "debuginfo"

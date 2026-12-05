@@ -1,5 +1,6 @@
 [build]
 filehash = false
+cargo_profile = "wasm-release"
 
 [[hooks]]
 stage = "post_build"
