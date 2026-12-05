@@ -1,5 +1,9 @@
 use rstar::{AABB, RTree, RTreeObject};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::thread_local;
+
+use tinyvec::TinyVec;
 
 use slotmap::SlotMap;
 
@@ -14,6 +18,20 @@ pub(crate) struct IndexedSlice {
     pub(crate) envelope: AABB<[i32; 2]>,
 }
 
+thread_local! {
+    static CANDIDATE_SCRATCH: RefCell<HashSet<(InstanceId, AABB<[i32; 2]>)>> =
+        RefCell::new(HashSet::new());
+}
+
+impl Default for IndexedSlice {
+    fn default() -> Self {
+        Self {
+            id: InstanceId::default(),
+            envelope: AABB::from_corners([0, 0], [0, 0]),
+        }
+    }
+}
+
 impl RTreeObject for IndexedSlice {
     type Envelope = AABB<[i32; 2]>;
 
@@ -22,9 +40,9 @@ impl RTreeObject for IndexedSlice {
     }
 }
 
-fn slices_for(id: InstanceId, building: &PlacedBuilding) -> Vec<IndexedSlice> {
+fn slices_for(id: InstanceId, building: &PlacedBuilding) -> TinyVec<[IndexedSlice; 1]> {
     let Some(def) = building_def(&building.building_identifier) else {
-        return Vec::new();
+        return TinyVec::new();
     };
     let dims = building.rotation.dimensions(def.grid);
     to_i32_torus_aabbs(building.pos, dims)
@@ -43,7 +61,7 @@ impl SpatialIndex {
     pub(crate) fn from_buildings<'a>(
         buildings: impl Iterator<Item = (InstanceId, &'a PlacedBuilding)>,
     ) -> Self {
-        let mut slices: Vec<IndexedSlice> = Vec::new();
+        let mut slices: TinyVec<[IndexedSlice; 1]> = TinyVec::new();
         let mut side: HashMap<InstanceId, Vec<AABB<[i32; 2]>>> = HashMap::new();
         for (id, b) in buildings {
             for slice in slices_for(id, b) {
@@ -52,20 +70,20 @@ impl SpatialIndex {
             }
         }
         Self {
-            tree: RTree::bulk_load(slices),
+            tree: RTree::bulk_load(slices.into_iter().collect()),
             side,
         }
     }
 
     pub(crate) fn insert(&mut self, id: InstanceId, building: &PlacedBuilding) {
         let slices = slices_for(id, building);
-        for slice in &slices {
-            self.tree.insert(slice.clone());
-        }
         self.side
             .entry(id)
             .or_default()
             .extend(slices.iter().map(|s| s.envelope));
+        for slice in slices {
+            self.tree.insert(slice);
+        }
     }
 
     pub(crate) fn remove(&mut self, id: InstanceId) {
@@ -135,15 +153,18 @@ impl SpatialIndex {
         aabbs: impl Iterator<Item = AABB<[i32; 2]>>,
         out: &mut Vec<(InstanceId, AABB<[i32; 2]>)>,
     ) {
-        let mut seen: HashSet<(InstanceId, AABB<[i32; 2]>)> = HashSet::new();
-        for aabb in aabbs {
-            for slice in self.tree.locate_in_envelope_intersecting(aabb) {
-                let key = (slice.id, slice.envelope);
-                if seen.insert(key) {
-                    out.push(key);
+        CANDIDATE_SCRATCH.with(|cell| {
+            let mut seen = cell.borrow_mut();
+            seen.clear();
+            for aabb in aabbs {
+                for slice in self.tree.locate_in_envelope_intersecting(aabb) {
+                    let key = (slice.id, slice.envelope);
+                    if seen.insert(key) {
+                        out.push(key);
+                    }
                 }
             }
-        }
+        });
     }
 
     pub(crate) fn find_at_point(&self, x: i32, y: i32) -> HashSet<InstanceId> {
