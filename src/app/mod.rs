@@ -1,17 +1,14 @@
-use std::collections::HashSet;
-
-use egui::Vec2;
 use egui_async::Bind;
 
-use crate::buildings::types::Category;
 use crate::drag::state::DragState;
 use crate::frame_cache::FrameCache;
 use crate::history::layout_history::LayoutHistory;
-use crate::panels::palette::filter::{PaletteFilter, PaletteGroups, PaletteSort};
 use crate::placement::layout::Layout;
 use crate::selection::Selection;
 
 use crate::migrate::CURRENT_SCHEMA_VERSION;
+
+pub(crate) mod state;
 
 pub(crate) mod import_export;
 
@@ -19,47 +16,49 @@ pub(crate) mod import_export;
 ///
 /// Deserialize is custom: new saves deserialize straight into `TemplateApp`,
 /// old saves go through the raw intermediate type so migration can remap old `u64` ids.
-#[derive(serde::Serialize)]
 pub struct TemplateApp {
     /// 0 for saves written before versioning existed; `migrate` lifts it.
     pub(crate) schema_version: u32,
     pub(crate) layout: Layout,
     pub(crate) selected: Selection,
-    pub(crate) palette_selection: Option<String>,
-    pub(crate) palette_search: String,
-    pub(crate) palette_category_filter: Option<Category>,
-    pub(crate) palette_sort: PaletteSort,
-    pub(crate) palette_expanded: HashSet<Category>,
-    pub(crate) pan: Vec2,
-    pub(crate) zoom: f32,
-    #[serde(skip)]
+    pub(crate) palette: crate::app::state::PaletteState,
+    pub(crate) view: crate::app::state::ViewState,
+    pub(crate) dialogs: crate::app::state::DialogState,
     pub(crate) history: LayoutHistory,
-    #[serde(skip)]
     pub(crate) drag: Option<DragState>,
-    #[serde(skip)]
     pub(crate) frame_cache: FrameCache,
-    #[serde(skip)]
-    pub(crate) palette_cache: Option<(PaletteFilter, PaletteGroups)>,
-    #[serde(skip)]
     pub(crate) tooltip_cache: Option<(
         crate::placement::types::InstanceId,
         crate::placement::types::Rotation,
         String,
     )>,
-    #[serde(skip)]
     pub(crate) import_bind: Bind<Option<String>, String>,
-    #[serde(skip)]
     pub(crate) export_bind: Bind<Option<String>, String>,
-    #[serde(skip)]
     pub(crate) status_message: Option<String>,
-    #[serde(skip)]
-    pub(crate) share_url_dialog_open: bool,
-    #[serde(skip)]
-    pub(crate) share_url_input: String,
-    #[serde(skip)]
-    pub(crate) share_url_focus_pending: bool,
-    #[serde(skip)]
-    pub(crate) shortcuts_dialog_open: bool,
+}
+
+impl serde::Serialize for TemplateApp {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct as _;
+        let mut st = serializer.serialize_struct("TemplateApp", 10)?;
+        st.serialize_field("schema_version", &self.schema_version)?;
+        st.serialize_field("layout", &self.layout)?;
+        st.serialize_field("selected", &self.selected)?;
+        st.serialize_field("palette_selection", &self.palette.palette_selection)?;
+        st.serialize_field("palette_search", &self.palette.palette_search)?;
+        st.serialize_field(
+            "palette_category_filter",
+            &self.palette.palette_category_filter,
+        )?;
+        st.serialize_field("palette_sort", &self.palette.palette_sort)?;
+        st.serialize_field("palette_expanded", &self.palette.palette_expanded)?;
+        st.serialize_field("pan", &self.view.pan)?;
+        st.serialize_field("zoom", &self.view.zoom)?;
+        st.end()
+    }
 }
 
 impl TemplateApp {
@@ -213,9 +212,9 @@ impl eframe::App for TemplateApp {
                         ui.close();
                     }
                     if ui.button("Import share URL…").clicked() {
-                        self.share_url_input.clear();
-                        self.share_url_dialog_open = true;
-                        self.share_url_focus_pending = true;
+                        self.dialogs.share_url_input.clear();
+                        self.dialogs.share_url_dialog_open = true;
+                        self.dialogs.share_url_focus_pending = true;
                         ui.close();
                     }
                     if ui.button("Copy share URL").clicked() {
@@ -242,7 +241,7 @@ impl eframe::App for TemplateApp {
                 });
                 ui.menu_button("Help", |ui| {
                     if ui.button("Keyboard shortcuts…").clicked() {
-                        self.shortcuts_dialog_open = true;
+                        self.dialogs.shortcuts_dialog_open = true;
                         ui.close();
                     }
                 });
@@ -271,10 +270,10 @@ impl eframe::App for TemplateApp {
         egui::CentralPanel::default().show(ui, |ui| {
             self.canvas_panel(ui);
         });
-        if self.share_url_dialog_open {
+        if self.dialogs.share_url_dialog_open {
             self.share_url_dialog(ui.ctx());
         }
-        if self.shortcuts_dialog_open {
+        if self.dialogs.shortcuts_dialog_open {
             self.shortcuts_dialog(ui.ctx());
         }
     }
@@ -296,7 +295,7 @@ mod tests {
         assert_eq!(app.schema_version, 0);
         assert!(app.migrate());
         assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
-        assert_eq!(app.zoom, 2.5);
+        assert_eq!(app.view.zoom, 2.5);
     }
 
     #[test]
@@ -313,7 +312,7 @@ mod tests {
         let mut app: TemplateApp = serde_json::from_str(json).expect("parse save");
         assert!(app.migrate());
         assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
-        assert_eq!(app.zoom, 1.5);
+        assert_eq!(app.view.zoom, 1.5);
     }
 
     #[test]
@@ -323,7 +322,7 @@ mod tests {
         assert_eq!(app.schema_version, 0);
         assert!(app.migrate());
         assert_eq!(app.schema_version, CURRENT_SCHEMA_VERSION);
-        assert_eq!(app.zoom, 2.5);
+        assert_eq!(app.view.zoom, 2.5);
     }
 
     #[test]

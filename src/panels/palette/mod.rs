@@ -11,66 +11,62 @@ impl TemplateApp {
 
         ui.horizontal(|ui| {
             ui.label("Search:");
-            ui.text_edit_singleline(&mut self.palette_search);
+            ui.text_edit_singleline(&mut self.palette.palette_search);
         });
         ui.horizontal(|ui| {
             ui.label("Category:");
             egui::ComboBox::from_id_salt("palette_category_filter")
                 .selected_text(
-                    self.palette_category_filter
+                    self.palette
+                        .palette_category_filter
                         .map_or_else(|| "All".to_owned(), |c| format!("{c:?}")),
                 )
                 .show_ui(ui, |ui| {
                     if ui
-                        .selectable_label(self.palette_category_filter.is_none(), "All")
+                        .selectable_label(self.palette.palette_category_filter.is_none(), "All")
                         .clicked()
                     {
-                        self.palette_category_filter = None;
+                        self.palette.palette_category_filter = None;
                     }
                     for cat in Category::ALL {
                         if ui
                             .selectable_label(
-                                self.palette_category_filter == Some(cat),
+                                self.palette.palette_category_filter == Some(cat),
                                 format!("{cat:?}"),
                             )
                             .clicked()
                         {
-                            self.palette_category_filter = Some(cat);
+                            self.palette.palette_category_filter = Some(cat);
                         }
                     }
                 });
             ui.label("Sort:");
             egui::ComboBox::from_id_salt("palette_sort")
-                .selected_text(format!("{:?}", self.palette_sort))
+                .selected_text(format!("{:?}", self.palette.palette_sort))
                 .show_ui(ui, |ui| {
                     for sort in [PaletteSort::Id, PaletteSort::Size] {
                         if ui
-                            .selectable_label(self.palette_sort == sort, format!("{sort:?}"))
+                            .selectable_label(
+                                self.palette.palette_sort == sort,
+                                format!("{sort:?}"),
+                            )
                             .clicked()
                         {
-                            self.palette_sort = sort;
+                            self.palette.palette_sort = sort;
                         }
                     }
                 });
         });
         ui.separator();
 
-        let Self {
-            palette_search,
-            palette_category_filter,
-            palette_sort,
-            palette_expanded,
-            palette_selection,
-            selected,
-            palette_cache,
-            ..
-        } = self;
+        let palette = &mut self.palette;
+        let selected = &mut self.selected;
 
         let groups = cached_groups(
-            palette_cache,
-            palette_search,
-            *palette_category_filter,
-            *palette_sort,
+            &mut palette.palette_cache,
+            &palette.palette_search,
+            palette.palette_category_filter,
+            palette.palette_sort,
         );
 
         egui::ScrollArea::vertical()
@@ -78,7 +74,7 @@ impl TemplateApp {
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 for (cat, entries) in groups {
-                    let open = palette_expanded.contains(cat);
+                    let open = palette.palette_expanded.contains(cat);
                     let header_resp = ui
                         .horizontal(|ui| {
                             let resp = ui.button(if open { "▾" } else { "▸" });
@@ -88,14 +84,14 @@ impl TemplateApp {
                         .inner;
                     if header_resp.clicked() {
                         if open {
-                            palette_expanded.remove(cat);
+                            palette.palette_expanded.remove(cat);
                         } else {
-                            palette_expanded.insert(*cat);
+                            palette.palette_expanded.insert(*cat);
                         }
                     }
                     if open {
                         for (id, building) in entries {
-                            palette_row(ui, palette_selection, selected, id, building);
+                            palette_row(ui, &mut palette.palette_selection, selected, id, building);
                         }
                     }
                 }

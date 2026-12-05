@@ -17,8 +17,8 @@ impl TemplateApp {
         let a = ui.input(|i| i.key_pressed(egui::Key::A));
         let text_focused = ui.memory(|m| m.focused().is_some());
         if escape {
-            if self.shortcuts_dialog_open {
-                self.shortcuts_dialog_open = false;
+            if self.dialogs.shortcuts_dialog_open {
+                self.dialogs.shortcuts_dialog_open = false;
                 return;
             }
             self.drag = None;

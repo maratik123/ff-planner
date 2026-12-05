@@ -31,7 +31,7 @@ impl TemplateApp {
         if !rect.contains(pointer) {
             return;
         }
-        let place = palette_drop_pos(rect, self.pan, self.zoom, pointer, def.grid);
+        let place = palette_drop_pos(rect, self.view.pan, self.view.zoom, pointer, def.grid);
         self.paint_palette_ghost(painter, rect, id, place, def);
         ui.ctx().request_repaint();
     }
@@ -40,7 +40,7 @@ impl TemplateApp {
         if !rect.contains(pointer) {
             return;
         }
-        let place = palette_drop_pos(rect, self.pan, self.zoom, pointer, def.grid);
+        let place = palette_drop_pos(rect, self.view.pan, self.view.zoom, pointer, def.grid);
         let ok = self.place_building(id, place);
         self.palette_drop_feedback(ok);
     }

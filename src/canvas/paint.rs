@@ -61,8 +61,8 @@ fn grid_lines(start: i32, end: i32) -> Vec<i32> {
 
 impl TemplateApp {
     pub(crate) fn paint_grid(&self, painter: &egui::Painter, rect: egui::Rect) {
-        let o = origin(rect, self.pan);
-        let cell = cell_size(self.zoom);
+        let o = origin(rect, self.view.pan);
+        let cell = cell_size(self.view.zoom);
         let start_gx = geometry::clamp_to_i32(((rect.min.x - o.x) / cell).floor());
         let start_gy = geometry::clamp_to_i32(((rect.min.y - o.y) / cell).floor());
         let end_gx = geometry::clamp_to_i32(((rect.max.x - o.x) / cell).ceil());
@@ -99,7 +99,7 @@ impl TemplateApp {
             self.paint_one_building(painter, rect, id, b, def, &highlights);
             if issue_ids.contains(&id) {
                 let dims = b.rotation.dimensions(def.grid);
-                let br = building_rect(rect, self.pan, self.zoom, b, dims);
+                let br = building_rect(rect, self.view.pan, self.view.zoom, b, dims);
                 let selected = self.selected.contains(&id);
                 painter.rect_stroke(
                     br,
@@ -121,7 +121,7 @@ impl TemplateApp {
         highlights: &BTreeMap<Category, bool>,
     ) {
         let dims = b.rotation.dimensions(def.grid);
-        let br = building_rect(rect, self.pan, self.zoom, b, dims);
+        let br = building_rect(rect, self.view.pan, self.view.zoom, b, dims);
         let mut color = category_color(def.category);
         let is_dragged = self
             .drag
@@ -171,9 +171,9 @@ impl TemplateApp {
     }
 
     pub(crate) fn paint_ghost(&mut self, painter: &egui::Painter, rect: egui::Rect) {
-        let cell = cell_size(self.zoom);
-        let pan = self.pan;
-        let zoom = self.zoom;
+        let cell = cell_size(self.view.zoom);
+        let pan = self.view.pan;
+        let zoom = self.view.zoom;
         let Some(drag) = self.drag.as_mut() else {
             return;
         };
@@ -225,7 +225,7 @@ impl TemplateApp {
         place: TilePos,
         def: &Building,
     ) {
-        let cell = cell_size(self.zoom);
+        let cell = cell_size(self.view.zoom);
         let valid = self
             .layout
             .can_place_ignoring(id, place, Rotation::Zero, None);
@@ -239,7 +239,7 @@ impl TemplateApp {
         } else {
             Color32::from_rgb(0xe0, 0x40, 0x40)
         };
-        let p = geometry::grid_to_screen(rect, self.pan, self.zoom, place);
+        let p = geometry::grid_to_screen(rect, self.view.pan, self.view.zoom, place);
         let br = egui::Rect::from_min_size(
             p,
             vec2(

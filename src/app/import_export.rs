@@ -38,27 +38,27 @@ impl TemplateApp {
         self.history = LayoutHistory::default();
         self.drag = None;
         self.frame_cache = FrameCache::default();
-        self.palette_cache = None;
+        self.palette.palette_cache = None;
         self.import_bind = Bind::new(false);
         self.export_bind = Bind::new(false);
         self.status_message = None;
-        self.share_url_dialog_open = false;
-        self.share_url_input.clear();
-        self.share_url_focus_pending = false;
-        self.shortcuts_dialog_open = false;
+        self.dialogs.share_url_dialog_open = false;
+        self.dialogs.share_url_input.clear();
+        self.dialogs.share_url_focus_pending = false;
+        self.dialogs.shortcuts_dialog_open = false;
     }
 
     fn replace_persisted_state(&mut self, imported: Self, status_message: &str) {
         self.schema_version = imported.schema_version;
         self.layout = imported.layout;
         self.selected = imported.selected;
-        self.palette_selection = imported.palette_selection;
-        self.palette_search = imported.palette_search;
-        self.palette_category_filter = imported.palette_category_filter;
-        self.palette_sort = imported.palette_sort;
-        self.palette_expanded = imported.palette_expanded;
-        self.pan = imported.pan;
-        self.zoom = imported.zoom;
+        self.palette.palette_selection = imported.palette.palette_selection;
+        self.palette.palette_search = imported.palette.palette_search;
+        self.palette.palette_category_filter = imported.palette.palette_category_filter;
+        self.palette.palette_sort = imported.palette.palette_sort;
+        self.palette.palette_expanded = imported.palette.palette_expanded;
+        self.view.pan = imported.view.pan;
+        self.view.zoom = imported.view.zoom;
         self.reset_shared_state();
         self.status_message = Some(status_message.to_owned());
     }
@@ -165,10 +165,10 @@ mod tests {
             .expect("add");
         let id = app.layout.iter().next().expect("building").0;
         app.selected = Selection::from([id].as_slice());
-        app.pan = Vec2::new(10.0, 20.0);
-        app.zoom = 2.5;
+        app.view.pan = Vec2::new(10.0, 20.0);
+        app.view.zoom = 2.5;
         app.status_message = Some("stale".to_owned());
-        app.palette_cache = Some((
+        app.palette.palette_cache = Some((
             crate::panels::palette::filter::PaletteFilter::default(),
             PaletteGroups::default(),
         ));
@@ -181,10 +181,10 @@ mod tests {
 
         assert_eq!(app.layout.len(), 0);
         assert!(app.selected.is_empty());
-        assert_eq!(app.pan, Vec2::ZERO);
-        assert_eq!(app.zoom, 1.0);
+        assert_eq!(app.view.pan, Vec2::ZERO);
+        assert_eq!(app.view.zoom, 1.0);
         assert_eq!(app.status_message.as_deref(), Some("New plan"));
-        assert!(app.palette_cache.is_none());
+        assert!(app.palette.palette_cache.is_none());
         assert!(app.import_bind.take().is_none());
         assert!(app.export_bind.take().is_none());
     }
@@ -195,7 +195,7 @@ mod tests {
         app.layout
             .add("Academy", TilePos { x: 0, y: 0 }, Rotation::Zero)
             .expect("add");
-        app.palette_cache = Some((
+        app.palette.palette_cache = Some((
             crate::panels::palette::filter::PaletteFilter::default(),
             PaletteGroups::default(),
         ));
@@ -207,10 +207,13 @@ mod tests {
         imported.import_share_url(&hash);
 
         let mut target = TemplateApp {
-            palette_cache: Some((
-                crate::panels::palette::filter::PaletteFilter::default(),
-                PaletteGroups::default(),
-            )),
+            palette: crate::app::state::PaletteState {
+                palette_cache: Some((
+                    crate::panels::palette::filter::PaletteFilter::default(),
+                    PaletteGroups::default(),
+                )),
+                ..Default::default()
+            },
             ..TemplateApp::default()
         };
         target
@@ -218,7 +221,7 @@ mod tests {
             .request(async { Ok::<Option<String>, String>(Some("x".to_owned())) });
         target.apply_imported(imported);
 
-        assert!(target.palette_cache.is_none());
+        assert!(target.palette.palette_cache.is_none());
         assert!(target.import_bind.take().is_none());
         assert_eq!(target.status_message.as_deref(), Some("Plan imported"));
     }

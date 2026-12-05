@@ -73,14 +73,14 @@ impl TemplateApp {
         self.history = LayoutHistory::default();
         self.drag = None;
         self.frame_cache = FrameCache::default();
-        self.palette_cache = None;
+        self.palette.palette_cache = None;
         self.import_bind = Bind::new(false);
         self.export_bind = Bind::new(false);
         self.status_message = None;
-        self.share_url_dialog_open = false;
-        self.share_url_input.clear();
-        self.share_url_focus_pending = false;
-        self.shortcuts_dialog_open = false;
+        self.dialogs.share_url_dialog_open = false;
+        self.dialogs.share_url_input.clear();
+        self.dialogs.share_url_focus_pending = false;
+        self.dialogs.shortcuts_dialog_open = false;
     }
 }
 
@@ -324,16 +324,16 @@ mod tests {
             moved: true,
             session: None,
         });
-        app.palette_cache = Some((PaletteFilter::default(), PaletteGroups::default()));
+        app.palette.palette_cache = Some((PaletteFilter::default(), PaletteGroups::default()));
         app.import_bind
             .request(async { Ok::<Option<String>, String>(Some("x".to_owned())) });
         app.export_bind
             .request(async { Ok::<Option<String>, String>(Some("y".to_owned())) });
         app.status_message = Some("stale".to_owned());
-        app.share_url_dialog_open = true;
-        app.share_url_input = "http://example".to_owned();
-        app.share_url_focus_pending = true;
-        app.shortcuts_dialog_open = true;
+        app.dialogs.share_url_dialog_open = true;
+        app.dialogs.share_url_input = "http://example".to_owned();
+        app.dialogs.share_url_focus_pending = true;
+        app.dialogs.shortcuts_dialog_open = true;
 
         let json = export_json(&app).expect("export");
         for key in [
@@ -354,14 +354,14 @@ mod tests {
 
         let mut back = import_json(&json).expect("import");
         assert!(back.drag.is_none());
-        assert!(back.palette_cache.is_none());
+        assert!(back.palette.palette_cache.is_none());
         assert!(back.import_bind.take().is_none());
         assert!(back.export_bind.take().is_none());
         assert!(back.status_message.is_none());
-        assert!(!back.share_url_dialog_open);
-        assert_eq!(back.share_url_input, "");
-        assert!(!back.share_url_focus_pending);
-        assert!(!back.shortcuts_dialog_open);
+        assert!(!back.dialogs.share_url_dialog_open);
+        assert_eq!(back.dialogs.share_url_input, "");
+        assert!(!back.dialogs.share_url_focus_pending);
+        assert!(!back.dialogs.shortcuts_dialog_open);
         let mut undo_scratch = Layout::default();
         assert!(back.history.undo(&mut undo_scratch).is_none());
     }

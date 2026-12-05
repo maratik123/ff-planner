@@ -4,7 +4,7 @@ use crate::app::TemplateApp;
 
 impl TemplateApp {
     pub(crate) fn shortcuts_dialog(&mut self, ctx: &egui::Context) {
-        let mut open = self.shortcuts_dialog_open;
+        let mut open = self.dialogs.shortcuts_dialog_open;
         egui::Window::new("Keyboard shortcuts")
             .collapsible(false)
             .resizable(false)
@@ -47,11 +47,11 @@ impl TemplateApp {
                     open = false;
                 }
             });
-        self.shortcuts_dialog_open = open;
+        self.dialogs.shortcuts_dialog_open = open;
     }
 
     pub(crate) fn share_url_dialog(&mut self, ctx: &egui::Context) {
-        let mut open = self.share_url_dialog_open;
+        let mut open = self.dialogs.share_url_dialog_open;
         let mut confirm = false;
         let mut cancel = false;
         egui::Window::new("Import share URL")
@@ -61,13 +61,13 @@ impl TemplateApp {
             .show(ctx, |ui| {
                 ui.label("Paste a share URL or hash:");
                 let response = ui.add(
-                    egui::TextEdit::singleline(&mut self.share_url_input)
+                    egui::TextEdit::singleline(&mut self.dialogs.share_url_input)
                         .hint_text("https://…#… or #…")
                         .desired_width(400.0),
                 );
-                if self.share_url_focus_pending {
+                if self.dialogs.share_url_focus_pending {
                     ui.memory_mut(|m| m.request_focus(response.id));
-                    self.share_url_focus_pending = false;
+                    self.dialogs.share_url_focus_pending = false;
                 }
                 ui.horizontal(|ui| {
                     if ui.button("Import").clicked() {
@@ -84,14 +84,14 @@ impl TemplateApp {
                 }
             });
         if confirm {
-            let input = self.share_url_input.clone();
+            let input = self.dialogs.share_url_input.clone();
             self.import_share_url(&input);
             open = false;
         }
         if cancel {
             open = false;
         }
-        self.share_url_dialog_open = open;
+        self.dialogs.share_url_dialog_open = open;
     }
 }
 
@@ -122,8 +122,11 @@ mod tests {
         let hash = crate::transfer::encode_url_hash(&app).expect("encode");
 
         let mut fresh = TemplateApp {
-            share_url_input: format!("https://example.com/app/#{hash}"),
-            share_url_dialog_open: true,
+            dialogs: crate::app::state::DialogState {
+                share_url_input: format!("https://example.com/app/#{hash}"),
+                share_url_dialog_open: true,
+                ..Default::default()
+            },
             ..TemplateApp::default()
         };
 
@@ -132,7 +135,7 @@ mod tests {
         out.textures_delta.clear();
 
         assert_eq!(fresh.layout.len(), 1);
-        assert!(!fresh.share_url_dialog_open);
+        assert!(!fresh.dialogs.share_url_dialog_open);
         assert_eq!(fresh.status_message.as_deref(), Some("Plan imported"));
     }
 
@@ -145,9 +148,12 @@ mod tests {
         let hash = crate::transfer::encode_url_hash(&app).expect("encode");
 
         let mut fresh = TemplateApp {
-            share_url_input: hash,
-            share_url_dialog_open: true,
-            share_url_focus_pending: true,
+            dialogs: crate::app::state::DialogState {
+                share_url_input: hash,
+                share_url_dialog_open: true,
+                share_url_focus_pending: true,
+                ..Default::default()
+            },
             ..TemplateApp::default()
         };
 
@@ -156,13 +162,16 @@ mod tests {
         out.textures_delta.clear();
 
         assert_eq!(fresh.layout.len(), 1);
-        assert!(!fresh.share_url_dialog_open);
+        assert!(!fresh.dialogs.share_url_dialog_open);
     }
 
     #[test]
     fn shortcuts_dialog_stays_open_without_interaction() {
         let mut app = TemplateApp {
-            shortcuts_dialog_open: true,
+            dialogs: crate::app::state::DialogState {
+                shortcuts_dialog_open: true,
+                ..Default::default()
+            },
             ..TemplateApp::default()
         };
 
@@ -172,6 +181,6 @@ mod tests {
         });
         out.textures_delta.clear();
 
-        assert!(app.shortcuts_dialog_open);
+        assert!(app.dialogs.shortcuts_dialog_open);
     }
 }

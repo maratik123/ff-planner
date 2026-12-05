@@ -11,7 +11,8 @@ use super::geometry::{DRAG_THRESHOLD_PX, cell_size, hit_building};
 
 impl TemplateApp {
     pub(crate) fn begin_drag(&mut self, rect: egui::Rect, pointer: Pos2) {
-        let Some(id) = hit_building(&self.layout, rect, self.pan, self.zoom, pointer) else {
+        let Some(id) = hit_building(&self.layout, rect, self.view.pan, self.view.zoom, pointer)
+        else {
             return;
         };
         crate::selection::prune_selection(&self.layout, &mut self.selected);
@@ -67,7 +68,7 @@ impl TemplateApp {
     }
 
     pub(crate) fn update_drag(&mut self, pointer: Pos2) {
-        let cell = cell_size(self.zoom);
+        let cell = cell_size(self.view.zoom);
         let Some(drag) = self.drag.as_mut() else {
             return;
         };

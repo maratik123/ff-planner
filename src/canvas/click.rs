@@ -44,13 +44,13 @@ impl TemplateApp {
     }
 
     fn place_at_click(&mut self, rect: egui::Rect, click: Pos2) {
-        let Some(sel) = self.palette_selection.clone() else {
+        let Some(sel) = self.palette.palette_selection.clone() else {
             return;
         };
         let Some(def) = building_def(&sel) else {
             return;
         };
-        let place = palette_drop_pos(rect, self.pan, self.zoom, click, def.grid);
+        let place = palette_drop_pos(rect, self.view.pan, self.view.zoom, click, def.grid);
         self.place_building(&sel, place);
     }
 
@@ -62,7 +62,7 @@ impl TemplateApp {
         } else {
             self.selected = Selection::from([id]);
         }
-        self.palette_selection = None;
+        self.palette.palette_selection = None;
     }
 
     fn handle_place_click(&mut self, rect: egui::Rect, click: Pos2) {
@@ -74,11 +74,11 @@ impl TemplateApp {
     }
 
     pub(crate) fn handle_click(&mut self, ui: &egui::Ui, rect: egui::Rect, click: Pos2) {
-        let hit = hit_building(&self.layout, rect, self.pan, self.zoom, click);
+        let hit = hit_building(&self.layout, rect, self.view.pan, self.view.zoom, click);
         let modifiers = ui.input(|i| i.modifiers);
         if let Some(id) = hit {
             self.handle_hit_click(modifiers, id);
-        } else if self.palette_selection.is_some() {
+        } else if self.palette.palette_selection.is_some() {
             self.handle_place_click(rect, click);
         } else {
             self.handle_clear_click();
