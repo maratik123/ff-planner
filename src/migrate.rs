@@ -31,6 +31,8 @@ struct RawOldPlacedBuilding {
     rotation: Rotation,
 }
 
+// Both shapes are `{"buildings": [...]}`, so untagged matching tries `New(Layout)`
+// first; the order must not be changed or old saves would be misread as new.
 /// New format deserializes straight into `Layout`; the old format goes through
 /// a raw intermediate type so migration can remap `u64` ids to `InstanceId`.
 #[derive(serde::Deserialize)]

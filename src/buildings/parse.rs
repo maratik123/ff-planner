@@ -97,7 +97,12 @@ fn parse_dump(raw: &str) -> Option<BTreeMap<String, Building>> {
             .into_iter()
             .filter_map(|mut raw| {
                 let identifier = std::mem::take(&mut raw.identifier);
-                Building::from_raw(raw).map(|b| (identifier, b))
+                if let Some(b) = Building::from_raw(raw) {
+                    Some((identifier, b))
+                } else {
+                    log::warn!("dropping building '{identifier}': invalid grid dimensions");
+                    None
+                }
             })
             .collect(),
     )
