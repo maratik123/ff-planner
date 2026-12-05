@@ -10,10 +10,7 @@ use super::types::{
     BuildGroup, Building, BuildsiteClearingMode, Category, PlaceableGridType, Prerequisite, Rect,
 };
 
-const RAW: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/data/building_dump.json"
-));
+const RAW: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/building_dump.bin"));
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -90,8 +87,8 @@ struct BuildingDump {
     buildings: Vec<RawBuilding>,
 }
 
-fn parse_dump(raw: &str) -> Option<BTreeMap<String, Building>> {
-    let dump: BuildingDump = serde_json::from_str(raw).ok()?;
+fn parse_dump(raw: &[u8]) -> Option<BTreeMap<String, Building>> {
+    let dump: BuildingDump = postcard::from_bytes(raw).ok()?;
     Some(
         dump.buildings
             .into_iter()
@@ -146,13 +143,19 @@ pub(crate) fn format_building_tooltip(id: &str, size: &str, def: Option<&Buildin
 }
 
 #[cfg(test)]
+const JSON: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/data/building_dump.json"
+));
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::buildings::types::{BuildGroup, BuildsiteClearingMode, Category, Rect};
     use std::num::NonZeroU32;
 
     fn raw_dump() -> BuildingDump {
-        serde_json::from_str(RAW).expect("embedded building dump must parse")
+        postcard::from_bytes(RAW).expect("embedded building dump must parse")
     }
 
     #[test]
@@ -163,7 +166,7 @@ mod tests {
 
     #[test]
     fn total_matches_number_of_buildings() {
-        let value: serde_json::Value = serde_json::from_str(RAW).expect("valid dump json");
+        let value: serde_json::Value = serde_json::from_str(JSON).expect("valid dump json");
         let total = value["total"].as_u64().expect("total must be a number");
         let len = value["buildings"]
             .as_array()
@@ -304,7 +307,7 @@ mod panic_tests {
 
     #[test]
     fn parse_dump_returns_none_on_bad_json() {
-        assert_matches!(parse_dump("not json"), None);
+        assert_matches!(parse_dump(b"not json"), None);
     }
 
     #[test]

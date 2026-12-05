@@ -17,6 +17,7 @@ log = "0.4"
 # You only need serde if you want app persistence:
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", default-features = false, features = ["alloc"] }
+postcard = { version = "1.2", default-features = false, features = ["alloc"] }
 rstar = "0.14"
 itertools = "0.15"
 slotmap = { version = "1", features = ["serde"] }
@@ -26,6 +27,11 @@ base64 = "0.23"
 miniz_oxide = "0.9"
 rfd = "0.18"
 egui-async = "0.9"
+
+[build-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
+postcard = { version = "1.2", default-features = false, features = ["alloc"] }
 
 # native:
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
