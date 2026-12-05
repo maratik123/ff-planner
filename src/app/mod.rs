@@ -12,7 +12,7 @@ pub(crate) mod state;
 
 pub(crate) mod import_export;
 
-/// We derive Serialize so we can persist app state on shutdown.
+/// We serialize manually so only durable plan state is persisted on shutdown.
 ///
 /// Deserialize is custom: new saves deserialize straight into `TemplateApp`,
 /// old saves go through the raw intermediate type so migration can remap old `u64` ids.

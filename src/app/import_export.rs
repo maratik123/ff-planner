@@ -1,8 +1,4 @@
-use egui_async::Bind;
-
 use super::TemplateApp;
-use crate::frame_cache::FrameCache;
-use crate::history::layout_history::LayoutHistory;
 
 pub(super) async fn export_file(json: String) -> Result<Option<String>, String> {
     let Some(file) = rfd::AsyncFileDialog::new()
@@ -33,21 +29,6 @@ pub(super) async fn import_file() -> Result<Option<String>, String> {
 }
 
 impl TemplateApp {
-    fn reset_shared_state(&mut self) {
-        self.tooltip_cache = None;
-        self.history = LayoutHistory::default();
-        self.drag = None;
-        self.frame_cache = FrameCache::default();
-        self.palette.palette_cache = None;
-        self.import_bind = Bind::new(false);
-        self.export_bind = Bind::new(false);
-        self.status_message = None;
-        self.dialogs.share_url_dialog_open = false;
-        self.dialogs.share_url_input.clear();
-        self.dialogs.share_url_focus_pending = false;
-        self.dialogs.shortcuts_dialog_open = false;
-    }
-
     fn replace_persisted_state(&mut self, imported: Self, status_message: &str) {
         self.schema_version = imported.schema_version;
         self.layout = imported.layout;
@@ -59,7 +40,7 @@ impl TemplateApp {
         self.palette.palette_expanded = imported.palette.palette_expanded;
         self.view.pan = imported.view.pan;
         self.view.zoom = imported.view.zoom;
-        self.reset_shared_state();
+        self.reset_transient_state();
         self.status_message = Some(status_message.to_owned());
     }
 

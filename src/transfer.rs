@@ -69,7 +69,8 @@ pub(crate) fn export_json(app: &TemplateApp) -> Result<String, ImportError> {
 
 impl TemplateApp {
     /// Reset all transient UI/session state to fresh defaults.
-    fn reset_transient_state(&mut self) {
+    pub(crate) fn reset_transient_state(&mut self) {
+        self.tooltip_cache = None;
         self.history = LayoutHistory::default();
         self.drag = None;
         self.frame_cache = FrameCache::default();
