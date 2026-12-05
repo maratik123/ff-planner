@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use itertools::Itertools as _;
 
@@ -6,16 +6,6 @@ use crate::buildings::parse::BUILDING_DEFS;
 use crate::placement::layout::Layout;
 use crate::placement::types::{InstanceId, TilePos};
 use crate::validation::{Issue, IssueKind};
-
-fn overlap_issues_from_pairs(
-    layout: &Layout,
-    overlap_pairs: BTreeMap<(InstanceId, InstanceId), BTreeSet<TilePos>>,
-) -> BTreeSet<Issue> {
-    overlap_pairs
-        .into_iter()
-        .map(move |((id, other), cells)| overlap_issue(layout, id, other, &cells))
-        .collect()
-}
 
 fn overlap_issue(
     layout: &Layout,
@@ -39,7 +29,7 @@ fn overlap_issue(
 }
 
 pub(crate) fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
-    let mut overlap_pairs: BTreeMap<(InstanceId, InstanceId), BTreeSet<TilePos>> = BTreeMap::new();
+    let mut issues = BTreeSet::new();
     let building_defs = &*BUILDING_DEFS;
     for (id, b) in layout {
         let Some(def) = building_defs.get(&b.building_identifier) else {
@@ -47,50 +37,59 @@ pub(crate) fn overlap_issues(layout: &Layout) -> BTreeSet<Issue> {
         };
         let dims = b.rotation.dimensions(def.grid);
         for (other_id, cells) in layout.get_collisions(b.pos, dims) {
-            // Report each pair once, from the higher-id side, so attribution
-            // does not depend on SlotMap iteration order.
-            if id <= other_id {
+            if other_id == id {
+                // get_collisions always returns the building's own entry; only
+                // report it when the wrapped cells genuinely collide with themselves.
+                let nominal = dims.width.get() as u64 * dims.height.get() as u64;
+                if (cells.len() as u64) < nominal {
+                    let cell_list = cells
+                        .iter()
+                        .map(|c| format!("({}, {})", c.x, c.y))
+                        .join(", ");
+                    issues.insert(Issue {
+                        kind: IssueKind::Overlap,
+                        instance_id: id,
+                        detail: format!("cells {cell_list} overlap itself"),
+                    });
+                }
                 continue;
             }
-            overlap_pairs.insert((id, other_id), cells);
+            issues.insert(overlap_issue(layout, id, other_id, &cells));
         }
     }
-    overlap_issues_from_pairs(layout, overlap_pairs)
+    issues
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::buildings::parse::building_def;
-    use crate::placement::types::{PlacedBuilding, Rotation, rotation_dims};
+    use crate::placement::types::{PlacedBuilding, Rotation};
     use crate::spatial::torus::torus_cells;
+    use std::collections::BTreeMap;
 
     fn overlap_issues_reference(layout: &Layout) -> BTreeSet<Issue> {
-        let mut seen_cells: BTreeMap<TilePos, InstanceId> = BTreeMap::new();
-        let mut overlap_cells: BTreeMap<(InstanceId, InstanceId), BTreeSet<TilePos>> =
-            BTreeMap::new();
+        let mut cells_by_id: BTreeMap<InstanceId, BTreeSet<TilePos>> = BTreeMap::new();
         for (id, b) in layout {
-            if building_def(&b.building_identifier).is_none() {
-                continue;
-            }
-            let Some(dims) = rotation_dims(&b.building_identifier, b.rotation) else {
+            let Some(def) = building_def(&b.building_identifier) else {
                 continue;
             };
-            let cells = torus_cells(b.pos, dims);
-            for cell in cells.iter().copied() {
-                if let Some(other_id) = seen_cells.get(&cell) {
-                    if *other_id != id {
-                        overlap_cells
-                            .entry((id, *other_id))
-                            .or_default()
-                            .insert(cell);
-                    }
-                } else {
-                    seen_cells.insert(cell, id);
+            let dims = b.rotation.dimensions(def.grid);
+            cells_by_id.insert(id, torus_cells(b.pos, dims));
+        }
+        let mut issues = BTreeSet::new();
+        for (id, cells) in &cells_by_id {
+            for (other_id, other_cells) in &cells_by_id {
+                if other_id == id {
+                    continue;
+                }
+                let shared: BTreeSet<TilePos> = cells.intersection(other_cells).copied().collect();
+                if !shared.is_empty() {
+                    issues.insert(overlap_issue(layout, *id, *other_id, &shared));
                 }
             }
         }
-        overlap_issues_from_pairs(layout, overlap_cells)
+        issues
     }
 
     fn add(layout: &mut Layout, identifier: &str, x: i32, y: i32) -> InstanceId {
@@ -120,15 +119,13 @@ mod tests {
 
     #[test]
     fn overlap_issues_reports_all_pairs_with_shared_cell() {
-        // Three buildings overlapping the same cell: the reference (first-claimant)
-        // algorithm misses the (third, second) pair; the index-based one reports it.
         let mut layout = Layout::default();
         force_add(&mut layout, "Academy", 0, 0);
         force_add(&mut layout, "School", 1, 0);
         force_add(&mut layout, "Barn", 2, 0);
         let new = overlap_issues(&layout);
         let reference = overlap_issues_reference(&layout);
-        assert!(new.len() > reference.len());
+        assert_eq!(new, reference);
         // Every reported pair in `new` must be a genuine pair of overlapping buildings.
         for issue in &new {
             let id = issue.instance_id;
@@ -144,7 +141,7 @@ mod tests {
     }
 
     #[test]
-    fn overlap_attribution_reports_higher_instance_id() {
+    fn overlap_attribution_reports_each_conflicting_building() {
         let mut layout = Layout::default();
         let unrelated = force_add(&mut layout, "Academy", 50, 50);
         let id2 = force_add(&mut layout, "School", 1, 0);
@@ -155,9 +152,10 @@ mod tests {
             .iter()
             .filter(|i| i.kind == IssueKind::Overlap)
             .collect();
-        assert_eq!(overlaps.len(), 1);
-        let expected = if id2 > id4 { id2 } else { id4 };
-        assert_eq!(overlaps[0].instance_id, expected);
+        assert_eq!(overlaps.len(), 2);
+        let attributed: BTreeSet<_> = overlaps.iter().map(|i| i.instance_id).collect();
+        assert!(attributed.contains(&id2));
+        assert!(attributed.contains(&id4));
     }
 
     #[test]

@@ -55,9 +55,11 @@ pub(crate) fn to_i32_torus_aabbs(pos: TilePos, dims: Rect) -> TinyVec<[AABBWrapp
 }
 
 pub(crate) fn torus_cells(pos: TilePos, dims: Rect) -> BTreeSet<TilePos> {
+    let height = dims.height.get().min(i32::MAX as u32);
+    let width = dims.width.get().min(i32::MAX as u32);
     let mut cells = BTreeSet::new();
-    for dy in 0..dims.height.get() {
-        for dx in 0..dims.width.get() {
+    for dy in 0..height {
+        for dx in 0..width {
             cells.insert(TilePos {
                 x: pos.x.wrapping_add(clamp_signed(dx)),
                 y: pos.y.wrapping_add(clamp_signed(dy)),
@@ -218,5 +220,11 @@ mod tests {
         assert_eq!(aabbs.len(), 1);
         let (x0, x1) = aabb_x_range(&aabbs[0]);
         assert_eq!((x0, x1), (0, i32::MAX - 1));
+    }
+
+    #[test]
+    fn clamp_signed_clamps_to_i32_max() {
+        assert_eq!(clamp_signed(u32::MAX), i32::MAX);
+        assert_eq!(clamp_signed(i32::MAX as u32), i32::MAX);
     }
 }
