@@ -11,13 +11,13 @@
       "src": "./assets/favicon-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ],
   "lang": "en-US",
   "id": "./index.html",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "white",
-  "theme_color": "white"
+  "background_color": "#1a1a1a",
+  "theme_color": "#1a1a1a"
 }
