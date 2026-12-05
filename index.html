@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+
+    <!-- Disable zooming: -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+
+    <!-- change this to your project name -->
+    <title>ff_planner</title>
+
+    <!-- config for our rust wasm binary. go to https://trunk-rs.github.io/trunk/guide/assets/#rust for more customization -->
+    
+<script type="module">
+import init, * as bindings from 'https://maratik123.github.io/ff-planner/ff_planner.js';
+
+const wasm = await init({ module_or_path: 'https://maratik123.github.io/ff-planner/ff_planner_bg.wasm' });
+
+
+window.wasmBindings = bindings;
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+</script>
+    <!-- this is the base url relative to which other urls will be constructed. trunk will insert this from the public-url option -->
+    <base href="https://maratik123.github.io/ff-planner/" />
+
+    <link rel="icon" href="https://maratik123.github.io/ff-planner/favicon.ico" integrity="sha384-IRxOAcAEuifC3GKeIU1lmQCjkMeoi54GI/SZePGXoMR+/6YzUx/xtZ2O0z1y6swK"/>
+
+
+    
+    
+    
+    
+    
+
+    <!-- Fonts are loaded at runtime (see src/main.rs); keep them out of the wasm binary -->
+    
+    
+    
+    
+
+
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="white">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#404040">
+
+    <link rel="stylesheet" href="https://maratik123.github.io/ff-planner/style.css" integrity="sha384-nDr/dhcfaWjq/kLBBYkoyIZli1g2ZRcNnxfJM0t6/sJCdFmJ2blcA5PuTECkK6iS"/>
+<link rel="modulepreload" href="https://maratik123.github.io/ff-planner/ff_planner.js" crossorigin="anonymous" integrity="sha384-QSqSQtXPovBu9j5Tey3KhmmWceMhfvcKVTKFBsMJ8GWFWgBRU83DrnUkY/wyJF0D"><link rel="preload" href="https://maratik123.github.io/ff-planner/ff_planner_bg.wasm" crossorigin="anonymous" integrity="sha384-fcWlWEAJfadzi1Kleeh5hex7qqsHc0PrkxDqgWdynklcZlLDscZzy/m15HloIWf0" as="fetch" type="application/wasm"></head>
+
+<body>
+<!-- The WASM code will resize the canvas dynamically -->
+<!-- the id is hardcoded in main.rs . so, make sure both match. -->
+<canvas id="the_canvas_id"></canvas>
+
+<!-- the loading spinner will be removed in main.rs -->
+<div class="centered" id="loading_text">
+    <noscript>You need javascript to use this website</noscript>
+    <p style="font-size:16px">
+        Loading…
+    </p>
+    <div class="lds-dual-ring"></div>
+</div>
+
+<!--Register Service Worker. this will cache the wasm / js scripts for offline use (for PWA functionality). -->
+<!-- Force refresh (Ctrl + F5) to load the latest files instead of cached files  -->
+<script src="https://maratik123.github.io/ff-planner/register-sw.js" defer integrity="sha384-K1iRPMVuWzyinphFkra9QROYUa1bj573TO3vaIFN2QQSkkw1b9u6hesc4/AMnql0"></script>
+</body>
+
+</html>
+
+<!-- Powered by egui: https://github.com/emilk/egui/ -->
