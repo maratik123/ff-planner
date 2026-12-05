@@ -54,6 +54,11 @@ fn grid_step(start: i32, end: i32) -> i32 {
     }
 }
 
+fn grid_lines(start: i32, end: i32) -> Vec<i32> {
+    let step = grid_step(start, end);
+    (start..=end).step_by(step as usize).collect()
+}
+
 impl TemplateApp {
     pub(crate) fn paint_grid(&self, painter: &egui::Painter, rect: egui::Rect) {
         let o = origin(rect, self.pan);
@@ -63,16 +68,14 @@ impl TemplateApp {
         let end_gx = geometry::clamp_to_i32(((rect.max.x - o.x) / cell).ceil());
         let end_gy = geometry::clamp_to_i32(((rect.max.y - o.y) / cell).ceil());
         let grid_color = Color32::from_gray(0x33);
-        let step_x = grid_step(start_gx, end_gx);
-        for gx in (start_gx..=end_gx).step_by(step_x as usize) {
+        for gx in grid_lines(start_gx, end_gx) {
             let x = o.x + gx as f32 * cell;
             painter.line_segment(
                 [egui::pos2(x, rect.min.y), egui::pos2(x, rect.max.y)],
                 Stroke::new(1.0, grid_color),
             );
         }
-        let step_y = grid_step(start_gy, end_gy);
-        for gy in (start_gy..=end_gy).step_by(step_y as usize) {
+        for gy in grid_lines(start_gy, end_gy) {
             let y = o.y + gy as f32 * cell;
             painter.line_segment(
                 [egui::pos2(rect.min.x, y), egui::pos2(rect.max.x, y)],

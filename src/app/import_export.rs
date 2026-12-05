@@ -49,23 +49,7 @@ impl TemplateApp {
         self.shortcuts_dialog_open = false;
     }
 
-    pub(super) fn new_document(&mut self) {
-        let fresh = Self::default();
-        self.schema_version = fresh.schema_version;
-        self.layout = fresh.layout;
-        self.selected = fresh.selected;
-        self.palette_selection = fresh.palette_selection;
-        self.palette_search = fresh.palette_search;
-        self.palette_category_filter = fresh.palette_category_filter;
-        self.palette_sort = fresh.palette_sort;
-        self.palette_expanded = fresh.palette_expanded;
-        self.pan = fresh.pan;
-        self.zoom = fresh.zoom;
-        self.reset_shared_state();
-        self.status_message = Some("New plan".to_owned());
-    }
-
-    fn apply_imported(&mut self, imported: Self) {
+    fn replace_persisted_state(&mut self, imported: Self, status_message: &str) {
         self.schema_version = imported.schema_version;
         self.layout = imported.layout;
         self.selected = imported.selected;
@@ -77,7 +61,16 @@ impl TemplateApp {
         self.pan = imported.pan;
         self.zoom = imported.zoom;
         self.reset_shared_state();
-        self.status_message = Some("Plan imported".to_owned());
+        self.status_message = Some(status_message.to_owned());
+    }
+
+    pub(super) fn new_document(&mut self) {
+        let fresh = Self::default();
+        self.replace_persisted_state(fresh, "New plan");
+    }
+
+    fn apply_imported(&mut self, imported: Self) {
+        self.replace_persisted_state(imported, "Plan imported");
     }
 
     fn apply_import(&mut self, text: &str) -> Result<(), crate::transfer::ImportError> {

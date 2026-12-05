@@ -52,63 +52,126 @@ impl Command {
         }
     }
 
+    /// Apply or revert a batch atomically: apply to a scratch copy first so a
+    /// failing leaf (e.g. a move whose target overlaps a not-yet-moved
+    /// sibling) leaves the real layout untouched. `reverse` iterates in
+    /// reverse order and uses the `from` positions (revert).
+    fn apply_batch(
+        cmds: &mut [Self],
+        layout: &mut Layout,
+        reverse: bool,
+    ) -> Option<Vec<(InstanceId, InstanceId)>> {
+        let mut scratch = layout.clone();
+        let mut remaps = Vec::new();
+        let n = cmds.len();
+        for i in 0..n {
+            let idx = if reverse { n - 1 - i } else { i };
+            let c = &mut cmds[idx];
+            if let Self::Move {
+                instance_id,
+                from,
+                from_rotation,
+                to,
+                to_rotation,
+                ..
+            } = c
+            {
+                let (pos, rot) = if reverse {
+                    (*from, *from_rotation)
+                } else {
+                    (*to, *to_rotation)
+                };
+                if !scratch.set_pos_unchecked(*instance_id, pos, rot) {
+                    return None;
+                }
+            } else {
+                let r = if reverse {
+                    c.revert(&mut scratch)
+                } else {
+                    c.apply(&mut scratch)
+                }?;
+                remaps.extend(r);
+            }
+        }
+        *layout = scratch;
+        Some(remaps)
+    }
+
+    fn apply_leaf(
+        &mut self,
+        layout: &mut Layout,
+        reverse: bool,
+    ) -> Option<Vec<(InstanceId, InstanceId)>> {
+        let mut remaps = Vec::new();
+        let ok = self.for_each_mut(reverse, &mut |c| match c {
+            Self::Add { placed, id } => {
+                if reverse {
+                    match *id {
+                        Some(id) => layout.remove(id),
+                        None => true,
+                    }
+                } else {
+                    let old = *id;
+                    let Some(new_id) =
+                        layout.add(&placed.building_identifier, placed.pos, placed.rotation)
+                    else {
+                        return false;
+                    };
+                    *id = Some(new_id);
+                    if let Some(old) = old
+                        && old != new_id
+                    {
+                        remaps.push((old, new_id));
+                    }
+                    true
+                }
+            }
+            Self::Remove { placed, id } => {
+                if reverse {
+                    let old = *id;
+                    let Some(new_id) =
+                        layout.add(&placed.building_identifier, placed.pos, placed.rotation)
+                    else {
+                        return false;
+                    };
+                    *id = new_id;
+                    if old != new_id {
+                        remaps.push((old, new_id));
+                    }
+                    true
+                } else {
+                    layout.remove(*id)
+                }
+            }
+            Self::Move {
+                instance_id,
+                from,
+                from_rotation,
+                to,
+                to_rotation,
+            } => {
+                let (pos, rot) = if reverse {
+                    (*from, *from_rotation)
+                } else {
+                    (*to, *to_rotation)
+                };
+                layout.update_pos(*instance_id, pos, rot)
+            }
+            // for_each_mut only visits leaves, so Batch is unreachable here.
+            Self::Batch(_) => unreachable!("for_each_mut only visits leaf commands"),
+        });
+        ok.then_some(remaps)
+    }
+
     /// Apply the command. Returns the list of `(old_id, new_id)` pairs when
     /// the command re-created a building under a fresh id (Add on redo), so
     /// the caller can remap stale ids across the undo/redo stacks.
     /// Returns `None` if the command failed to apply (e.g. placement invalid).
     pub(crate) fn apply(&mut self, layout: &mut Layout) -> Option<Vec<(InstanceId, InstanceId)>> {
-        // Batches apply atomically: apply to a scratch copy first so a
-        // failing leaf (e.g. a move whose target overlaps a not-yet-moved
-        // sibling) leaves the real layout untouched.
         if let Self::Batch(cmds) = self {
-            let mut scratch = layout.clone();
-            let mut remaps = Vec::new();
-            for c in cmds.iter_mut() {
-                if let Self::Move {
-                    instance_id,
-                    to,
-                    to_rotation,
-                    ..
-                } = c
-                {
-                    if !scratch.set_pos_unchecked(*instance_id, *to, *to_rotation) {
-                        return None;
-                    }
-                } else {
-                    let r = c.apply(&mut scratch)?;
-                    remaps.extend(r);
-                }
-            }
-            *layout = scratch;
-            return Some(remaps);
+            return Self::apply_batch(cmds, layout, false);
         }
-        let mut remaps = Vec::new();
-        let ok = self.for_each_mut(false, &mut |c| match c {
-            Self::Add { placed, id } => {
-                let old = *id;
-                let Some(new_id) =
-                    layout.add(&placed.building_identifier, placed.pos, placed.rotation)
-                else {
-                    return false;
-                };
-                *id = Some(new_id);
-                if let Some(old) = old
-                    && old != new_id
-                {
-                    remaps.push((old, new_id));
-                }
-                true
-            }
-            Self::Remove { id, .. } => layout.remove(*id),
-            Self::Move {
-                instance_id,
-                to,
-                to_rotation,
-                ..
-            } => layout.update_pos(*instance_id, *to, *to_rotation),
-            Self::Batch(_) => true,
-        });
-        ok.then_some(remaps)
+        self.apply_leaf(layout, false)
     }
 
     /// Revert the command. Returns the list of `(old_id, new_id)` pairs when
@@ -116,52 +179,9 @@ impl Command {
     /// Returns `None` if the command failed to revert.
     pub(crate) fn revert(&mut self, layout: &mut Layout) -> Option<Vec<(InstanceId, InstanceId)>> {
         if let Self::Batch(cmds) = self {
-            let mut scratch = layout.clone();
-            let mut remaps = Vec::new();
-            for c in cmds.iter_mut().rev() {
-                if let Self::Move {
-                    instance_id,
-                    from,
-                    from_rotation,
-                    ..
-                } = c
-                {
-                    if !scratch.set_pos_unchecked(*instance_id, *from, *from_rotation) {
-                        return None;
-                    }
-                } else {
-                    let r = c.revert(&mut scratch)?;
-                    remaps.extend(r);
-                }
-            }
-            *layout = scratch;
-            return Some(remaps);
+            return Self::apply_batch(cmds, layout, true);
         }
-        let mut remaps = Vec::new();
-        let ok = self.for_each_mut(true, &mut |c| match c {
-            Self::Add { id: Some(id), .. } => layout.remove(*id),
-            Self::Add { .. } | Self::Batch(_) => true,
-            Self::Remove { placed, id } => {
-                let old = *id;
-                let Some(new_id) =
-                    layout.add(&placed.building_identifier, placed.pos, placed.rotation)
-                else {
-                    return false;
-                };
-                *id = new_id;
-                if old != new_id {
-                    remaps.push((old, new_id));
-                }
-                true
-            }
-            Self::Move {
-                instance_id,
-                from,
-                from_rotation,
-                ..
-            } => layout.update_pos(*instance_id, *from, *from_rotation),
-        });
-        ok.then_some(remaps)
+        self.apply_leaf(layout, true)
     }
 
     /// Remap `old` to `new` inside the command (recursively for batches).
