@@ -3,7 +3,7 @@
 Rust + egui/eframe desktop and WASM app ("ff-planner", a settlement/layout planner). Not a workspace: single crate `ff_planner` in `src/` (`main.rs` native/WASM entry, `lib.rs` -> `app.rs` `TemplateApp`).
 
 ## Commands
-- Dev: `cargo run --release` (native); web: `trunk serve` (URL `http://127.0.0.1:8080/index.html#dev`; `#dev` disables service-worker caching).
+- Dev: `cargo run --release` (native); web: `trunk serve` (URL `http://127.0.0.1:9090/index.html#dev`; `#dev` disables service-worker caching).
 - Full local verification (CI-like): `./check.sh` (cargo check, wasm32 check, fmt, clippy `-D warnings`, tests, `trunk build`).
 - Single test: `cargo test --workspace --lib` (no integration tests currently).
 - Toolchain pinned in `rust-toolchain` (rustfmt/clippy, wasm32 target). Do not bypass it with `rustup default`.

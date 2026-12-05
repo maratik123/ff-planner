@@ -34,7 +34,7 @@ cargo install --locked trunk
 trunk serve
 ```
 
-Приложение откроется на `http://127.0.0.1:8080/index.html#dev` (флаг `#dev` отключает кэширование service worker).
+Приложение откроется на `http://127.0.0.1:9090/index.html#dev` (флаг `#dev` отключает кэширование service worker).
 Для публикации: `trunk build --release` — результат окажется в каталоге `dist`.
 
 ## Горячие клавиши
