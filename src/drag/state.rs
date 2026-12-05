@@ -2,7 +2,7 @@ use egui::{Pos2, Vec2};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::canvas::geometry::clamp_to_i32;
-use crate::history::command::Command;
+use crate::history::command::{Command, move_command};
 use crate::placement::layout::Layout;
 use crate::placement::types::{InstanceId, Rotation, TilePos};
 
@@ -62,50 +62,46 @@ pub(crate) fn valid_drag(layout: &Layout, drag: &mut DragState) -> bool {
     session.batch_move_preview(layout, drag.delta, drag.rotation)
 }
 
-/// The undoable command for a finished drag, or `None` if the drop should be cancelled.
-pub(crate) fn pending_move(layout: &Layout, drag: &mut DragState) -> Option<Command> {
-    if !should_apply_drag(drag) {
-        return None;
-    }
-    // Stale entries are dropped up front; the session is rebuilt from the
-    // entries still present so the valid remainder still applies.
-    let valid_ids: BTreeSet<InstanceId> = drag
-        .entries
+/// Ids present in the drag whose building still exists in the layout.
+fn filter_valid_entries(layout: &Layout, drag: &DragState) -> BTreeSet<InstanceId> {
+    drag.entries
         .keys()
         .copied()
         .filter(|id| layout.get(*id).is_some())
-        .collect();
-    if valid_ids.is_empty() {
-        return None;
+        .collect()
+}
+
+/// Reuse the cached session when it already covers exactly these ids;
+/// rebuild only when stale or missing. Returns false if the session cannot be built.
+fn ensure_session(layout: &Layout, drag: &mut DragState, valid_ids: &BTreeSet<InstanceId>) -> bool {
+    let reuse = drag.session.as_ref().is_some_and(|s| s.matches(valid_ids));
+    if reuse {
+        return true;
     }
-    // Reuse the cached session when it already covers exactly these ids;
-    // rebuild only when stale or missing.
-    let reuse = drag.session.as_ref().is_some_and(|s| s.matches(&valid_ids));
-    if !reuse {
-        let session = DragSession::new(layout, &valid_ids)?;
-        drag.session = Some(session);
+    match DragSession::new(layout, valid_ids) {
+        Some(session) => {
+            drag.session = Some(session);
+            true
+        }
+        None => false,
     }
-    if !valid_drag(layout, drag) {
-        return None;
-    }
+}
+
+/// Build the Move commands for the valid entries. Stale entries are skipped;
+/// no-op moves are dropped.
+fn build_move_cmds(drag: &DragState, valid_ids: &BTreeSet<InstanceId>) -> Option<Command> {
     let session = drag.session.as_ref()?;
     let mut cmds = Vec::new();
-    for (&instance_id, e) in &drag.entries {
-        if layout.get(instance_id).is_none() {
+    for &instance_id in valid_ids {
+        let Some(e) = drag.entries.get(&instance_id) else {
             continue;
-        }
+        };
         let Some((to, _)) = session.target_pos_for(instance_id, drag.rotation, drag.delta) else {
             continue;
         };
         let to_rot = e.orig_rotation + drag.rotation;
-        if to != e.orig_pos || to_rot != e.orig_rotation {
-            cmds.push(Command::Move {
-                instance_id,
-                from: e.orig_pos,
-                to,
-                from_rotation: e.orig_rotation,
-                to_rotation: to_rot,
-            });
+        if let Some(cmd) = move_command(instance_id, e.orig_pos, e.orig_rotation, to, to_rot) {
+            cmds.push(cmd);
         }
     }
     if cmds.is_empty() {
@@ -113,6 +109,26 @@ pub(crate) fn pending_move(layout: &Layout, drag: &mut DragState) -> Option<Comm
     } else {
         Some(Command::Batch(cmds))
     }
+}
+
+/// The undoable command for a finished drag, or `None` if the drop should be cancelled.
+pub(crate) fn pending_move(layout: &Layout, drag: &mut DragState) -> Option<Command> {
+    if !should_apply_drag(drag) {
+        return None;
+    }
+    // Stale entries are dropped up front; the session is rebuilt from the
+    // entries still present so the valid remainder still applies.
+    let valid_ids = filter_valid_entries(layout, drag);
+    if valid_ids.is_empty() {
+        return None;
+    }
+    if !ensure_session(layout, drag, &valid_ids) {
+        return None;
+    }
+    if !valid_drag(layout, drag) {
+        return None;
+    }
+    build_move_cmds(drag, &valid_ids)
 }
 
 #[cfg(test)]

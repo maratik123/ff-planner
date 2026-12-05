@@ -9,7 +9,6 @@ use crate::placement::types::{Rotation, TilePos};
 #[derive(Debug, Clone)]
 pub(crate) struct SessionEntry {
     pub(crate) orig_pos: TilePos,
-    pub(crate) orig_rotation: Rotation,
     pub(crate) orig_dims: Rect,
     pub(crate) rx2: i64,
     pub(crate) ry2: i64,

@@ -13,7 +13,9 @@ impl TemplateApp {
         if self.selected.is_empty() {
             return;
         }
-        let Some(cmd) = crate::selection::batch::batch_rotate(&self.layout, &self.selected) else {
+        let Some(cmd) =
+            crate::selection::batch::batch_rotate(&self.layout, &self.selected, Rotation::R90)
+        else {
             return;
         };
         self.history.exec(cmd, &mut self.layout);

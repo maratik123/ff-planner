@@ -2,6 +2,7 @@ use super::{category_color, issue_count_label, render_section_header};
 use crate::app::TemplateApp;
 use crate::buildings::parse::{BUILDING_DEFS, building_def};
 use crate::history::command::Command;
+use crate::placement::types::Rotation;
 use crate::validation::IssueKind;
 
 impl TemplateApp {
@@ -48,8 +49,11 @@ impl TemplateApp {
                 .button("Rotate")
                 .on_hover_text("Rotate selected buildings 90°");
             if rotate_resp.clicked()
-                && let Some(cmd) =
-                    crate::selection::batch::batch_rotate(&self.layout, &self.selected)
+                && let Some(cmd) = crate::selection::batch::batch_rotate(
+                    &self.layout,
+                    &self.selected,
+                    Rotation::R90,
+                )
             {
                 self.history.exec(cmd, &mut self.layout);
                 crate::selection::prune_selection(&self.layout, &mut self.selected);

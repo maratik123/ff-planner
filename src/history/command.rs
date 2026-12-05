@@ -211,6 +211,27 @@ impl Command {
     }
 }
 
+/// Build a single Move command from `(from_pos, from_rotation)` to `(to_pos, to_rotation)`.
+/// Returns `None` if the move is a no-op.
+pub(crate) fn move_command(
+    instance_id: InstanceId,
+    from_pos: TilePos,
+    from_rotation: Rotation,
+    to_pos: TilePos,
+    to_rotation: Rotation,
+) -> Option<Command> {
+    if to_pos == from_pos && to_rotation == from_rotation {
+        return None;
+    }
+    Some(Command::Move {
+        instance_id,
+        from: from_pos,
+        to: to_pos,
+        from_rotation,
+        to_rotation,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use crate::drag::session::DragSession;
-use crate::history::command::Command;
+use crate::history::command::{Command, move_command};
 use crate::placement::layout::Layout;
 use crate::placement::types::{InstanceId, Rotation, TilePos};
 
@@ -25,33 +25,43 @@ pub(crate) fn batch_delete(layout: &Layout, ids: &Selection) -> Option<Command> 
     }
 }
 
-/// Build a single Batch command rotating every selected building 90° around
-/// the group pivot. Returns None if anything fails (missing building or any
-/// placement would overlap another building or another selected building).
-pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> {
-    let id_set = BTreeSet::from_iter(ids.iter().copied());
-    let session = DragSession::new(layout, &id_set)?;
-    if !session.batch_rotate_preview(layout, Rotation::R90) {
-        return None;
-    }
-    let targets = session.rotate_targets(Rotation::R90);
-    build_batch_move_command(layout, targets)
+/// Build a single Batch command rotating every selected building by `rotation`
+/// around the group pivot. Returns None if anything fails (missing building or
+/// any placement would overlap another building or another selected building).
+pub(crate) fn batch_rotate(
+    layout: &Layout,
+    ids: &Selection,
+    rotation: Rotation,
+) -> Option<Command> {
+    batch_command(layout, ids, rotation, TilePos { x: 0, y: 0 })
 }
 
 /// Build a single Batch command moving every selected building by `delta`.
 /// Returns None if anything fails (missing building or any placement would
 /// overlap another building or another selected building).
 pub(crate) fn batch_move(layout: &Layout, ids: &Selection, delta: TilePos) -> Option<Command> {
+    batch_command(layout, ids, Rotation::Zero, delta)
+}
+
+/// Shared tail of the batch builders: validate the group placement, then turn
+/// the targets into a single Batch command of Moves, skipping no-ops.
+/// Returns None if anything fails or no move is needed.
+fn batch_command(
+    layout: &Layout,
+    ids: &Selection,
+    rotation: Rotation,
+    delta: TilePos,
+) -> Option<Command> {
     let id_set = BTreeSet::from_iter(ids.iter().copied());
     let session = DragSession::new(layout, &id_set)?;
-    if !session.batch_move_preview(layout, delta, Rotation::Zero) {
+    if !session.batch_move_preview(layout, delta, rotation) {
         return None;
     }
     let mut targets = Vec::new();
     for &id in &id_set {
         let b = layout.get(id)?;
-        let (pos, _dims) = session.target_pos_for(id, Rotation::Zero, delta)?;
-        targets.push((id, pos, b.rotation));
+        let (pos, _dims) = session.target_pos_for(id, rotation, delta)?;
+        targets.push((id, pos, b.rotation + rotation));
     }
     build_batch_move_command(layout, targets)
 }
@@ -66,14 +76,8 @@ fn build_batch_move_command(
     let mut cmds = Vec::new();
     for (id, pos, rotation) in targets {
         let b = layout.get(id)?;
-        if pos != b.pos || rotation != b.rotation {
-            cmds.push(Command::Move {
-                instance_id: id,
-                from: b.pos,
-                to: pos,
-                from_rotation: b.rotation,
-                to_rotation: rotation,
-            });
+        if let Some(cmd) = move_command(id, b.pos, b.rotation, pos, rotation) {
+            cmds.push(cmd);
         }
     }
     if cmds.is_empty() {
@@ -126,7 +130,8 @@ mod tests {
         let b = layout
             .add("Academy", TilePos { x: 10, y: 10 }, Rotation::Zero)
             .expect("b");
-        let mut cmd = batch_rotate(&layout, &Selection::from([a, b].as_slice())).expect("batch");
+        let mut cmd = batch_rotate(&layout, &Selection::from([a, b].as_slice()), Rotation::R90)
+            .expect("batch");
         let mut l = layout.clone();
         cmd.apply(&mut l);
         assert_eq!(l.get(a).expect("a").rotation, Rotation::R90);
@@ -153,7 +158,7 @@ mod tests {
         let (layout, id) = manual_layout_with_overlap();
         // Rotated id=0 spans x 0..3, y 0..5 — overlaps id=1 (x 2..7, y 0..4).
         assert_matches!(
-            batch_rotate(&layout, &Selection::from([id].as_slice())),
+            batch_rotate(&layout, &Selection::from([id].as_slice()), Rotation::R90),
             None
         );
     }
@@ -161,7 +166,10 @@ mod tests {
     #[test]
     fn batch_rotate_empty_selection_returns_none() {
         let (layout, _, _) = add_two();
-        assert_matches!(batch_rotate(&layout, &Selection::new()), None);
+        assert_matches!(
+            batch_rotate(&layout, &Selection::new(), Rotation::R90),
+            None
+        );
     }
 
     #[test]
@@ -169,7 +177,11 @@ mod tests {
         let (layout, a, _) = add_two();
         let missing = slotmap::KeyData::from_ffi(0xFFFF_FFFE).into();
         assert_matches!(
-            batch_rotate(&layout, &Selection::from([a, missing].as_slice())),
+            batch_rotate(
+                &layout,
+                &Selection::from([a, missing].as_slice()),
+                Rotation::R90
+            ),
             None
         );
     }

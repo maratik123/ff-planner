@@ -35,7 +35,6 @@ impl DragSession {
                 id,
                 SessionEntry {
                     orig_pos: b.pos,
-                    orig_rotation: b.rotation,
                     orig_dims,
                     rx2: 0,
                     ry2: 0,
@@ -258,11 +257,6 @@ impl DragSession {
         true
     }
 
-    /// Rotation-only preview (delta = 0).
-    pub(crate) fn batch_rotate_preview(&self, layout: &Layout, steps: Rotation) -> bool {
-        self.batch_move_preview(layout, TilePos { x: 0, y: 0 }, steps)
-    }
-
     /// Target (pos, dims) for a specific instance id.
     pub(crate) fn target_pos_for(
         &self,
@@ -272,18 +266,6 @@ impl DragSession {
     ) -> Option<(TilePos, Rect)> {
         let entry = self.entries.get(&instance_id)?;
         Some(self.target_pos(entry, steps, delta))
-    }
-
-    /// Compute the target (pos, rotation) for each entry after `steps`
-    /// quarter-turns. Used by `batch_rotate` to build a command.
-    pub(crate) fn rotate_targets(&self, steps: Rotation) -> Vec<(InstanceId, TilePos, Rotation)> {
-        self.entries
-            .iter()
-            .map(|(&id, entry)| {
-                let (pos, _dims) = self.target_pos(entry, steps, TilePos { x: 0, y: 0 });
-                (id, pos, entry.orig_rotation + steps)
-            })
-            .collect()
     }
 }
 #[cfg(test)]
@@ -317,7 +299,6 @@ mod tests {
                 id,
                 SessionEntry {
                     orig_pos: building.pos,
-                    orig_rotation: building.rotation,
                     orig_dims,
                     rx2: 0,
                     ry2: 0,
@@ -377,7 +358,6 @@ mod tests {
             .expect("dims");
             entries.push(SessionEntry {
                 orig_pos: building.pos,
-                orig_rotation: building.rotation,
                 orig_dims,
                 rx2: 0,
                 ry2: 0,
@@ -482,55 +462,6 @@ mod tests {
     }
 
     #[test]
-    fn batch_rotate_preview_90_deg() {
-        let (layout, a, b) = make_layout();
-        let session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
-        // 90° rotation around group pivot. Should be valid (no collision).
-        assert!(session.batch_rotate_preview(&layout, Rotation::R90));
-    }
-
-    #[test]
-    fn batch_rotate_preview_180_deg() {
-        let (layout, a, b) = make_layout();
-        let session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
-        assert!(session.batch_rotate_preview(&layout, Rotation::R180));
-    }
-
-    #[test]
-    fn batch_rotate_preview_270_deg() {
-        let (layout, a, b) = make_layout();
-        let session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
-        assert!(session.batch_rotate_preview(&layout, Rotation::R270));
-    }
-
-    #[test]
-    fn batch_rotate_preview_false_on_collision() {
-        let (layout, a, b) = make_layout();
-        let mut layout = layout;
-        // Add a building right next to the group so rotation hits it.
-        let _c = layout
-            .add("Academy", TilePos { x: 10, y: 5 }, Rotation::Zero)
-            .expect("c");
-        let session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
-        // 90° rotation around pivot; b at (10,0) rotates around pivot (5,1).
-        // This may or may not collide depending on exact geometry; just assert
-        // the function returns a bool (no panic).
-        session.batch_rotate_preview(&layout, Rotation::R90);
-    }
-
-    #[test]
-    fn rotate_targets_returns_correct_count() {
-        let (layout, a, b) = make_layout();
-        let session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
-        let targets = session.rotate_targets(Rotation::R90);
-        assert_eq!(targets.len(), 2);
-        assert_eq!(targets[0].0, a);
-        assert_eq!(targets[1].0, b);
-        assert_eq!(targets[0].2, Rotation::R90);
-        assert_eq!(targets[1].2, Rotation::R90);
-    }
-
-    #[test]
     fn can_place_group_true_when_no_candidates() {
         let (layout, a, b) = make_layout();
         let session = DragSession::new(&layout, &BTreeSet::from([a, b])).expect("session");
@@ -539,9 +470,12 @@ mod tests {
 
     fn rotate_once(layout: &mut Layout, ids: &BTreeSet<InstanceId>) {
         let session = DragSession::new(layout, ids).expect("session");
-        let targets = session.rotate_targets(Rotation::R90);
-        for (id, pos, rotation) in targets {
-            layout.update_pos(id, pos, rotation);
+        for &id in ids {
+            let b = layout.get(id).expect("building");
+            let (pos, _dims) = session
+                .target_pos_for(id, Rotation::R90, TilePos { x: 0, y: 0 })
+                .expect("target");
+            layout.update_pos(id, pos, b.rotation + Rotation::R90);
         }
     }
 
@@ -668,7 +602,6 @@ mod tests {
         id: InstanceId,
         w: NonZeroU32,
         h: NonZeroU32,
-        rot: Rotation,
         pos: TilePos,
     ) -> DragSession {
         let pivot = (
@@ -677,7 +610,6 @@ mod tests {
         );
         let entry = SessionEntry {
             orig_pos: pos,
-            orig_rotation: rot,
             orig_dims: Rect {
                 width: w,
                 height: h,
@@ -748,7 +680,7 @@ mod tests {
                 let mut cur_rot = orig_rot;
                 let mut cur_pos = TilePos { x: 0, y: 0 };
                 for _ in 0..4 {
-                    let session = fabricated_session(id, cur_w, cur_h, cur_rot, cur_pos);
+                    let session = fabricated_session(id, cur_w, cur_h, cur_pos);
                     let entry = &session.entries[&id];
                     let (nx, ny, new_dims) =
                         session.target_i64(entry, Rotation::R90, TilePos { x: 0, y: 0 });
@@ -808,7 +740,7 @@ mod tests {
             .expect("a");
         let w = NonZeroU32::new(5).expect("nonzero");
         let h = NonZeroU32::new(4).expect("nonzero");
-        let session = fabricated_session(id, w, h, Rotation::Zero, TilePos { x: -3, y: -2 });
+        let session = fabricated_session(id, w, h, TilePos { x: -3, y: -2 });
         let entry = &session.entries[&id];
         let (nx, ny, _) = session.target_i64(entry, Rotation::Zero, TilePos { x: 1, y: -1 });
         assert_eq!((nx, ny), (-2, -3));
