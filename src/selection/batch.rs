@@ -30,7 +30,7 @@ pub(crate) fn batch_delete(layout: &Layout, ids: &Selection) -> Option<Command> 
 /// placement would overlap another building or another selected building).
 pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> {
     let id_set = BTreeSet::from_iter(ids.iter().copied());
-    let mut session = DragSession::new(layout, &id_set)?;
+    let session = DragSession::new(layout, &id_set)?;
     if !session.batch_rotate_preview(layout, Rotation::R90) {
         return None;
     }
@@ -43,7 +43,7 @@ pub(crate) fn batch_rotate(layout: &Layout, ids: &Selection) -> Option<Command> 
 /// overlap another building or another selected building).
 pub(crate) fn batch_move(layout: &Layout, ids: &Selection, delta: TilePos) -> Option<Command> {
     let id_set = BTreeSet::from_iter(ids.iter().copied());
-    let mut session = DragSession::new(layout, &id_set)?;
+    let session = DragSession::new(layout, &id_set)?;
     if !session.batch_move_preview(layout, delta, Rotation::Zero) {
         return None;
     }
