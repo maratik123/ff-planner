@@ -18,14 +18,7 @@ impl TemplateApp {
         if self.selected.is_empty() {
             // All selection entries were stale (e.g. after undo): refuse the
             // drag instead of degrading to panning.
-            self.drag = Some(DragState {
-                start_pointer: pointer,
-                entries: BTreeMap::new(),
-                delta: TilePos { x: 0, y: 0 },
-                rotation: Rotation::Zero,
-                moved: false,
-                session: None,
-            });
+            self.set_refused_drag(pointer);
             return;
         }
         if !self.selected.contains(&id) {
@@ -47,14 +40,7 @@ impl TemplateApp {
             })
             .collect();
         if entries.is_empty() {
-            self.drag = Some(DragState {
-                start_pointer: pointer,
-                entries: BTreeMap::new(),
-                delta: TilePos { x: 0, y: 0 },
-                rotation: Rotation::Zero,
-                moved: false,
-                session: None,
-            });
+            self.set_refused_drag(pointer);
             return;
         }
         let ids = BTreeSet::from_iter(entries.keys().copied());
@@ -66,6 +52,17 @@ impl TemplateApp {
             rotation: Rotation::Zero,
             moved: false,
             session,
+        });
+    }
+
+    fn set_refused_drag(&mut self, start_pointer: Pos2) {
+        self.drag = Some(DragState {
+            start_pointer,
+            entries: BTreeMap::new(),
+            delta: TilePos { x: 0, y: 0 },
+            rotation: Rotation::Zero,
+            moved: false,
+            session: None,
         });
     }
 

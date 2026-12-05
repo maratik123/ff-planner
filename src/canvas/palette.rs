@@ -16,8 +16,8 @@ impl TemplateApp {
         let Some(payload) = egui::DragAndDrop::payload::<String>(ui.ctx()) else {
             return;
         };
-        let id = payload.as_str().to_owned();
-        let Some(def) = building_def(&id) else {
+        let id = payload.as_str();
+        let Some(def) = building_def(id) else {
             return;
         };
         let Some(pointer) = ui.ctx().pointer_hover_pos() else {
@@ -25,14 +25,14 @@ impl TemplateApp {
         };
         if ui.ctx().input(|i| i.pointer.any_released()) {
             let _payload = egui::DragAndDrop::take_payload::<String>(ui.ctx());
-            self.palette_release(rect, pointer, &id, def);
+            self.palette_release(rect, pointer, id, def);
             return;
         }
         if !rect.contains(pointer) {
             return;
         }
         let place = palette_drop_pos(rect, self.pan, self.zoom, pointer, def.grid);
-        self.paint_palette_ghost(painter, rect, &id, place, def);
+        self.paint_palette_ghost(painter, rect, id, place, def);
         ui.ctx().request_repaint();
     }
 
